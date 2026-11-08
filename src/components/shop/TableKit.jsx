@@ -1,5 +1,5 @@
 import React, {
-  useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore, memo,
+  useState, useEffect, useRef, useMemo, useCallback, useId, useSyncExternalStore, memo,
 } from 'react';
 import {
   FiChevronDown, FiChevronUp, FiChevronLeft, FiChevronRight, FiX,
@@ -9,8 +9,6 @@ import { getFontStyle } from '../../common/utils/shopFonts';
 import shopAr from '../../common/ShopLocales/shopAr';
 import shopEn from '../../common/ShopLocales/shopEn';
 
-/* ───────── constants ───────── */
-
 export const ROWS_OPTIONS = [5, 10, 25, 50];
 export const POLL_MS = 60_000;
 export const SEARCH_MAX = 60;
@@ -19,7 +17,6 @@ export const SPAN_MS = { today: 864e5, week: 6048e5, month: 2592e6 };
 export const REDUCED = typeof window !== 'undefined'
   && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/* Fallbacks so a missing locale key never renders the word "undefined". */
 export const DEFAULT_LABELS = {
   paginationAria: 'Pagination',
   prev: 'Previous',
@@ -31,8 +28,6 @@ export const DEFAULT_LABELS = {
   showing: '{range} / {total} {unit}',
   price: '{n}',
 };
-
-/* ───────── shared class names (same tokens as ShopDashboard) ───────── */
 
 export const BTN = 'nb-btn';
 export const BTN_MD = `${BTN} px-3 py-2 text-xs`;
@@ -46,6 +41,10 @@ export const LABEL = 'nb-muted block text-[10px] font-bold uppercase rtl:trackin
 export const TH = 'px-3 py-2.5 text-start text-[10px] font-extrabold uppercase rtl:tracking-normal';
 export const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400';
 export const ROW_CLS = 'nb-line border-b-2 last:border-b-0';
+
+export const FLOAT_BASE = 'nb-muted pointer-events-none absolute start-3 z-[1] max-w-[calc(100%-1.5rem)] -translate-y-1/2 truncate px-1 font-bold transition-all duration-150 motion-reduce:transition-none';
+export const FLOAT_REST = 'top-1/2 text-sm group-focus-within:top-0 group-focus-within:text-[10px] group-focus-within:uppercase group-focus-within:bg-[var(--nb-card)] group-focus-within:text-[color:var(--nb-accent)] rtl:group-focus-within:tracking-normal';
+export const FLOAT_UP = 'top-0 text-[10px] uppercase bg-[var(--nb-card)] rtl:tracking-normal group-focus-within:text-[color:var(--nb-accent)]';
 
 export const TONE_BG = {
   em: '#34d399',
@@ -63,7 +62,6 @@ export const TONE_BG = {
 
 const INK = '#04261a';
 
-/* hex = chart / meter colour, ink = readable text colour on that hex */
 export const STATUS_STYLE = {
   PENDING:     { hex: '#f59e0b', ink: INK },
   SUBMITTED:   { hex: '#f59e0b', ink: INK },
@@ -79,8 +77,6 @@ const FALLBACK_STATUS = { hex: '#9ca3af', ink: INK };
 export const normStatus = (s) => (s ? String(s).toUpperCase() : '');
 export const getStatusStyle = (s) => STATUS_STYLE[normStatus(s)] || FALLBACK_STATUS;
 
-/* ───────── CSS ───────── */
-
 export const NB_CSS = `
 :root{--nb-bg:#f9fafb;--nb-card:#ffffff;--nb-ink:#04261a;--nb-muted:#4b6b5c;--nb-line:#04261a;--nb-shadow:#04261a;--nb-gray:#e8ebe9;--nb-dot:#04261a;--nb-accent:#10b981;--nb-btn:#059669;--nb-on:#ffffff}
 :root.dark{--nb-bg:#141414;--nb-card:#2a2a2a;--nb-ink:#ffffff;--nb-muted:#a3a3a3;--nb-line:#000000;--nb-shadow:#000000;--nb-gray:#1e1e1e;--nb-dot:#3f3f3f;--nb-accent:#39ff88;--nb-btn:#39ff88;--nb-on:#022c22}
@@ -92,7 +88,6 @@ export const NB_CSS = `
 .nb-card{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:3px 3px 0 var(--nb-shadow);transition:transform .15s ease,box-shadow .15s ease}
 .nb-lift:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--nb-shadow)}
 .nb-bar{display:inline-block;width:40px;height:12px;background:var(--nb-accent);border:2px solid var(--nb-line)}
-.nb-ul{text-decoration:underline;text-decoration-color:var(--nb-accent);text-decoration-thickness:3px;text-underline-offset:4px;text-decoration-skip-ink:none}
 .nb-chip{display:inline-flex;align-items:center;gap:4px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);padding:1px 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.5;white-space:nowrap}
 [dir=rtl] .nb-chip{letter-spacing:0}
 .nb-chip-n{background:var(--nb-gray);color:var(--nb-muted);border-style:dashed}
@@ -116,7 +111,17 @@ export const NB_CSS = `
 .nb-rows>tr+tr{border-top:2px dotted var(--nb-dot)}
 .nb-rows>tr:hover{background:var(--nb-gray)}
 .nb-track{height:12px;background:var(--nb-gray);border:2px solid var(--nb-line);overflow:hidden}
-@media (prefers-reduced-motion:reduce){.nb-card,.nb-btn{transition:none}.nb-lift:hover,.nb-btn:hover:not(:disabled),.nb-btn:active:not(:disabled){transform:none}}
+@keyframes nbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes nbTwinkle{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+@keyframes nbBob{0%,100%{transform:translate(0,0) rotate(0deg)}50%{transform:translate(-4px,-5px) rotate(-5deg)}}
+@keyframes nbScan{0%,100%{transform:translateY(0);opacity:.0}15%{opacity:.9}50%{transform:translateY(58px);opacity:.9}85%{opacity:.0}}
+.nb-float{animation:nbFloat 4s ease-in-out infinite}
+.nb-twinkle{transform-box:fill-box;transform-origin:center;animation:nbTwinkle 2.4s ease-in-out infinite}
+.nb-twinkle-b{animation-delay:.8s}
+.nb-twinkle-c{animation-delay:1.6s}
+.nb-bob{transform-box:fill-box;transform-origin:center;animation:nbBob 3.6s ease-in-out infinite}
+.nb-scan{animation:nbScan 4.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.nb-card,.nb-btn{transition:none}.nb-lift:hover,.nb-btn:hover:not(:disabled),.nb-btn:active:not(:disabled){transform:none}.nb-float,.nb-twinkle,.nb-bob,.nb-scan{animation:none}.nb-scan{opacity:0}}
 `;
 
 const SCROLL_BASE = `
@@ -129,8 +134,6 @@ const SCROLL_BASE = `
 
 export const SCROLL_CSS = SCROLL_BASE + NB_CSS;
 
-/* ───────── formatters (cached per locale) ───────── */
-
 const FORMATS = {};
 export const getFormats = (locale) => (FORMATS[locale] ||= {
   date: new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', year: 'numeric' }),
@@ -141,8 +144,6 @@ export const getFormats = (locale) => (FORMATS[locale] ||= {
 
 const COLLATORS = {};
 export const getCollator = (locale) => (COLLATORS[locale] ||= new Intl.Collator(locale));
-
-/* ───────── locale hook ───────── */
 
 export const useShopLocale = () => {
   const language = useAppLanguage();
@@ -160,8 +161,6 @@ export const useShopLocale = () => {
   }, [language]);
 };
 
-/* ───────── pure helpers ───────── */
-
 const TPL_RE = /\{(\w+)\}/g;
 const TPL_SPLIT_RE = /(\{\w+\})/g;
 const TPL_PART_RE = /^\{(\w+)\}$/;
@@ -170,7 +169,6 @@ const MULTI_SPACE_RE = /\s{2,}/g;
 const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CSV_DANGER_RE = /^[=+\-@\t\r]/;
 
-/* Null-safe: a missing template or variable renders '' instead of "undefined". */
 export const tpl = (str, vars = {}) => (str == null
   ? ''
   : String(str).replace(TPL_RE, (_, k) => vars[k] ?? ''));
@@ -232,9 +230,6 @@ let swalPromise = null;
 const loadSwal = () => (swalPromise ||= import('sweetalert2').then((m) => m.default).catch((e) => { swalPromise = null; throw e; }));
 export const confirmDialog = (o) => loadSwal().then((S) => S.fire({ showCancelButton: true, ...o }));
 
-/* ───────── hooks ───────── */
-
-/* One shared MutationObserver for every consumer instead of one per component. */
 const darkListeners = new Set();
 let darkObserver = null;
 const subscribeDark = (cb) => {
@@ -264,7 +259,6 @@ export const useEscape = (fn, active = true) => {
   }, [active]);
 };
 
-/* Close on outside pointer / Escape — listeners only exist while open. */
 export const useDismiss = (open, onClose) => {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
@@ -283,7 +277,6 @@ export const useDismiss = (open, onClose) => {
   return ref;
 };
 
-/* Fires once when the element nears the viewport (lazy charts, heavy blocks). */
 export const useInView = (margin = '240px') => {
   const ref = useRef(null);
   const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined');
@@ -298,8 +291,6 @@ export const useInView = (margin = '240px') => {
   return [ref, seen];
 };
 
-/* ───────── page shell (same wrapper + font as ShopDashboard) ───────── */
-
 export const NbStyles = memo(() => <style>{SCROLL_CSS}</style>);
 
 export const ShopPage = memo(({ children, className = '' }) => {
@@ -309,7 +300,7 @@ export const ShopPage = memo(({ children, className = '' }) => {
       dir={dir}
       lang={language}
       style={font}
-      className={`nb-page min-h-screen py-6 lg:ps-64 mt-16 text-start ${className}`}
+      className={`nb-page min-h-screen py-6 lg:ps-52 mt-16 text-start ${className}`}
     >
       <NbStyles />
       <div key={language} className="lang-fade mx-auto max-w-7xl space-y-6 px-4 sm:px-6">
@@ -319,8 +310,6 @@ export const ShopPage = memo(({ children, className = '' }) => {
   );
 });
 
-/* ───────── building blocks ───────── */
-
 export const Spinner = memo(({ size = 20, className = '' }) => (
   <svg className={`animate-spin motion-reduce:animate-none ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" className="opacity-20" />
@@ -328,10 +317,111 @@ export const Spinner = memo(({ size = 20, className = '' }) => (
   </svg>
 ));
 
+export const EmptyIllustration = memo(({ className = 'h-44 w-auto' }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const blob = `nb-blob-${uid}`;
+  const glass = `nb-glass-${uid}`;
+  const clip = `nb-clip-${uid}`;
+
+  return (
+    <svg viewBox="0 0 240 180" className={`nb-float ${className}`} fill="none" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={blob} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="var(--nb-accent)" stopOpacity="0.32" />
+          <stop offset="1" stopColor="var(--nb-accent)" stopOpacity="0.04" />
+        </linearGradient>
+        <linearGradient id={glass} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="var(--nb-accent)" stopOpacity="0.38" />
+          <stop offset="1" stopColor="var(--nb-accent)" stopOpacity="0.1" />
+        </linearGradient>
+        <clipPath id={clip}>
+          <rect x="56" y="60" width="124" height="74" />
+        </clipPath>
+      </defs>
+
+      <path d="M120 12c42 0 82 22 90 60s-12 72-52 88-94 10-120-26S6 56 46 30c20-13 46-18 74-18z" fill={`url(#${blob})`} />
+      <ellipse cx="120" cy="92" rx="104" ry="76" stroke="var(--nb-dot)" strokeWidth="1.5" strokeDasharray="1 9" strokeLinecap="round" opacity="0.5" />
+      <ellipse cx="116" cy="166" rx="68" ry="6" fill="var(--nb-line)" opacity="0.14" />
+
+      <rect x="63" y="41" width="124" height="100" rx="14" fill="var(--nb-line)" />
+      <rect x="56" y="34" width="124" height="100" rx="14" fill="var(--nb-card)" />
+      <rect x="56" y="34" width="124" height="24" rx="14" fill="var(--nb-accent)" />
+      <rect x="56" y="46" width="124" height="12" fill="var(--nb-accent)" />
+      <circle cx="70" cy="46" r="3.5" fill="var(--nb-card)" />
+      <circle cx="82" cy="46" r="3.5" fill="var(--nb-card)" opacity="0.75" />
+      <circle cx="94" cy="46" r="3.5" fill="var(--nb-card)" opacity="0.5" />
+      <rect x="130" y="42" width="38" height="8" rx="4" fill="var(--nb-card)" opacity="0.55" />
+      <rect x="56" y="34" width="124" height="100" rx="14" stroke="var(--nb-line)" strokeWidth="3" />
+      <line x1="56" y1="58" x2="180" y2="58" stroke="var(--nb-line)" strokeWidth="3" />
+
+      <g>
+        <circle cx="74" cy="76" r="7" fill="var(--nb-gray)" stroke="var(--nb-line)" strokeWidth="2" />
+        <rect x="88" y="70" width="54" height="6" rx="3" fill="var(--nb-gray)" />
+        <rect x="88" y="80" width="34" height="5" rx="2.5" fill="var(--nb-gray)" opacity="0.7" />
+        <rect x="150" y="72" width="20" height="9" rx="4.5" fill="var(--nb-gray)" />
+
+        <g opacity="0.65">
+          <circle cx="74" cy="100" r="7" fill="var(--nb-gray)" stroke="var(--nb-line)" strokeWidth="2" strokeDasharray="3 3" />
+          <rect x="88" y="94" width="44" height="6" rx="3" fill="var(--nb-gray)" />
+          <rect x="88" y="104" width="28" height="5" rx="2.5" fill="var(--nb-gray)" opacity="0.7" />
+          <rect x="150" y="96" width="20" height="9" rx="4.5" fill="var(--nb-gray)" />
+        </g>
+
+        <g opacity="0.35">
+          <circle cx="74" cy="124" r="7" fill="var(--nb-gray)" stroke="var(--nb-line)" strokeWidth="2" strokeDasharray="2 3" />
+          <rect x="88" y="118" width="38" height="6" rx="3" fill="var(--nb-gray)" />
+          <rect x="150" y="120" width="20" height="9" rx="4.5" fill="var(--nb-gray)" />
+        </g>
+      </g>
+
+      <g clipPath={`url(#${clip})`}>
+        <rect className="nb-scan" x="56" y="62" width="124" height="3" fill="var(--nb-accent)" opacity="0.9" />
+      </g>
+
+      <g className="nb-bob">
+        <circle cx="176" cy="126" r="25" fill="var(--nb-line)" />
+        <line x1="190" y1="140" x2="206" y2="156" stroke="var(--nb-line)" strokeWidth="12" strokeLinecap="round" />
+        <circle cx="171" cy="121" r="25" fill="var(--nb-card)" />
+        <circle cx="171" cy="121" r="25" fill={`url(#${glass})`} />
+        <line x1="185" y1="135" x2="200" y2="150" stroke="var(--nb-accent)" strokeWidth="6" strokeLinecap="round" />
+        <circle cx="171" cy="121" r="25" stroke="var(--nb-line)" strokeWidth="3.5" />
+        <path d="M156 113a17 17 0 0 1 12-10" stroke="var(--nb-card)" strokeWidth="3.5" strokeLinecap="round" opacity="0.9" />
+        <path d="M163 114l16 16M179 114l-16 16" stroke="var(--nb-line)" strokeWidth="4" strokeLinecap="round" />
+      </g>
+
+      <g className="nb-twinkle">
+        <path d="M30 52v18M21 61h18" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
+      </g>
+      <g className="nb-twinkle nb-twinkle-b">
+        <circle cx="208" cy="48" r="5" fill="#a78bfa" stroke="var(--nb-line)" strokeWidth="2.5" />
+      </g>
+      <g className="nb-twinkle nb-twinkle-c">
+        <rect x="24" y="112" width="11" height="11" rx="3" fill="#38bdf8" stroke="var(--nb-line)" strokeWidth="2.5" transform="rotate(14 29 117)" />
+      </g>
+      <g className="nb-twinkle nb-twinkle-b">
+        <path d="M214 88l6 6-6 6-6-6z" fill="#fb7185" stroke="var(--nb-line)" strokeWidth="2.5" strokeLinejoin="round" />
+      </g>
+      <g className="nb-twinkle nb-twinkle-c">
+        <path d="M44 150v8M40 154h8" stroke="var(--nb-accent)" strokeWidth="3" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+});
+
+export const EmptyState = memo(({ title, subtitle, className = '' }) => (
+  <div role="status" className={`flex flex-col items-center gap-3 text-center ${className}`}>
+    <EmptyIllustration />
+    <div className="max-w-xs">
+      <p className="text-base font-extrabold uppercase rtl:tracking-normal">{title}</p>
+      {subtitle && <p className="nb-muted mt-1.5 text-xs font-semibold leading-relaxed">{subtitle}</p>}
+    </div>
+  </div>
+));
+
 export const SectionTitle = memo(({ icon: Icon, children }) => (
   <h3 className="flex items-center gap-2 text-sm font-extrabold uppercase">
     {Icon && <Icon size={14} className="nb-ic flex-shrink-0" aria-hidden="true" />}
-    <span className="nb-ul">{children}</span>
+    <span>{children}</span>
   </h3>
 ));
 
@@ -378,7 +468,7 @@ export const TableShell = memo(({ icon, tone, title, children }) => (
   <section className={`${CARD} min-w-0 overflow-hidden`}>
     <div className="nb-gray nb-line flex items-center gap-2.5 border-b-2 px-5 py-3.5">
       <IconTile icon={icon} tone={tone} className="h-9 w-9 flex-shrink-0" size={16} />
-      <h3 className="text-sm font-extrabold uppercase"><span className="nb-ul">{title}</span></h3>
+      <h3 className="text-sm font-extrabold uppercase">{title}</h3>
     </div>
     <div className="slim-scroll min-h-[260px] overflow-x-auto">{children}</div>
   </section>
@@ -525,7 +615,6 @@ export const Overlay = memo(({ onClose, children, bottom = false }) => {
   );
 });
 
-/* Supports both <Choice onClick/> (legacy) and <Choice value onSelect/> (stable, memo-friendly). */
 export const Choice = memo(({ active, onClick, value, onSelect, children }) => {
   const handle = useCallback(() => (onSelect ? onSelect(value) : onClick?.()), [onSelect, onClick, value]);
   return (
@@ -558,7 +647,7 @@ export const FilterPanel = memo(({ title, note, groups, onReset, onClose, labels
       <div role="dialog" aria-modal="true" aria-label={title} className="nb-card relative w-full lg:max-w-md overflow-hidden max-h-[90vh] flex flex-col">
         <div className="nb-gray nb-line px-5 py-4 border-b-2 flex items-center justify-between flex-shrink-0">
           <div className="min-w-0">
-            <h3 className="text-sm font-extrabold uppercase"><span className="nb-ul">{title}</span></h3>
+            <h3 className="text-sm font-extrabold uppercase">{title}</h3>
             {note && <p className="nb-muted text-[11px] font-semibold mt-1.5">{note}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label={labels.close || DEFAULT_LABELS.close} className={BTN_ICON}><FiX size={15} /></button>

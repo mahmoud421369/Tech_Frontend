@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { FiX } from 'react-icons/fi';
 import { FaFacebookF, FaInstagram, FaWhatsapp } from 'react-icons/fa';
 import {
-  RiHome3Line, RiDeviceLine, RiTruckLine, RiStore2Line,
+  RiHome3Line, RiToolsLine, RiPriceTag3Line, RiTruckLine, RiStore2Line,
 } from 'react-icons/ri';
 import logo from '../../common/images/tech-restore-logo.webp';
 import { useAppLanguage, languageDirection } from '../../common/utils/useAppLanguage';
@@ -23,7 +23,8 @@ const FOOTER_PATHS = {
   instagram: 'social.instagram',
   quickLinks: 'quickLinks.title',
   home: 'quickLinks.home',
-  devices: 'quickLinks.devices',
+  repair: 'quickLinks.repair',
+  offers: 'quickLinks.offers',
   trackOrder: 'quickLinks.trackOrder',
   shops: 'quickLinks.shops',
   email: 'contact.email',
@@ -35,9 +36,9 @@ const FOOTER_PATHS = {
 };
 
 const LOCAL_FOOTER = {
-  en: { close: 'Close', customerService: 'Customer service', whatsapp: 'WhatsApp' },
-  ar: { close: 'إغلاق', customerService: 'خدمة العملاء', whatsapp: 'واتساب' },
-  fr: { close: 'Fermer', customerService: 'Service client', whatsapp: 'WhatsApp' },
+  en: { close: 'Close', customerService: 'Customer service', whatsapp: 'WhatsApp', repair: 'Repair', offers: 'Offers' },
+  ar: { close: 'إغلاق', customerService: 'خدمة العملاء', whatsapp: 'واتساب', repair: 'الإصلاح', offers: 'العروض' },
+  fr: { close: 'Fermer', customerService: 'Service client', whatsapp: 'WhatsApp', repair: 'Réparation', offers: 'Offres' },
 };
 
 const FOOTER_KEYS = Array.from(new Set([...Object.keys(FOOTER_PATHS), ...Object.keys(LOCAL_FOOTER.en)]));
@@ -58,12 +59,11 @@ const getTx = (language) => {
   if (!TX_CACHE[language]) {
     const out = {};
     FOOTER_KEYS.forEach((k) => { out[k] = getFooterTranslation(language, k); });
-    TX_CACHE[language] = out;
+    TX_CACHE[language] = Object.freeze(out);
   }
   return TX_CACHE[language];
 };
 
-const WHATSAPP_DISPLAY = '01228172702';
 const WHATSAPP_HREF = 'https://wa.me/201228172702';
 
 const LEGAL_DOCS = {
@@ -205,29 +205,30 @@ const THEME = {
   },
 };
 
-const SOCIALS = [
+const SOCIALS = Object.freeze([
   { id: 'whatsapp', href: WHATSAPP_HREF, Icon: FaWhatsapp },
-  { id: 'instagram', href: 'https://www.instagram.com/tech_restoree?xtok=MWlwYjdhbGhzNHE3cw==', Icon: FaInstagram },
+  { id: 'instagram', href: 'https://www.instagram.com/tech_restoree', Icon: FaInstagram },
   { id: 'facebook', href: 'https://www.facebook.com/profile.php?id=61595846460089', Icon: FaFacebookF },
-];
+]);
 
-const QUICK_LINKS = [
+const QUICK_LINKS = Object.freeze([
   { to: '/', Icon: RiHome3Line, key: 'home' },
-  { to: '/devices', Icon: RiDeviceLine, key: 'devices' },
+  { to: '/repair', Icon: RiToolsLine, key: 'repair' },
+  { to: '/offers', Icon: RiPriceTag3Line, key: 'offers' },
   { to: '/track', Icon: RiTruckLine, key: 'trackOrder' },
   { to: '/shops', Icon: RiStore2Line, key: 'shops' },
-];
+]);
 
-const LEGAL_ITEMS = ['privacy', 'terms', 'cookies'];
+const LEGAL_ITEMS = Object.freeze(['privacy', 'terms', 'cookies']);
 
 const PRESS = 'transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none';
 
 const SocialBtn = memo(({ href, Icon, label, text, th }) => (
   <a
-    href={href} target="_blank" rel="noopener noreferrer" aria-label={text ? `${label} ${text}` : label} title={text ? `${label} ${text}` : label}
+    href={href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" aria-label={text ? `${label} ${text}` : label} title={text ? `${label} ${text}` : label}
     className={`flex h-11 items-center justify-center ${text ? 'gap-2 px-3' : 'w-11'} ${PRESS} ${th.social} ${th.focus}`}
   >
-    <Icon className="h-[18px] w-[18px] flex-shrink-0" />
+    <Icon className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
     {text && <span dir="ltr" className="text-sm font-bold tabular-nums">{text}</span>}
   </a>
 ));
@@ -236,7 +237,7 @@ const FooterLink = memo(({ to, Icon, label, th }) => (
   <li>
     <Link to={to} className={`group flex min-h-11 items-center gap-3 rounded-lg py-1 text-sm font-semibold transition-colors duration-150 ${th.link} ${th.focus}`}>
       <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center transition-transform duration-150 group-hover:-translate-y-0.5 motion-reduce:transition-none ${th.chip}`}>
-        <Icon className="h-4 w-4" />
+        <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
       <span className={`min-w-0 truncate group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4 ${th.linkUnderline}`}>{label}</span>
     </Link>
@@ -307,7 +308,7 @@ const LegalModal = memo(({ title, sections, email, closeLabel, language, th, onC
             ref={closeRef} type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel}
             className={`flex h-11 w-11 flex-shrink-0 items-center justify-center ${PRESS} ${th.social} ${th.focus}`}
           >
-            <FiX className="h-5 w-5" />
+            <FiX className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -345,8 +346,10 @@ const Footer = ({ darkMode = false }) => {
   const openLegal = useCallback((id) => setOpenDoc(id), []);
   const closeLegal = useCallback(() => setOpenDoc(null), []);
 
-  const year = useMemo(() => new Date().getFullYear(), []);
-  const sections = openDoc ? (LEGAL_DOCS[language]?.[openDoc] || LEGAL_DOCS.en[openDoc]) : null;
+  const year = useMemo(() => String(new Date().getFullYear()), []);
+  const sections = openDoc && LEGAL_ITEMS.includes(openDoc)
+    ? (LEGAL_DOCS[language]?.[openDoc] || LEGAL_DOCS.en[openDoc])
+    : null;
 
   return (
     <footer
@@ -395,11 +398,11 @@ const Footer = ({ darkMode = false }) => {
 
       <div className={th.bar}>
         <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-5 text-sm sm:px-6 lg:px-8">
-          <p className={`text-center ${th.muted}`}>{tx.copyright.replace('{{year}}', year)}</p>
+          <p className={`text-center ${th.muted}`}>{tx.copyright.split('{{year}}').join(year)}</p>
         </div>
       </div>
 
-      {openDoc && sections && (
+      {sections && (
         <LegalModal
           title={tx[openDoc]} sections={sections} email={tx.email} closeLabel={tx.close}
           language={language} th={th} onClose={closeLegal}

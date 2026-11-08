@@ -1,32 +1,54 @@
 import React, {
-  useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, useId, memo, lazy, Suspense, useDeferredValue, useTransition,
+  useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, useId, memo, lazy, Suspense, useDeferredValue,
 } from "react";
 import { Link, useNavigate, useNavigationType, useParams } from "react-router-dom";
 import {
   FiSearch, FiTrash2, FiEdit3, FiMessageCircle, FiCheckCircle, FiShoppingCart, FiX, FiSliders,
   FiChevronLeft, FiChevronRight, FiCheck, FiChevronDown,
   FiShield, FiTruck, FiRefreshCw, FiTag, FiPackage, FiAward, FiExternalLink, FiArrowUp,
-  FiCalendar, FiClock, FiHeart, FiCornerDownRight, FiPlus, FiMapPin, FiPhone, FiAlertCircle, FiShoppingBag, FiPercent,
+  FiCalendar, FiClock, FiHeart, FiCornerDownRight, FiPlus, FiMapPin, FiPhone, FiAlertCircle, FiShoppingBag, FiPercent, FiImage,
 } from "react-icons/fi";
 import { RiStarFill, RiVerifiedBadgeLine } from "react-icons/ri";
 import { LazyMotion, MotionConfig, domAnimation, m, AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import "@fontsource/poppins/latin-400.css";
+import "@fontsource/poppins/latin-600.css";
+import "@fontsource/poppins/latin-700.css";
+import poppins400 from "@fontsource/poppins/files/poppins-latin-400-normal.woff2";
+import poppins600 from "@fontsource/poppins/files/poppins-latin-600-normal.woff2";
+import poppins700 from "@fontsource/poppins/files/poppins-latin-700-normal.woff2";
 import api from "../common/api/api";
 import useAuthStore from "../common/store/Auth";
 import { parseAccessToken } from "../common/utils/authSession";
 import { recoverGoogleSession } from "../common/utils/googleSession";
-import { resolveImageSrc } from "../common/utils/productutils";
+import {
+  resolveImageSrc, useResolvedImage, resolveLogoSources, rawLogoOf, rememberLogoSource,
+} from "../common/utils/productutils";
+import { writeLogo } from "../common/utils/imageCache";
 import { useAppLanguage, languageDirection } from "../common/utils/useAppLanguage";
 import { UI3D_CSS, Defs3D } from "../components/user/Ui3D";
 import { EXTRAS_CSS, Toaster, toast } from "../components/user/UiExtras";
 import {
-  CONDITIONS, safeImageUrl, priceStep, clamp, clean, loadSwal,
+  CONDITIONS, priceStep, clamp, clean, loadSwal,
   useBackToTop, useModalLock, useHScroll,
 } from "../components/user/ListingKit";
-import { IsoIllustration, isoCatKey } from "../components/user/IsoIllustrations";
+import { IsoIllustration } from "../components/user/IsoIllustrations";
 import enTranslations from "../locales/en/translation.json";
 import arTranslations from "../locales/ar/translation.json";
 import frTranslations from "../locales/fr/translation.json";
+
+if (typeof document !== "undefined") {
+  [poppins400, poppins600, poppins700].forEach((href) => {
+    if (!href || document.head.querySelector(`link[rel="preload"][href="${href}"]`)) return;
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "font";
+    link.type = "font/woff2";
+    link.crossOrigin = "anonymous";
+    link.href = href;
+    document.head.appendChild(link);
+  });
+}
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false, gcTime: 10 * 60 * 1000 } },
@@ -34,82 +56,94 @@ const queryClient = new QueryClient({
 
 const SAVED_KEY = "nb_saved_products";
 const SAVED_MAX = 500;
-const BATCH = 12;
+const PER_PAGE = 20;
+const PRODUCTS_PAGE = 100;
+const PRODUCTS_PAGES_MAX = 30;
 const HISTOGRAM_BINS = 16;
 const LOW_STOCK = 5;
 const CATEGORY_CHIPS = 12;
 const SHOP_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const STICKY_OFFSET = 144;
+const GALLERY_MAX = 9;
+const SWIPE_MIN = 40;
+const IMAGES_STALE = 5 * 60 * 1000;
+const PRIORITY_IMAGES = 5;
+const MAX_PRECONNECT = 3;
+const LOGO_RETRIES = 3;
+const LOGO_LOADED_MAX = 200;
+const EMPTY_LIST = [];
 
 const PG_CSS = `
-.pg-root{--dx:1;--bg:#f3f4f6;--panel:#ffffff;--card:#ffffff;--card-hi:#f0fdf4;--line:#e5e7eb;--line2:#d1d5db;--txt:#022c22;--mut:#4b5563;--hov:rgba(5,150,105,.1);--fld:#ffffff;--chip:#ffffff;--tag:#d1fae5;--pill:rgba(255,255,255,.93);--acc:#047857;--ring:#059669;--overlay:rgba(2,44,34,.55);--sk:rgba(2,44,34,.07);--skhi:rgba(255,255,255,.75);--bar:rgba(255,255,255,.95);--sale:#c2410c;--pos:#047857;--tk-line:#022c22;--tk-shadow:#022c22;--tk-gray:#f3f4f6;--tk-acc:#34d399;--tk-on:#022c22;background:var(--bg);color:var(--txt)}
-.pg-root[dir=rtl]{--dx:-1}
-.pg-dark{color-scheme:dark;--bg:#022c22;--panel:#022c22;--card:rgba(6,78,59,.5);--card-hi:rgba(6,78,59,.8);--line:rgba(255,255,255,.1);--line2:rgba(255,255,255,.2);--txt:#ffffff;--mut:rgba(255,255,255,.8);--hov:rgba(255,255,255,.1);--fld:#064e3b;--chip:rgba(6,78,59,.7);--tag:rgba(6,95,70,.8);--pill:rgba(2,44,34,.85);--acc:#6ee7b7;--ring:#6ee7b7;--overlay:rgba(0,0,0,.7);--sk:rgba(255,255,255,.08);--skhi:rgba(255,255,255,.12);--bar:rgba(2,44,34,.95);--sale:#fb923c;--pos:#6ee7b7;--tk-line:#34d399;--tk-shadow:#000;--tk-gray:#064e3b;--tk-acc:#39ff88;--tk-on:#04261a}
-html.lenis,html.lenis body{height:auto}
-.lenis.lenis-smooth{scroll-behavior:auto!important}
-.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
-.lenis.lenis-stopped{overflow:clip}
+@font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
+.sh{--bd:#e5e7eb;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.68);--acc:#059669;--ln:#000000;--shd:#000000;--pg:#ffffff;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--dx:1;--sale:#c2410c;--pos:#047857;--neon:#39ff88;background:var(--pg);color:var(--tx);color-scheme:light;line-height:1.55;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.sh[dir=rtl]{--dx:-1}
+.sh-dark{--bd:rgba(255,255,255,.16);--sf:#1c1c1e;--sf2:#2a2a2e;--tx:#ffffff;--mu:rgba(255,255,255,.66);--acc:#39ff88;--ln:rgba(255,255,255,.16);--shd:#0b4a35;--pg:#141414;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);--sale:#fb923c;--pos:#4ade80;color-scheme:dark}
+.sh[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
+.sh[lang=ar] *{letter-spacing:0!important}
+.sh button,.sh input,.sh textarea{font-family:inherit}
+.sh-field input::placeholder{color:var(--mu)}
+.sh-field:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 .pg-cover{background-color:#047857;background-image:radial-gradient(circle at 2px 2px,rgba(255,255,255,.16) 1.4px,transparent 1.8px),linear-gradient(135deg,#059669 0%,#047857 45%,#022c22 100%);background-size:22px 22px,auto}
-.pg-dark .pg-cover{background-image:radial-gradient(circle at 2px 2px,rgba(110,231,183,.14) 1.4px,transparent 1.8px),linear-gradient(135deg,#065f46 0%,#064e3b 45%,#022c22 100%)}
+.sh-dark .pg-cover{background-image:radial-gradient(circle at 2px 2px,rgba(110,231,183,.14) 1.4px,transparent 1.8px),linear-gradient(135deg,#065f46 0%,#064e3b 45%,#022c22 100%)}
 .pg-aurora{position:absolute;inset:-12% -6%;pointer-events:none;overflow:hidden}
-.pg-blob{position:absolute;border-radius:999px;filter:blur(64px);opacity:.5;will-change:transform;animation:pgBlob 16s ease-in-out infinite alternate}
+.pg-blob{position:absolute;border-radius:999px;filter:blur(48px);opacity:.5;transform:translateZ(0)}
 .pg-blob-a{width:46%;height:70%;top:-10%;inset-inline-start:4%;background:#34d399}
-.pg-blob-b{width:38%;height:60%;bottom:-18%;inset-inline-end:10%;background:#fbbf24;opacity:.28;animation-duration:20s;animation-delay:-6s}
-@keyframes pgBlob{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(8%,10%,0) scale(1.18)}}
+.pg-blob-b{width:38%;height:60%;bottom:-18%;inset-inline-end:10%;background:#fbbf24;opacity:.28}
 .pg-blurword{display:inline-block;animation:pgBlurIn .75s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--w,0)*70ms + 120ms)}
 @keyframes pgBlurIn{from{opacity:0;filter:blur(10px);transform:translate3d(0,14px,0)}to{opacity:1;filter:blur(0);transform:none}}
-.pg-progress{position:fixed;top:0;inset-inline:0;height:3px;z-index:1200;pointer-events:none;transform-origin:left center;transform:scaleX(0);background:linear-gradient(90deg,#34d399,#10b981,#fbbf24)}
-.pg-root[dir=rtl] .pg-progress{transform-origin:right center}
-.pg-spot::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;z-index:1;transition:opacity .3s ease;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(16,185,129,.18),transparent 65%)}
+.pg-progress{position:fixed;top:0;inset-inline:0;height:4px;z-index:1200;pointer-events:none;transform-origin:left center;transform:scaleX(0);background:var(--neon);will-change:transform}
+.sh[dir=rtl] .pg-progress{transform-origin:right center}
+.pg-parallax{will-change:transform}
+.pg-spot::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;z-index:1;transition:opacity .3s ease;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(57,255,136,.2),transparent 65%)}
 @media (hover:hover){.pg-spot:hover::before{opacity:1}}
-.pg-sk{position:relative;overflow:hidden;background:var(--sk)}
-.pg-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--skhi),transparent);animation:pgShimmer 1.25s ease-in-out infinite}
-.pg-root[dir=rtl] .pg-sk::after{animation-direction:reverse}
+.pg-sk{position:relative;overflow:hidden;background:var(--bd)}
+.pg-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--hi),transparent);animation:pgShimmer 1.25s ease-in-out infinite}
+.sh[dir=rtl] .pg-sk::after{animation-direction:reverse}
 @keyframes pgShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-.pg-rise{animation:pgRise .5s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*40ms)}
-@keyframes pgRise{from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:none}}
+.pg-rise{animation:pgRise .45s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*30ms)}
+@keyframes pgRise{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
 .pg-hero-in{animation:pgHeroIn .6s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*80ms)}
 @keyframes pgHeroIn{from{opacity:0;transform:translate3d(0,18px,0)}to{opacity:1;transform:none}}
 .pg-pop{animation:pgPop .2s cubic-bezier(.22,1,.36,1) both;transform-origin:top}
 @keyframes pgPop{from{opacity:0;transform:translate3d(0,-6px,0) scale(.98)}to{opacity:1;transform:none}}
+.pg-fade{animation:pgFade .3s ease both}
+@keyframes pgFade{from{opacity:0}to{opacity:1}}
 .pg-heart{animation:pgHeart .3s ease-out}
 @keyframes pgHeart{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
-.pg-dot{animation:pgDot 1s ease-in-out infinite}
-.pg-dot:nth-child(2){animation-delay:.15s}
-.pg-dot:nth-child(3){animation-delay:.3s}
-@keyframes pgDot{0%,80%,100%{transform:scale(.55);opacity:.4}40%{transform:scale(1);opacity:1}}
+.pg-float{animation:pgFloat 4.5s ease-in-out infinite}
+@keyframes pgFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-3px,0)}}
+.pg-dots{background-image:radial-gradient(rgba(5,46,30,.09) 1.2px,transparent 1.5px);background-size:14px 14px}
 .pg-rv{opacity:0;transform:translate3d(0,24px,0);transition:opacity .65s cubic-bezier(.22,1,.36,1),transform .65s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
 .pg-rv[data-shown="1"]{opacity:1;transform:none;will-change:auto}
 .pg-nosb{scrollbar-width:none}
 .pg-nosb::-webkit-scrollbar{display:none}
-.pg-sb{scrollbar-width:thin;scrollbar-color:#34d399 transparent}
+.pg-sb{scrollbar-width:thin;scrollbar-color:var(--acc) transparent}
 .pg-sb::-webkit-scrollbar{width:8px;height:8px}
-.pg-sb::-webkit-scrollbar-thumb{background:#34d399;border-radius:999px}
+.pg-sb::-webkit-scrollbar-thumb{background:var(--acc);border-radius:999px}
 .pg-sb::-webkit-scrollbar-track{background:transparent}
 .pg-search::-webkit-search-cancel-button,.pg-search::-webkit-search-decoration{display:none;-webkit-appearance:none}
-.pg-bin{background:var(--line2)}
-.pg-bin-on{background:#10b981}
+.pg-bin{background:var(--bd)}
+.pg-bin-on{background:var(--acc)}
 .pg-range{position:absolute;inset:0;width:100%;height:20px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;pointer-events:none}
-.pg-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;box-sizing:border-box;pointer-events:auto;width:22px;height:22px;border-radius:999px;background:#10b981;border:3px solid var(--panel);box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:grab}
-.pg-range::-moz-range-thumb{box-sizing:border-box;pointer-events:auto;width:22px;height:22px;border-radius:999px;background:#10b981;border:3px solid var(--panel);box-shadow:0 1px 5px rgba(0,0,0,.35);cursor:grab}
+.pg-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;box-sizing:border-box;pointer-events:auto;width:22px;height:22px;border-radius:999px;background:#39ff88;border:3px solid #000;cursor:grab}
+.pg-range::-moz-range-thumb{box-sizing:border-box;pointer-events:auto;width:22px;height:22px;border-radius:999px;background:#39ff88;border:3px solid #000;cursor:grab}
 .pg-lazy{content-visibility:auto;contain-intrinsic-size:auto 520px}
-.pg-ticket{--stub:6.5rem;position:relative;display:flex;width:100%;height:100%;min-height:190px;cursor:pointer;background:var(--panel);color:var(--txt);border:3px solid var(--tk-line);box-shadow:calc(var(--dx)*6px) 6px 0 var(--tk-shadow);transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s cubic-bezier(.22,1,.36,1)}
-@media (hover:hover){.pg-ticket:hover{transform:translate(calc(var(--dx)*3px),3px);box-shadow:calc(var(--dx)*3px) 3px 0 var(--tk-shadow)}}
-.pg-ticket:active{transform:translate(calc(var(--dx)*5px),5px);box-shadow:calc(var(--dx)*1px) 1px 0 var(--tk-shadow)}
-.pg-ticket:focus-visible{outline:3px solid var(--tk-acc);outline-offset:3px}
+.pg-ticket{--stub:6.5rem;position:relative;display:flex;width:100%;height:100%;min-height:190px;cursor:pointer;background:var(--sf);color:var(--tx);border:3px solid var(--ln);box-shadow:calc(var(--dx)*6px) 6px 0 var(--shd);transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s cubic-bezier(.22,1,.36,1)}
+@media (hover:hover){.pg-ticket:hover{transform:translate(calc(var(--dx)*3px),3px);box-shadow:calc(var(--dx)*3px) 3px 0 var(--shd)}}
+.pg-ticket:active{transform:translate(calc(var(--dx)*5px),5px);box-shadow:calc(var(--dx)*1px) 1px 0 var(--shd)}
+.pg-ticket:focus-visible{outline:3px solid var(--neon);outline-offset:3px}
 @media (min-width:640px){.pg-ticket{--stub:8rem}}
-.pg-stub{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:var(--stub);background:var(--tk-gray);border-inline-end:3px dashed var(--tk-line)}
-.pg-notch{position:absolute;z-index:2;width:24px;height:24px;border-radius:50%;background:var(--bg);border:3px solid var(--tk-line);inset-inline-start:calc(var(--stub) - 13.5px)}
+.pg-stub{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:var(--stub);background:var(--sf2);border-inline-end:3px dashed var(--ln)}
+.pg-notch{position:absolute;z-index:2;width:24px;height:24px;border-radius:50%;background:var(--pg);border:3px solid var(--ln);inset-inline-start:calc(var(--stub) - 13.5px)}
 .pg-notch-t{top:-15px;clip-path:inset(50% 0 0 0)}
 .pg-notch-b{bottom:-15px;clip-path:inset(0 0 50% 0)}
-.pg-code{flex:none;align-self:stretch;width:16px;margin-block:14px;margin-inline:4px 12px;opacity:.5;background:repeating-linear-gradient(to bottom,var(--txt) 0 2px,transparent 2px 4px,var(--txt) 4px 5px,transparent 5px 9px,var(--txt) 9px 12px,transparent 12px 14px)}
-.pg-tknum{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;background:var(--tk-acc);color:var(--tk-on);border:2px solid var(--tk-line);box-shadow:calc(var(--dx)*2px) 2px 0 var(--tk-shadow);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
-.pg-tkchip{display:inline-flex;align-items:center;gap:4px;border:2px solid var(--tk-line);padding:1px 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.5;color:#fff}
+.pg-code{flex:none;align-self:stretch;width:16px;margin-block:14px;margin-inline:4px 12px;opacity:.5;background:repeating-linear-gradient(to bottom,var(--tx) 0 2px,transparent 2px 4px,var(--tx) 4px 5px,transparent 5px 9px,var(--tx) 9px 12px,transparent 12px 14px)}
+.pg-tknum{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;background:var(--neon);color:#022c22;border:2px solid #000;box-shadow:calc(var(--dx)*2px) 2px 0 var(--shd);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.pg-tkchip{display:inline-flex;align-items:center;gap:4px;border:2px solid #000;padding:1px 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.5;color:#fff}
 .pg-tk-on{background:#059669}
 .pg-tk-off{background:#4b5563}
-.pg-ul{text-decoration:underline;text-decoration-color:var(--tk-acc);text-decoration-thickness:4px;text-underline-offset:5px;text-decoration-skip-ink:none}
-@media (prefers-reduced-motion:no-preference){html:not(.lenis):has(.pg-root){scroll-behavior:smooth}}
-@media (prefers-reduced-motion:reduce){.pg-sk::after,.pg-rise,.pg-hero-in,.pg-pop,.pg-heart,.pg-dot,.pg-blob,.pg-blurword{animation:none}.pg-rv{opacity:1;transform:none;transition:none;will-change:auto}.pg-ticket{transition:none}.pg-progress{display:none}}
+.pg-ul{text-decoration:underline;text-decoration-color:var(--neon);text-decoration-thickness:4px;text-underline-offset:5px;text-decoration-skip-ink:none}
+@media (prefers-reduced-motion:reduce){.pg-sk::after,.pg-rise,.pg-hero-in,.pg-pop,.pg-fade,.pg-heart,.pg-blurword,.pg-float{animation:none}.pg-rv{opacity:1;transform:none;transition:none;will-change:auto}.pg-ticket{transition:none}.pg-progress{display:none}}
 `;
 
 let stylesInjected = false;
@@ -124,33 +158,114 @@ const injectStyles = () => {
 };
 injectStyles();
 
-const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--bg)]";
-const SURFACE = "rounded-2xl border border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--txt)]";
-const LIFT = "transition-[transform,border-color,background-color,box-shadow] duration-300 ease-[cubic-bezier(.22,1,.36,1)] active:scale-[.98] motion-reduce:transition-none [@media(hover:hover)]:hover:-translate-y-1 [@media(hover:hover)]:hover:border-emerald-500/60 [@media(hover:hover)]:hover:bg-[color:var(--card-hi)] [@media(hover:hover)]:hover:shadow-xl [@media(hover:hover)]:hover:shadow-black/10";
-const BTN = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-sm font-extrabold transition-[transform,background-color,border-color,opacity] duration-200 ease-[cubic-bezier(.22,1,.36,1)] active:scale-95 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
-const BTN_ON = "bg-emerald-600 text-white hover:bg-emerald-500";
-const BTN_OFF = "border border-[color:var(--line2)] bg-[color:var(--chip)] text-[color:var(--txt)] hover:border-emerald-500/70";
+const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]";
+const PRESS = "transition-[transform,box-shadow,background-color,color,border-color] duration-150 active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none";
+const SHADOW = (n) => `[box-shadow:calc(var(--dx)*${n}px)_${n}px_0_0_var(--shd)]`;
+const CARD = `rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(4)}`;
+const CHIP = "border-2 border-black bg-[#39ff88] text-emerald-950";
+const CHIP_SOFT = "border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] text-[color:var(--tx)]";
+const BTN_BASE = `inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border-[3px] font-extrabold ${PRESS} ${FOCUS} disabled:cursor-not-allowed disabled:opacity-50`;
+const BTN_PRIMARY = `${BTN_BASE} border-black bg-[#39ff88] text-emerald-950 ${SHADOW(3)} hover:bg-[#7dffb0]`;
+const BTN_SECONDARY = `${BTN_BASE} border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(3)} hover:bg-[color:var(--sf2)]`;
+const BTN = "min-h-11 px-5 text-sm";
+const BTN_ON = BTN_PRIMARY;
+const BTN_OFF = BTN_SECONDARY;
 const BTN_SM = "!min-h-9 !px-3.5 !text-xs";
-const ICON = `inline-flex flex-shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,background-color] duration-200 ease-[cubic-bezier(.22,1,.36,1)] active:scale-90 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
-const ICON_OFF = "border border-[color:var(--line2)] bg-[color:var(--fld)] text-[color:var(--txt)] hover:bg-emerald-600 hover:!text-white";
-const ICON_PILL = "bg-[color:var(--pill)] text-[color:var(--txt)] hover:bg-emerald-600 hover:!text-white";
-const FIELD = "rounded-xl border border-[color:var(--line2)] bg-[color:var(--fld)] text-[color:var(--txt)] transition-[border-color,box-shadow] duration-200 hover:border-emerald-500/60 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/30";
-const PANEL = "border border-[color:var(--line)] bg-[color:var(--panel)]";
+const ICON = `${BTN_BASE} !rounded-full !px-0 flex-shrink-0`;
+const ICON_OFF = `border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(2)} hover:bg-[#39ff88] hover:!text-emerald-950`;
+const ICON_PILL = `border-black bg-white text-emerald-950 ${SHADOW(2)} hover:bg-[#39ff88]`;
+const FIELD = `rounded-xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(3)}`;
+const LIFT = "[@media(hover:hover)]:hover:-translate-y-0.5";
+const MODAL = "border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] rounded-t-3xl sm:rounded-3xl";
 const WRAP = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
-const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
-const MUTED = "text-[color:var(--mut)]";
+const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5";
+const MUTED = "text-[color:var(--mu)]";
 const ACC = "text-[color:var(--acc)]";
 
-const LOGO_DIR = "/uploads/shop-logos/";
 const ABSOLUTE_SRC = /^https?:\/\//i;
 const UNSAFE_SCHEME = /^\s*(javascript|data|blob|vbscript|file):/i;
-const shopLogoSrc = (s) => {
-  const found = [s?.logoUrl, s?.logo, s?.logoPath, s?.shopLogo].find((v) => typeof v === "string" && v.trim());
-  const raw = found ? found.trim() : "";
-  if (!raw || raw.length > 2048 || raw.includes("..") || raw.startsWith("//") || UNSAFE_SCHEME.test(raw)) return null;
-  if (ABSOLUTE_SRC.test(raw)) return raw;
-  const path = raw.includes("/") ? (raw.startsWith("/") ? raw : `/${raw}`) : `${LOGO_DIR}${encodeURIComponent(raw)}`;
-  return resolveImageSrc(path) || path;
+
+const safeImgSrc = (value) => {
+  if (typeof value !== "string") return "";
+  const s = value.trim();
+  if (!s || s.startsWith("//")) return "";
+  if (s.startsWith("blob:")) return s;
+  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(s)) return s;
+  try {
+    const u = new URL(s, window.location.origin);
+    if (u.protocol === "https:") return s;
+    if (u.protocol !== "http:") return "";
+    const local = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
+    if (window.location.protocol === "https:" && !local) return u.href.replace(/^http:/, "https:");
+    return s;
+  } catch {
+    return "";
+  }
+};
+
+const withVersion = (src, v) => {
+  if (!src || !v || src.startsWith("blob:") || src.startsWith("data:")) return src;
+  const hash = src.indexOf("#");
+  const base = hash === -1 ? src : src.slice(0, hash);
+  return base.includes("?") ? `${base}#v=${v}` : `${base}?v=${v}`;
+};
+
+const loadedLogos = new Set();
+const markLogoLoaded = (src) => {
+  if (!src) return;
+  if (loadedLogos.size >= LOGO_LOADED_MAX) loadedLogos.clear();
+  loadedLogos.add(src);
+};
+
+const useLogoSource = (raw) => {
+  const sources = useMemo(() => resolveLogoSources(raw), [raw]);
+  const [idx, setIdx] = useState(0);
+  const [ver, setVer] = useState(0);
+  const [broken, setBroken] = useState(false);
+  const retries = useRef(0);
+  const timer = useRef(null);
+  const lastFailed = useRef("");
+
+  useEffect(() => {
+    clearTimeout(timer.current);
+    timer.current = null;
+    retries.current = 0;
+    lastFailed.current = "";
+    setIdx(0);
+    setBroken(false);
+  }, [raw]);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const src = useMemo(
+    () => (broken ? "" : withVersion(safeImgSrc(sources[idx] || ""), ver)),
+    [broken, sources, idx, ver],
+  );
+
+  const onError = useCallback((e) => {
+    const failed = e?.currentTarget?.getAttribute("src") || "";
+    if (!failed || failed !== src || lastFailed.current === failed) return;
+    lastFailed.current = failed;
+    if (idx < sources.length - 1) { setIdx(idx + 1); return; }
+    if (timer.current) return;
+    if (retries.current >= LOGO_RETRIES) { setBroken(true); return; }
+    retries.current += 1;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setIdx(0);
+      setVer(Date.now());
+    }, 700 * retries.current);
+  }, [src, idx, sources.length]);
+
+  const onLoad = useCallback((e) => {
+    const loaded = e?.currentTarget?.getAttribute("src") || "";
+    if (!loaded || loaded !== src) return;
+    retries.current = 0;
+    markLogoLoaded(src);
+    rememberLogoSource(raw, sources[idx]);
+  }, [src, raw, sources, idx]);
+
+  return [src, onError, onLoad];
 };
 
 const SHOP_TRANSLATIONS = {
@@ -166,45 +281,48 @@ const OFFER_TRANSLATIONS = {
 const EXTRA = {
   en: {
     crumbHome: "Home", crumbBreadcrumb: "Breadcrumb", shopBadge: "Shop profile",
-    prevPage: "Previous page", nextPage: "Next page", pageN: "Page {n}", pagination: "Pagination",
+    prevPage: "Previous page", nextPage: "Next page", pageN: "Page {n}", pagination: "Pagination", productsPagination: "Products pagination",
     productDetails: "Details", imageUnavailable: "Image unavailable", noAddress: "No address listed",
     addressLabel: "Address", phoneLabel: "Phone", shopReply: "Shop reply",
     shopOffers: "Shop Offers", shopOffersSubtitle: "Current deals from this shop", viewAllOffers: "View all offers",
-    save: "Save product", saved: "Saved", savedOnly: "Saved only", loadingMore: "Loading more products", endOfList: "You have seen all products",
+    save: "Save product", saved: "Saved", savedOnly: "Saved only",
     all: "All", moreFilters: "More filters", priceMin: "Min", priceMax: "Max", minPriceAria: "Minimum price", maxPriceAria: "Maximum price",
     errorInvalidNumber: "Enter a valid number", errorNegative: "Price can't be negative", errorMinGreater: "Min can't be above max",
     errorMaxLess: "Max can't be below min", errorMaxPrice: "Max price is {{max}}",
     youSave: "Save {{value}}", originalPrice: "Original price", discountedPrice: "Price after discount", discountValue: "Discount",
     onlyLeft: "Only {{count}} left in stock", scrollBack: "Scroll back", scrollForward: "Scroll forward",
     offerActive: "Active", offerInactive: "Inactive", offerEnds: "Ends {{date}}",
+    galleryPrev: "Previous image", galleryNext: "Next image", galleryImages: "Product images", imageCount: "{{count}} images",
   },
   ar: {
     crumbHome: "الرئيسية", crumbBreadcrumb: "مسار التنقل", shopBadge: "ملف المتجر",
-    prevPage: "الصفحة السابقة", nextPage: "الصفحة التالية", pageN: "صفحة {n}", pagination: "التنقل بين الصفحات",
+    prevPage: "الصفحة السابقة", nextPage: "الصفحة التالية", pageN: "صفحة {n}", pagination: "التنقل بين الصفحات", productsPagination: "التنقل بين صفحات المنتجات",
     productDetails: "التفاصيل", imageUnavailable: "الصورة غير متاحة", noAddress: "لا يوجد عنوان مسجل",
     addressLabel: "العنوان", phoneLabel: "الهاتف", shopReply: "رد المتجر",
     shopOffers: "عروض المتجر", shopOffersSubtitle: "أحدث العروض الحالية من هذا المتجر", viewAllOffers: "عرض كل العروض",
-    save: "حفظ المنتج", saved: "تم الحفظ", savedOnly: "المحفوظة فقط", loadingMore: "جارٍ تحميل المزيد من المنتجات", endOfList: "لقد شاهدت جميع المنتجات",
+    save: "حفظ المنتج", saved: "تم الحفظ", savedOnly: "المحفوظة فقط",
     all: "الكل", moreFilters: "فلاتر إضافية", priceMin: "الأدنى", priceMax: "الأقصى", minPriceAria: "السعر الأدنى", maxPriceAria: "السعر الأقصى",
     errorInvalidNumber: "أدخل رقمًا صحيحًا", errorNegative: "لا يمكن أن يكون السعر سالبًا", errorMinGreater: "الحد الأدنى لا يمكن أن يتجاوز الأقصى",
     errorMaxLess: "الحد الأقصى لا يمكن أن يقل عن الأدنى", errorMaxPrice: "أقصى سعر هو {{max}}",
     youSave: "وفّر {{value}}", originalPrice: "السعر الأصلي", discountedPrice: "السعر بعد الخصم", discountValue: "الخصم",
     onlyLeft: "متبقي {{count}} فقط في المخزون", scrollBack: "السابق", scrollForward: "التالي",
     offerActive: "نشط", offerInactive: "غير نشط", offerEnds: "ينتهي {{date}}",
+    galleryPrev: "الصورة السابقة", galleryNext: "الصورة التالية", galleryImages: "صور المنتج", imageCount: "{{count}} صور",
   },
   fr: {
     crumbHome: "Accueil", crumbBreadcrumb: "Fil d'Ariane", shopBadge: "Profil de la boutique",
-    prevPage: "Page précédente", nextPage: "Page suivante", pageN: "Page {n}", pagination: "Pagination",
+    prevPage: "Page précédente", nextPage: "Page suivante", pageN: "Page {n}", pagination: "Pagination", productsPagination: "Pagination des produits",
     productDetails: "Détails", imageUnavailable: "Image indisponible", noAddress: "Aucune adresse indiquée",
     addressLabel: "Adresse", phoneLabel: "Téléphone", shopReply: "Réponse de la boutique",
     shopOffers: "Offres de la boutique", shopOffersSubtitle: "Les offres du moment de cette boutique", viewAllOffers: "Voir toutes les offres",
-    save: "Enregistrer le produit", saved: "Enregistré", savedOnly: "Enregistrés uniquement", loadingMore: "Chargement d'autres produits", endOfList: "Vous avez vu tous les produits",
+    save: "Enregistrer le produit", saved: "Enregistré", savedOnly: "Enregistrés uniquement",
     all: "Tous", moreFilters: "Plus de filtres", priceMin: "Min", priceMax: "Max", minPriceAria: "Prix minimum", maxPriceAria: "Prix maximum",
     errorInvalidNumber: "Saisissez un nombre valide", errorNegative: "Le prix ne peut pas être négatif", errorMinGreater: "Le min ne peut pas dépasser le max",
     errorMaxLess: "Le max ne peut pas être inférieur au min", errorMaxPrice: "Le prix max est {{max}}",
     youSave: "Économisez {{value}}", originalPrice: "Prix d'origine", discountedPrice: "Prix après remise", discountValue: "Remise",
     onlyLeft: "Plus que {{count}} en stock", scrollBack: "Précédent", scrollForward: "Suivant",
     offerActive: "Actif", offerInactive: "Inactif", offerEnds: "Se termine le {{date}}",
+    galleryPrev: "Image précédente", galleryNext: "Image suivante", galleryImages: "Images du produit", imageCount: "{{count}} images",
   },
 };
 const getShopTranslation = (language, key, fallbackOrParams) => {
@@ -236,6 +354,118 @@ const computeFinal = (price, type, value) => {
   return value < price ? round2(price - value) : price;
 };
 
+const imageValue = (i) => {
+  if (typeof i === "string") return i;
+  if (!i || typeof i !== "object") return "";
+  const v = i.url || i.imageUrl || i.path || i.src || i.location || i.fileName || i.name || "";
+  return typeof v === "string" ? v : "";
+};
+
+const cleanImage = (v) => {
+  let s = imageValue(v);
+  if (typeof s !== "string") return "";
+  s = s.trim().replace(/^["']+|["']+$/g, "");
+  if (!s || s.length > 2048) return "";
+  if (/^https?%3A/i.test(s)) {
+    try { s = decodeURIComponent(s); } catch { }
+  }
+  s = s.replace(/(https?:)\/+(?=[^/])/i, "$1//");
+  const at = s.search(/https?:\/\//i);
+  if (at > 0) s = s.slice(at);
+  else if (s.startsWith("//")) s = `https:${s}`;
+  return UNSAFE_SCHEME.test(s) ? "" : s;
+};
+
+const COVER_KEYS = [
+  "imageUrl", "imagePath", "image", "imageName", "imageFileName", "image_url", "imageURL",
+  "mainImage", "primaryImage", "coverImage", "cover", "thumbnail", "thumbnailUrl", "thumb", "photo", "picture", "img",
+];
+const LIST_KEYS = ["images", "imageUrls", "gallery", "photos", "pictures", "imagePaths"];
+const IMAGE_KEY = /(image|img|photo|picture|thumb|cover)/i;
+const SKIP_KEY = /(count|size|width|height|type|alt|ratio|index|enabled|has|logo)/i;
+
+const firstFromList = (list) => {
+  if (!Array.isArray(list)) return "";
+  for (const item of list) {
+    const v = cleanImage(item);
+    if (v) return v;
+  }
+  return "";
+};
+
+const pickCover = (p) => {
+  if (!p || typeof p !== "object") return "";
+  for (const k of COVER_KEYS) {
+    const v = cleanImage(p[k]);
+    if (v) return v;
+  }
+  for (const k of LIST_KEYS) {
+    const v = firstFromList(p[k]);
+    if (v) return v;
+  }
+  for (const k of Object.keys(p)) {
+    if (!IMAGE_KEY.test(k) || SKIP_KEY.test(k)) continue;
+    const raw = p[k];
+    const v = Array.isArray(raw) ? firstFromList(raw) : cleanImage(raw);
+    if (v) return v;
+  }
+  return "";
+};
+
+const galleryOf = (p) => {
+  if (!p || typeof p !== "object") return EMPTY_LIST;
+  const cover = pickCover(p);
+  const source = [p.images, p.imageUrls, p.gallery, p.photos, p.pictures].find(Array.isArray) || EMPTY_LIST;
+  const seen = new Set(cover ? [cover] : []);
+  const out = cover ? [cover] : [];
+  for (const item of source) {
+    if (out.length >= GALLERY_MAX) break;
+    const v = cleanImage(item);
+    if (v && !seen.has(v)) {
+      seen.add(v);
+      out.push(v);
+    }
+  }
+  return out;
+};
+
+const imagesKey = (id) => ["productImages", String(id)];
+const fetchProductImages = async (id, signal) => {
+  try {
+    const { data } = await api.get(`/api/products/${encodeURIComponent(id)}`, { signal });
+    return galleryOf(data);
+  } catch {
+    return EMPTY_LIST;
+  }
+};
+
+const fetchShopProducts = async (shopId, signal) => {
+  const base = `/api/products/shop/${encodeURIComponent(shopId)}`;
+  const seen = new Map();
+  for (let page = 0; page < PRODUCTS_PAGES_MAX; page += 1) {
+    let data;
+    try {
+      ({ data } = await api.get(base, { params: { page, size: PRODUCTS_PAGE }, signal }));
+    } catch {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      break;
+    }
+    const paged = !!data && typeof data === "object" && !Array.isArray(data);
+    const list = Array.isArray(data) ? data : paged && Array.isArray(data.content) ? data.content : [];
+    const before = seen.size;
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const key = item.id != null ? String(item.id) : `i${seen.size}`;
+      if (!seen.has(key)) seen.set(key, item);
+    }
+    const totalPages = paged ? Number(data.totalPages) : NaN;
+    const known = Number.isFinite(totalPages);
+    const last = paged && (data.last === true || (known && page + 1 >= totalPages));
+    if (!paged || last || list.length === 0 || seen.size === before || (!known && list.length < PRODUCTS_PAGE)) break;
+  }
+  return [...seen.values()];
+};
+
 const normalizeProduct = (p) => {
   const price = Math.max(0, Number(p.price) || 0);
   const legacy = clamp(Number(p.discount) || 0, 0, 100);
@@ -248,6 +478,7 @@ const normalizeProduct = (p) => {
   else if (legacy) finalPrice = round2(price * (1 - legacy / 100));
   const saving = round2(Math.max(0, price - finalPrice));
   const discount = price > 0 ? (saving / price) * 100 : 0;
+  const images = galleryOf(p);
   return {
     ...p,
     price,
@@ -256,7 +487,8 @@ const normalizeProduct = (p) => {
     discount,
     discountType: saving > 0 ? (apiType || "PERCENTAGE") : null,
     discountValue: saving > 0 && discountValue > 0 ? discountValue : 0,
-    imageUrl: safeImageUrl(p.imageUrl || p.image) || "",
+    images,
+    imageUrl: images[0] || "",
     _final: finalPrice,
     _desc: clean(p.description, 140),
     _rating: clamp(Number(p.rating ?? p.averageRating) || 0, 0, 5),
@@ -267,17 +499,33 @@ const normalizeProduct = (p) => {
   };
 };
 
-const kindOf = (name = "") => {
-  const k = String(name).toLowerCase();
-  if (k.includes("laptop") || k.includes("notebook") || k.includes("computer")) return "laptop";
-  if (k.includes("phone") || k.includes("mobile")) return "phone";
-  if (k.includes("tablet") || k.includes("ipad")) return "tablet";
-  if (k.includes("audio") || k.includes("headphone") || k.includes("earbud")) return "audio";
-  if (k.includes("watch") || k.includes("wear")) return "watch";
-  if (k.includes("monitor") || k.includes("screen") || k.includes("tv") || k.includes("display")) return "monitor";
-  if (k.includes("game") || k.includes("console")) return "gaming";
-  if (k.includes("camera") || k.includes("photo")) return "camera";
-  return "box";
+const originsOf = (srcs) => {
+  const out = new Set();
+  if (typeof window === "undefined") return [];
+  for (const s of srcs) {
+    if (out.size >= MAX_PRECONNECT) break;
+    if (typeof s !== "string" || !ABSOLUTE_SRC.test(s)) continue;
+    try {
+      const o = new URL(s).origin;
+      if (o !== window.location.origin) out.add(o);
+    } catch { }
+  }
+  return [...out];
+};
+
+const usePreconnect = (srcs) => {
+  const key = useMemo(() => originsOf(srcs).join("|"), [srcs]);
+  useEffect(() => {
+    if (!key) return undefined;
+    const links = key.split("|").map((href) => {
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = href;
+      document.head.appendChild(link);
+      return link;
+    });
+    return () => links.forEach((l) => l.remove());
+  }, [key]);
 };
 
 const REVIEWS_PER_PAGE = 6;
@@ -286,7 +534,6 @@ const STARS = [1, 2, 3, 4, 5];
 const RATING_BARS = [5, 4, 3, 2, 1];
 const SOON_DAYS = 3;
 const OFFERS_SHOWN = 12;
-const EMPTY_LIST = [];
 const STAGGER = Array.from({ length: 12 }, (_, i) => ({ "--i": i }));
 
 const fmtCache = {};
@@ -402,129 +649,88 @@ const drawerMotion = (rtl) => {
 };
 const GPU = { willChange: "transform, opacity" };
 
-const motionState = { lenis: null };
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const scrollToId = (id, offset = -STICKY_OFFSET) => {
   const el = document.getElementById(id);
   if (!el) return;
-  if (motionState.lenis) motionState.lenis.scrollTo(el, { offset, duration: 1.2 });
-  else el.scrollIntoView({ behavior: "smooth", block: "start" });
+  const top = el.getBoundingClientRect().top + window.scrollY + offset;
+  window.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? "auto" : "smooth" });
 };
 const scrollToTopSmooth = () => {
-  if (motionState.lenis) motionState.lenis.scrollTo(0, { duration: 1.2 });
-  else window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
 };
 
-const useMotionEngine = (ready, locked) => {
-  const [active, setActive] = useState(false);
-
+const useScrollEffects = (ready) => {
   useEffect(() => {
-    if (!ready || prefersReducedMotion()) return undefined;
-    let disposed = false;
-    let teardown = () => {};
+    if (!ready) return undefined;
+    const reduce = prefersReducedMotion();
+    const bar = document.querySelector("[data-progress]");
+    const bg = document.querySelector("[data-parallax-bg]");
+    const fg = document.querySelector("[data-parallax-fg]");
+    let maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    let raf = 0;
 
-    Promise.all([import("gsap"), import("gsap/ScrollTrigger"), import("lenis")])
-      .then(([gsapMod, stMod, lenisMod]) => {
-        if (disposed) return;
-        const gsap = gsapMod.gsap || gsapMod.default;
-        const ScrollTrigger = stMod.ScrollTrigger || stMod.default;
-        const Lenis = lenisMod.default || lenisMod.Lenis;
-        if (!gsap || !ScrollTrigger || !Lenis) return;
-        gsap.registerPlugin(ScrollTrigger);
+    const frame = () => {
+      raf = 0;
+      const y = window.scrollY;
+      if (bar) bar.style.transform = `scaleX(${Math.min(1, y / maxScroll)})`;
+      if (!reduce) {
+        const p = Math.min(y, 640);
+        if (bg) bg.style.transform = `translate3d(0,${(p * 0.12).toFixed(1)}px,0)`;
+        if (fg) fg.style.transform = `translate3d(0,${(-p * 0.1).toFixed(1)}px,0)`;
+      }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(frame); };
+    const measure = () => {
+      maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      onScroll();
+    };
 
-        const lenis = new Lenis({ lerp: 0.1, smoothWheel: true, wheelMultiplier: 1 });
-        motionState.lenis = lenis;
-        const bar = document.querySelector("[data-progress]");
-        lenis.on("scroll", (l) => {
-          ScrollTrigger.update();
-          if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, l.progress || 0))})`;
-        });
-        const tick = (time) => lenis.raf(time * 1000);
-        gsap.ticker.add(tick);
-        gsap.ticker.lagSmoothing(0);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", measure, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(document.body);
+    frame();
 
-        const ctx = gsap.context(() => {
-          if (document.querySelector("[data-parallax-root]")) {
-            const trigger = { trigger: "[data-parallax-root]", start: "top bottom", end: "bottom top", scrub: true };
-            if (document.querySelector("[data-parallax-bg]")) gsap.to("[data-parallax-bg]", { yPercent: 18, ease: "none", scrollTrigger: trigger });
-            if (document.querySelector("[data-parallax-fg]")) gsap.to("[data-parallax-fg]", { yPercent: -16, ease: "none", scrollTrigger: trigger });
-          }
-        });
-
-        const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-        let raf = 0;
-        let pending = null;
-        const onMove = (e) => {
-          const target = e.target;
-          if (!(target instanceof Element)) return;
-          const spot = target.closest(".pg-spot");
-          const mag = target.closest("[data-magnet]");
-          if (!spot && !mag) return;
-          pending = { x: e.clientX, y: e.clientY, spot, mag };
-          if (raf) return;
-          raf = requestAnimationFrame(() => {
-            raf = 0;
-            if (!pending) return;
-            const { x, y, spot: s, mag: g } = pending;
-            if (s) {
-              const r = s.getBoundingClientRect();
-              s.style.setProperty("--mx", `${x - r.left}px`);
-              s.style.setProperty("--my", `${y - r.top}px`);
-            }
-            if (g) {
-              const r = g.getBoundingClientRect();
-              gsap.to(g, { x: (x - (r.left + r.width / 2)) * 0.18, y: (y - (r.top + r.height / 2)) * 0.28, duration: 0.35, ease: "power3.out", overwrite: "auto" });
-            }
-          });
-        };
-        const onOut = (e) => {
-          const target = e.target;
-          if (!(target instanceof Element)) return;
-          const mag = target.closest("[data-magnet]");
-          if (mag && !mag.contains(e.relatedTarget)) gsap.to(mag, { x: 0, y: 0, duration: 0.55, ease: "elastic.out(1,.5)", overwrite: "auto" });
-        };
-        if (fine) {
-          document.addEventListener("pointermove", onMove, { passive: true });
-          document.addEventListener("pointerout", onOut, { passive: true });
-        }
-
-        teardown = () => {
-          if (fine) {
-            document.removeEventListener("pointermove", onMove);
-            document.removeEventListener("pointerout", onOut);
-          }
-          cancelAnimationFrame(raf);
-          ctx.revert();
-          gsap.ticker.remove(tick);
-          lenis.destroy();
-          if (motionState.lenis === lenis) motionState.lenis = null;
-          if (bar) bar.style.transform = "scaleX(0)";
-        };
-        setActive(true);
-      })
-      .catch(() => {});
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    let moveRaf = 0;
+    let pending = null;
+    const onMove = (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const spot = target.closest(".pg-spot");
+      if (!spot) return;
+      pending = { x: e.clientX, y: e.clientY, spot };
+      if (moveRaf) return;
+      moveRaf = requestAnimationFrame(() => {
+        moveRaf = 0;
+        if (!pending) return;
+        const r = pending.spot.getBoundingClientRect();
+        pending.spot.style.setProperty("--mx", `${pending.x - r.left}px`);
+        pending.spot.style.setProperty("--my", `${pending.y - r.top}px`);
+      });
+    };
+    if (fine) document.addEventListener("pointermove", onMove, { passive: true });
 
     return () => {
-      disposed = true;
-      teardown();
-      setActive(false);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", measure);
+      ro?.disconnect();
+      if (fine) document.removeEventListener("pointermove", onMove);
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(moveRaf);
+      if (bar) bar.style.transform = "scaleX(0)";
+      if (bg) bg.style.transform = "";
+      if (fg) fg.style.transform = "";
     };
   }, [ready]);
-
-  useEffect(() => {
-    const l = motionState.lenis;
-    if (!l) return;
-    if (locked) l.stop();
-    else l.start();
-  }, [locked, active]);
 };
 
 const useScrollTopOnEnter = (key) => {
   const navType = useNavigationType();
   useLayoutEffect(() => {
     if (navType === "POP") return;
-    if (motionState.lenis) motionState.lenis.scrollTo(0, { immediate: true, force: true });
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [key]);
 };
@@ -605,8 +811,6 @@ const CountUp = memo(({ value }) => {
   return <span ref={ref}>{str}</span>;
 });
 
-const Magnet = ({ children, className = "" }) => <span data-magnet className={`inline-flex ${className}`}>{children}</span>;
-
 const telHref = (phone) => `tel:${String(phone).replace(/[^\d+]/g, "").slice(0, 20)}`;
 
 const isDuplicateReview = (err) => {
@@ -647,7 +851,7 @@ const SectionTitle = memo(({ title, subtitle, children }) => {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:mb-6">
       <div className="min-w-0 max-w-3xl">
-        <h2 className="text-xl font-extrabold leading-tight [text-wrap:balance] sm:text-3xl">
+        <h2 className="text-xl font-extrabold leading-tight tracking-tight [text-wrap:balance] rtl:tracking-normal sm:text-3xl">
           {parts.map(({ part, hl }, i) => (hl ? <span key={i} className={ACC}>{part}</span> : part))}
         </h2>
         {subtitle && <p className={`mt-1.5 max-w-2xl text-sm font-medium leading-relaxed sm:text-base ${MUTED}`}>{subtitle}</p>}
@@ -660,7 +864,7 @@ const SectionTitle = memo(({ title, subtitle, children }) => {
 const Sk = ({ className = "" }) => <div className={`pg-sk rounded-lg ${className}`} />;
 
 const ProductSkeleton = memo(() => (
-  <div aria-hidden="true" className={`overflow-hidden ${SURFACE}`}>
+  <div aria-hidden="true" className={`overflow-hidden ${CARD}`}>
     <Sk className="aspect-[5/4] !rounded-none" />
     <div className="space-y-2.5 p-3.5">
       <Sk className="h-4 w-4/5" />
@@ -681,7 +885,7 @@ const ProductGridSkeleton = memo(({ count = 10, label }) => (
 ));
 
 const ReviewSkeleton = memo(() => (
-  <div aria-hidden="true" className={`space-y-3 p-5 ${SURFACE}`}>
+  <div aria-hidden="true" className={`space-y-3 p-5 ${CARD}`}>
     <div className="flex items-center gap-3">
       <Sk className="h-10 w-10 !rounded-full" />
       <div className="flex-1 space-y-2"><Sk className="h-3 w-1/2" /><Sk className="h-3 w-1/3" /></div>
@@ -693,18 +897,24 @@ const ReviewSkeleton = memo(() => (
 ));
 
 const OfferSkeleton = memo(() => (
-  <div aria-hidden="true" className={`flex h-36 w-[78%] flex-shrink-0 overflow-hidden sm:w-80 ${SURFACE}`}>
+  <div aria-hidden="true" className={`flex h-36 w-[78%] flex-shrink-0 overflow-hidden sm:w-80 ${CARD}`}>
     <Sk className="h-full w-28 !rounded-none" />
     <div className="flex-1 space-y-2.5 p-3.5"><Sk className="h-3 w-1/3" /><Sk className="h-4 w-4/5" /><Sk className="h-3 w-3/5" /></div>
   </div>
 ));
 
-const PageSkeleton = memo(({ darkMode, dir, language, isAr, label }) => (
-  <Frame darkMode={darkMode} dir={dir} language={language} isAr={isAr}>
+const Frame = ({ darkMode, dir, language, children }) => (
+  <div dir={dir} lang={language} className={`sh ${darkMode ? "sh-dark" : ""} min-h-screen [overflow-x:clip]`}>
+    {children}
+  </div>
+);
+
+const PageSkeleton = memo(({ darkMode, dir, language, label }) => (
+  <Frame darkMode={darkMode} dir={dir} language={language}>
     <div role="status" aria-busy="true" aria-label={label}>
-      <div className="pg-cover h-52 sm:h-72" />
+      <div className="pg-cover mt-28 h-56 border-y-[3px] border-[color:var(--ln)] sm:mt-32 sm:h-72" />
       <div className={`${WRAP} relative z-10 -mt-20 sm:-mt-24`}>
-        <div className={`space-y-5 p-4 sm:p-6 ${SURFACE}`}>
+        <div className={`space-y-5 p-4 sm:p-6 ${CARD}`}>
           <div className="flex items-start gap-4">
             <Sk className="-mt-14 h-24 w-24 flex-shrink-0 !rounded-2xl sm:-mt-20 sm:h-28 sm:w-28" />
             <div className="min-w-0 flex-1 space-y-3 pt-1">
@@ -726,24 +936,31 @@ const PageSkeleton = memo(({ darkMode, dir, language, isAr, label }) => (
   </Frame>
 ));
 
-const Frame = ({ darkMode, dir, language, isAr, children }) => (
-  <div dir={dir} lang={language} className={`pg-root ${darkMode ? "pg-dark" : ""} min-h-screen overflow-x-clip ${isAr ? "font-cairo" : "font-jakarta"}`}>
-    {children}
-  </div>
-);
+const ShopLogo = memo(({ raw, name, children }) => {
+  const [src, onError, onLogoLoad] = useLogoSource(raw);
+  const [loaded, setLoaded] = useState(() => loadedLogos.has(src));
+  const imgRef = useRef(null);
 
-const ShopLogo = memo(({ src, name, children }) => {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => { setFailed(false); setLoaded(false); }, [src]);
-  const onError = useCallback(() => setFailed(true), []);
-  const onLoad = useCallback(() => setLoaded(true), []);
-  if (!src || failed) return children;
+  useEffect(() => {
+    setLoaded(loadedLogos.has(src));
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      markLogoLoaded(src);
+      setLoaded(true);
+    }
+  }, [src]);
+
+  const onLoad = useCallback((e) => {
+    setLoaded(true);
+    onLogoLoad(e);
+  }, [onLogoLoad]);
+
+  if (!src) return children;
   return (
     <>
       {!loaded && <div aria-hidden="true" className="pg-sk absolute inset-0 !rounded-none" />}
       <img
-        src={src} alt={name || ""} width={200} height={200}
+        key={src} ref={imgRef} src={src} alt={name || ""} width={200} height={200}
         decoding="async" fetchPriority="high" referrerPolicy="no-referrer" onLoad={onLoad} onError={onError}
         className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
       />
@@ -751,24 +968,35 @@ const ShopLogo = memo(({ src, name, children }) => {
   );
 });
 
-const DeviceArt = memo(({ name, categoryName, darkMode, label }) => (
+const ProductPlaceholder = memo(({ name, label }) => (
   <div
-    className="absolute inset-0 flex flex-col items-center justify-center gap-1 overflow-hidden bg-gradient-to-br from-emerald-50 to-emerald-100"
     role="img" aria-label={name ? `${name} – ${label}` : label}
+    className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 overflow-hidden bg-gradient-to-br from-emerald-50 via-white to-emerald-100"
   >
-    <IsoIllustration
-      type={isoCatKey(kindOf(categoryName || name))} tone="emerald" darkMode={false} onGreen={false}
-      className="h-[64%] w-[64%] transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none group-hover:scale-105"
-    />
-    <span className="max-w-full truncate px-2 text-[9px] font-extrabold uppercase tracking-widest text-emerald-900/70 rtl:tracking-normal">{label}</span>
+    <span aria-hidden="true" className="pg-dots absolute inset-0" />
+    <svg viewBox="0 0 160 128" aria-hidden="true" focusable="false" className="pg-float relative h-3/5 max-h-52 w-auto">
+      <ellipse cx="80" cy="116" rx="46" ry="5" fill="#052e1e" opacity=".12" />
+      <rect x="38" y="30" width="96" height="78" rx="14" fill="#052e1e" />
+      <rect x="30" y="22" width="96" height="78" rx="14" fill="#ffffff" stroke="#052e1e" strokeWidth="3" />
+      <rect x="42" y="32" width="26" height="6" rx="3" fill="#a7f3d0" />
+      <circle cx="104" cy="44" r="9" fill="#39ff88" stroke="#052e1e" strokeWidth="3" />
+      <path d="M35 93 L64 62 L82 80 L96 66 L121 93 Z" fill="#6ee7b7" stroke="#052e1e" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M64 62 L72 71 L64 73 L58 69 Z" fill="#ffffff" opacity=".7" />
+      <circle cx="124" cy="94" r="15" fill="#39ff88" stroke="#052e1e" strokeWidth="3" />
+      <path d="M117 101 L131 87" stroke="#052e1e" strokeWidth="3.5" strokeLinecap="round" />
+      <path d="M17 38 L19.5 44.5 L26 47 L19.5 49.5 L17 56 L14.5 49.5 L8 47 L14.5 44.5 Z" fill="#34d399" />
+      <path d="M144 16 L145.8 20.2 L150 22 L145.8 23.8 L144 28 L142.2 23.8 L138 22 L142.2 20.2 Z" fill="#fbbf24" />
+      <circle cx="146" cy="60" r="2.5" fill="#052e1e" opacity=".35" />
+    </svg>
+    <span aria-hidden="true" className="relative max-w-[90%] truncate text-[10px] font-extrabold uppercase tracking-wider text-emerald-900/60 rtl:tracking-normal">{label}</span>
   </div>
 ));
 
 const ContactTile = memo(({ icon: Icon, label, href, children }) => {
-  const cls = "flex w-full min-w-0 items-center gap-3 rounded-2xl border border-[color:var(--line)] bg-[color:var(--fld)] px-3 py-2.5 text-start";
+  const cls = `flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-start ${CHIP_SOFT}`;
   const body = (
     <>
-      <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+      <span className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg ${CHIP}`}>
         <Icon aria-hidden="true" className="h-4 w-4" />
       </span>
       <span className="min-w-0 flex-1">
@@ -778,7 +1006,7 @@ const ContactTile = memo(({ icon: Icon, label, href, children }) => {
     </>
   );
   return href
-    ? <a href={href} className={`${cls} transition-[transform,border-color] duration-300 ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-0.5 hover:border-emerald-500/60 motion-reduce:transition-none ${FOCUS}`}>{body}</a>
+    ? <a href={href} className={`${cls} ${PRESS} ${LIFT} ${FOCUS}`}>{body}</a>
     : <div className={cls}>{body}</div>;
 });
 
@@ -789,20 +1017,20 @@ const ShopHeader = memo(({ shop, logo, darkMode, title, stats, avgRating, review
   const hasReviews = reviewCount > 0 && avgRating !== "–";
   return (
     <header className="relative">
-      <div data-parallax-root className="pg-cover relative h-52 mt-16 overflow-hidden text-white sm:h-72">
-        <div data-parallax-bg aria-hidden="true" className="pg-aurora">
+      <div data-parallax-root className="pg-cover relative mt-28 h-56 overflow-hidden border-y-[3px] border-[color:var(--ln)] text-white sm:mt-32 sm:h-72">
+        <div data-parallax-bg aria-hidden="true" className="pg-aurora pg-parallax">
           <span className="pg-blob pg-blob-a" />
           <span className="pg-blob pg-blob-b" />
         </div>
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
-        <div data-parallax-fg aria-hidden="true" className="pointer-events-none absolute bottom-0 end-6 hidden h-52 w-52 lg:block xl:end-16 xl:h-60 xl:w-60">
+        <div data-parallax-fg aria-hidden="true" className="pg-parallax pointer-events-none absolute bottom-0 end-6 hidden h-52 w-52 lg:block xl:end-16 xl:h-60 xl:w-60">
           <div className="pg-hero-in h-full w-full opacity-90" style={STAGGER[2]}>
             <IsoIllustration type="shop_store" tone="emerald" darkMode onGreen={false} className="h-full w-full" />
           </div>
         </div>
-        <div className={`${WRAP} relative pt-24 sm:pt-28`}>
+        <div className={`${WRAP} relative pt-6 sm:pt-8`}>
           <nav aria-label={t("crumbBreadcrumb")} className="pg-hero-in flex flex-wrap items-center gap-1.5 text-xs font-bold sm:text-sm" style={STAGGER[0]}>
-            <Link to="/" className={`rounded underline decoration-white/60 decoration-2 underline-offset-4 hover:no-underline ${FOCUS}`}>{t("crumbHome")}</Link>
+            <Link to="/" className={`rounded-md underline decoration-white/60 decoration-2 underline-offset-4 hover:no-underline ${FOCUS}`}>{t("crumbHome")}</Link>
             <FiChevronRight aria-hidden="true" className="h-3 w-3 flex-shrink-0 rtl:rotate-180" />
             <span className="max-w-[14rem] truncate opacity-90" aria-current="page">{title}</span>
           </nav>
@@ -810,16 +1038,16 @@ const ShopHeader = memo(({ shop, logo, darkMode, title, stats, avgRating, review
       </div>
 
       <div className={`${WRAP} relative z-10 -mt-20 sm:-mt-24`}>
-        <div className={`pg-hero-in p-4 shadow-xl shadow-black/10 sm:p-6 ${SURFACE}`} style={STAGGER[1]}>
+        <div className={`pg-hero-in p-4 sm:p-6 ${CARD}`} style={STAGGER[1]}>
           <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex min-w-0 flex-1 items-start gap-4">
-              <span className="relative -mt-14 flex h-24 w-24 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-[color:var(--panel)] bg-[color:var(--fld)] shadow-lg shadow-black/20 sm:-mt-20 sm:h-32 sm:w-32">
-                <ShopLogo src={logo} name={shop?.name}>
+              <span className={`relative -mt-14 flex h-24 w-24 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] sm:-mt-20 sm:h-32 sm:w-32 ${SHADOW(4)}`}>
+                <ShopLogo raw={logo} name={shop?.name}>
                   <IsoIllustration type="shop_store" darkMode={darkMode} onGreen={false} className="h-16 w-16 sm:h-24 sm:w-24" />
                 </ShopLogo>
               </span>
               <div className="min-w-0 flex-1">
-                <h1 className="flex min-w-0 items-center gap-2 break-words text-2xl font-extrabold leading-tight rtl:leading-snug sm:text-4xl">
+                <h1 className="flex min-w-0 items-center gap-2 break-words text-2xl font-extrabold leading-tight tracking-tight rtl:leading-snug rtl:tracking-normal sm:text-4xl">
                   <span className="min-w-0 break-words"><BlurText text={title} /></span>
                   {shop?.verified && (
                     <span className="inline-flex flex-shrink-0" title={t("verified")}>
@@ -830,18 +1058,18 @@ const ShopHeader = memo(({ shop, logo, darkMode, title, stats, avgRating, review
                 </h1>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {hasReviews && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--tag)] px-3 py-1 text-xs font-extrabold">
-                      <RiStarFill aria-hidden="true" className="h-3.5 w-3.5 text-amber-500" />
+                    <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold ${CHIP}`}>
+                      <RiStarFill aria-hidden="true" className="h-3.5 w-3.5 text-amber-600" />
                       <span dir="ltr" className="tabular-nums">{avgRating}</span>
-                      <span dir="ltr" className={`font-semibold tabular-nums ${MUTED}`}>({COMPACT_FORMAT.format(reviewCount)})</span>
+                      <span dir="ltr" className="font-semibold tabular-nums opacity-70">({COMPACT_FORMAT.format(reviewCount)})</span>
                     </span>
                   )}
                   {type && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--tag)] px-3 py-1 text-xs font-bold">
+                    <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${CHIP_SOFT}`}>
                       <FiShoppingBag aria-hidden="true" className="h-3 w-3" />{type}
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--tag)] px-3 py-1 text-xs font-bold">
+                  <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${CHIP_SOFT}`}>
                     <FiShield aria-hidden="true" className="h-3 w-3" />{t("shopBadge")}
                   </span>
                 </div>
@@ -862,21 +1090,17 @@ const ShopHeader = memo(({ shop, logo, darkMode, title, stats, avgRating, review
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Magnet>
-              <button type="button" onClick={onViewProducts} className={`${BTN} ${BTN_ON}`}>
-                <FiShoppingCart aria-hidden="true" className="h-4 w-4" />{t("viewProducts")}
-              </button>
-            </Magnet>
-            <Magnet>
-              <button type="button" onClick={onChat} onMouseEnter={prefetchChatModal} onFocus={prefetchChatModal} className={`${BTN} ${BTN_OFF}`}>
-                <FiMessageCircle aria-hidden="true" className="h-4 w-4" />{t("chatWithShop")}
-              </button>
-            </Magnet>
+            <button type="button" onClick={onViewProducts} className={`${BTN} ${BTN_ON}`}>
+              <FiShoppingCart aria-hidden="true" className="h-4 w-4" />{t("viewProducts")}
+            </button>
+            <button type="button" onClick={onChat} onMouseEnter={prefetchChatModal} onFocus={prefetchChatModal} className={`${BTN} ${BTN_OFF}`}>
+              <FiMessageCircle aria-hidden="true" className="h-4 w-4" />{t("chatWithShop")}
+            </button>
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-2 border-t border-[color:var(--line)] pt-4 text-center sm:gap-3">
+          <div className="mt-5 grid grid-cols-3 gap-2 border-t-2 border-[color:var(--bd)] pt-4 text-center sm:gap-3">
             {stats.map((s) => (
-              <div key={s.label} className="min-w-0 rounded-2xl border border-[color:var(--line)] bg-[color:var(--fld)] px-1 py-3">
+              <div key={s.label} className={`min-w-0 rounded-2xl px-1 py-3 ${CHIP_SOFT}`}>
                 <p className="text-xl font-extrabold tabular-nums sm:text-3xl" dir="ltr"><CountUp value={s.value} /></p>
                 <p className={`truncate px-1 text-[11px] font-bold uppercase sm:text-xs ${MUTED}`}>{s.label}</p>
               </div>
@@ -896,7 +1120,7 @@ const HRail = memo(({ title, subtitle, count, onViewAll, viewAllLabel, itemCount
     <div>
       <div className="mb-3 flex items-end justify-between gap-3 sm:mb-4">
         <div className="min-w-0">
-          <h3 className="truncate text-lg font-extrabold sm:text-2xl">
+          <h3 className="truncate text-lg font-extrabold tracking-tight rtl:tracking-normal sm:text-2xl">
             {title}
             {count != null && <span dir="ltr" className={`ms-2 text-sm font-bold tabular-nums ${MUTED}`}>({count})</span>}
           </h3>
@@ -904,15 +1128,15 @@ const HRail = memo(({ title, subtitle, count, onViewAll, viewAllLabel, itemCount
         </div>
         <div className="flex flex-shrink-0 items-center gap-2">
           {onViewAll && (
-            <button type="button" onClick={onViewAll} className={`inline-flex min-h-10 cursor-pointer items-center rounded-full px-3 text-sm font-extrabold transition-colors duration-200 hover:bg-[color:var(--hov)] ${ACC} ${FOCUS}`}>
-              {viewAllLabel}
+            <button type="button" onClick={onViewAll} className={`${BTN_SECONDARY} h-10 px-3 text-xs`}>
+              {viewAllLabel}<FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
             </button>
           )}
           <button type="button" onClick={() => scroll("back")} disabled={!edge.l} aria-label={t("scrollBack")} className={`${ICON} ${ICON_OFF} hidden h-10 w-10 sm:inline-flex`}><BackIcon aria-hidden="true" className="h-4 w-4" /></button>
           <button type="button" onClick={() => scroll("forward")} disabled={!edge.r} aria-label={t("scrollForward")} className={`${ICON} ${ICON_OFF} hidden h-10 w-10 sm:inline-flex`}><ForwardIcon aria-hidden="true" className="h-4 w-4" /></button>
         </div>
       </div>
-      <div ref={ref} className="pg-nosb -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-4 pb-3 pt-1 motion-reduce:scroll-auto sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8">
+      <div ref={ref} className="pg-nosb -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain scroll-smooth px-4 pb-4 pt-1 motion-reduce:scroll-auto sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8">
         {children}
       </div>
     </div>
@@ -999,7 +1223,7 @@ const ShopOfferTicket = memo(({ offer, index, language, currency, gid, onOpen, o
           <span className="pg-ul">{offer.name}</span>
         </h3>
         <p className={`line-clamp-2 min-h-[2.5rem] text-xs font-medium leading-5 ${MUTED}`}>{offer.description || ot("descriptionFallback")}</p>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-dashed border-[color:var(--tk-line)] pt-2.5 text-[11px]">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-dashed border-[color:var(--ln)] pt-2.5 text-[11px]">
           <OfferStatus remaining={meta.remaining} urgent={meta.urgent} />
           {end && (
             <span className={`flex items-center gap-1 font-semibold ${MUTED}`}>
@@ -1016,8 +1240,8 @@ const ShopOfferTicket = memo(({ offer, index, language, currency, gid, onOpen, o
 });
 
 const OfferInfoRow = ({ Icon, label, value }) => (
-  <div className="flex items-center gap-3 rounded-2xl border border-[color:var(--line)] bg-[color:var(--fld)] p-3">
-    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><Icon aria-hidden="true" className="h-4 w-4" /></span>
+  <div className={`flex items-center gap-3 rounded-2xl p-3 ${CHIP_SOFT}`}>
+    <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${CHIP}`}><Icon aria-hidden="true" className="h-4 w-4" /></span>
     <div className="min-w-0 flex-1">
       <p className={`text-[10px] font-extrabold uppercase ${MUTED}`}>{label}</p>
       <p className="truncate text-sm font-bold">{value}</p>
@@ -1030,9 +1254,9 @@ const ShopOfferModal = memo(({ offer, language, currency, onClose, onViewProduct
   const meta = useOfferMeta(offer || EMPTY_OFFER, language, currency);
   return (
     <div className="fixed inset-0 z-[1100] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={offer?.name || ot("offerDetails")}>
-      <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--overlay)]" onClick={onClose} />
-      <m.div {...PANEL_MOTION} style={GPU} data-lenis-prevent className="pg-sb relative max-h-[92vh] w-full transform-gpu overflow-y-auto overscroll-contain rounded-t-3xl border border-[color:var(--line)] bg-[color:var(--panel)] text-[color:var(--txt)] sm:max-w-md sm:rounded-3xl">
-        <div className="relative bg-gradient-to-br from-emerald-500 to-emerald-800 p-5 pe-16 text-white">
+      <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={onClose} />
+      <m.div {...PANEL_MOTION} style={GPU} className={`pg-sb relative max-h-[92vh] w-full transform-gpu overflow-y-auto overscroll-contain sm:max-w-md ${MODAL}`}>
+        <div className="relative border-b-[3px] border-[color:var(--ln)] bg-gradient-to-br from-emerald-500 to-emerald-800 p-5 pe-16 text-white">
           <p dir="ltr" className="text-4xl font-black leading-none tabular-nums">{offer?.discountValue}{meta.isPct ? "%" : ""} <span className="text-sm font-extrabold uppercase">{ot("off")}</span></p>
           <h2 className="mt-2 line-clamp-2 text-base font-extrabold sm:text-lg">{offer?.name || ot("offerDetails")}</h2>
           <button type="button" onClick={onClose} aria-label={t("close")} className={`${ICON} ${ICON_PILL} absolute end-3 top-3 h-10 w-10`}><FiX aria-hidden="true" className="h-4 w-4" /></button>
@@ -1073,30 +1297,48 @@ const Price = memo(({ product, currency, t, large = false }) => {
   );
 });
 
-const ProductCard = memo(({ product: p, darkMode, isSaved = false, onSave, onAddToCart, onDetails, t }) => {
-  const src = p.imageUrl;
+const HoverImage = memo(({ src }) => {
+  const [loaded, setLoaded] = useState(false);
+  const [bad, setBad] = useState(false);
+  const onLoad = useCallback(() => setLoaded(true), []);
+  const onError = useCallback(() => setBad(true), []);
+  if (bad || !src) return null;
+  return (
+    <img
+      src={src} alt="" aria-hidden="true" width={480} height={384} decoding="async" referrerPolicy="no-referrer"
+      onLoad={onLoad} onError={onError}
+      className={`pointer-events-none absolute inset-0 h-full w-full bg-white object-contain p-4 opacity-0 transition-opacity duration-300 motion-reduce:transition-none ${loaded ? "[@media(hover:hover)]:group-hover:opacity-100" : ""}`}
+    />
+  );
+});
+
+const ProductCard = memo(({ product: p, priority = false, isSaved = false, onSave, onAddToCart, onDetails, t }) => {
+  const { src, failed, onError } = useResolvedImage(p.imageUrl);
   const [imgLoaded, setImgLoaded] = useState(false);
-  const [imgError, setImgError] = useState(!src);
   const [added, setAdded] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const mounted = useRef(true);
-  const loadedRef = useRef(false);
   const timer = useRef();
+
+  const { data: fetched } = useQuery({
+    queryKey: imagesKey(p.id),
+    queryFn: ({ signal }) => fetchProductImages(p.id, signal),
+    enabled: hovered,
+    staleTime: IMAGES_STALE,
+  });
+  const gallery = fetched && fetched.length > p.images.length ? fetched : p.images;
+  const secondRaw = gallery.length > 1 ? gallery[1] : "";
+  const second = useMemo(() => (secondRaw ? resolveImageSrc(secondRaw) || "" : ""), [secondRaw]);
 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; clearTimeout(timer.current); };
   }, []);
 
-  useEffect(() => {
-    loadedRef.current = false;
-    setImgLoaded(false);
-    setImgError(!src);
-    if (!src) return undefined;
-    const id = setTimeout(() => { if (!loadedRef.current) setImgError(true); }, 8000);
-    return () => clearTimeout(id);
-  }, [src]);
+  useEffect(() => { setImgLoaded(false); }, [src]);
 
+  const showArt = !src || failed;
   const inStock = p.stock == null || p.stock > 0;
   const low = p.stock != null && p.stock > 0 && p.stock <= LOW_STOCK;
   const name = clean(p.name, 120) || t("product");
@@ -1105,8 +1347,8 @@ const ProductCard = memo(({ product: p, darkMode, isSaved = false, onSave, onAdd
   const snippet = p._desc || t("noProductDescription");
   const open = useCallback(() => onDetails(p), [onDetails, p]);
   const save = useCallback((e) => { e.stopPropagation(); onSave(p.id); }, [onSave, p.id]);
-  const handleLoad = useCallback(() => { loadedRef.current = true; setImgLoaded(true); }, []);
-  const handleImgError = useCallback(() => setImgError(true), []);
+  const handleLoad = useCallback(() => setImgLoaded(true), []);
+  const warm = useCallback(() => setHovered(true), []);
 
   const add = useCallback(async (e) => {
     e.stopPropagation();
@@ -1124,40 +1366,43 @@ const ProductCard = memo(({ product: p, darkMode, isSaved = false, onSave, onAdd
 
   return (
     <article
-      onClick={open} tabIndex={0} aria-label={name}
+      onClick={open} tabIndex={0} aria-label={name} onPointerEnter={warm} onFocus={warm}
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); }}
-      className={`pg-spot group relative flex h-full cursor-pointer flex-col overflow-hidden ${SURFACE} ${LIFT} ${FOCUS}`}
+      className={`pg-spot group relative flex h-full cursor-pointer flex-col overflow-hidden ${CARD} ${PRESS} ${LIFT} ${FOCUS}`}
     >
-      <div className="relative aspect-[5/4] w-full flex-shrink-0 overflow-hidden bg-white [contain:layout_paint]">
-        {imgError ? (
-          <DeviceArt name={name} categoryName={p.categoryName || p._cat} darkMode={darkMode} label={t("imageUnavailable")} />
+      <div className="relative aspect-[5/4] w-full flex-shrink-0 overflow-hidden border-b-[3px] border-[color:var(--ln)] bg-white [contain:layout_paint]">
+        {showArt ? (
+          <ProductPlaceholder name={name} label={t("imageUnavailable")} />
         ) : (
           <>
             {!imgLoaded && <div aria-hidden="true" className="pg-sk absolute inset-0 !rounded-none" />}
             <img
-              src={src} alt={name} width={480} height={384}
-              loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer"
-              onLoad={handleLoad} onError={handleImgError}
-              className={`absolute inset-0 h-full w-full object-contain p-4 transition-[opacity,transform] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-105 ${imgLoaded ? "opacity-100" : "opacity-0"} ${inStock ? "" : "grayscale"}`}
+              key={src} src={src} alt={name} width={480} height={384}
+              loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "low"} referrerPolicy="no-referrer"
+              onLoad={handleLoad} onError={onError}
+              className={`absolute inset-0 h-full w-full object-contain p-4 transition-opacity duration-300 motion-reduce:transition-none ${imgLoaded ? "opacity-100" : "opacity-0"} ${inStock ? "" : "grayscale"}`}
             />
+            {hovered && second && second !== src && <HoverImage key={second} src={second} />}
           </>
         )}
         {p.saving > 0 && (
-          <span dir="ltr" className="absolute start-2.5 top-2.5 z-10 rounded-full bg-orange-600 px-2.5 py-1 text-[11px] font-extrabold tabular-nums text-white">
+          <span dir="ltr" className="absolute start-2.5 top-2.5 z-10 rounded-lg border-2 border-black bg-orange-500 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-white">
             -{Math.round(p.discount)}%
           </span>
         )}
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 start-2.5 z-10 hidden translate-y-2 items-center gap-1.5 rounded-full bg-emerald-950/85 px-3 py-1.5 text-[11px] font-extrabold text-white opacity-0 transition-[opacity,transform] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none [@media(hover:hover)]:flex [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100">
-          <FiSearch className="h-3 w-3" />{t("productDetails")}
-        </span>
+        {gallery.length > 1 && (
+          <span dir="ltr" title={t("imageCount", { count: gallery.length })} className="absolute bottom-2.5 start-2.5 z-10 inline-flex items-center gap-1 rounded-lg border-2 border-black bg-white px-2 py-0.5 text-[10px] font-extrabold tabular-nums text-emerald-950">
+            <FiImage aria-hidden="true" className="h-3 w-3" />{gallery.length}
+          </span>
+        )}
         <button type="button" onClick={save} aria-pressed={isSaved} aria-label={isSaved ? t("saved") : t("save")} title={isSaved ? t("saved") : t("save")}
-          className={`${ICON} absolute end-2.5 top-2.5 z-10 h-9 w-9 bg-white text-emerald-950 shadow-md shadow-black/10 hover:bg-emerald-50`}>
+          className={`${ICON} ${ICON_PILL} absolute end-2.5 top-2.5 z-10 h-9 w-9`}>
           <FiHeart key={String(isSaved)} aria-hidden="true" className={`h-4 w-4 ${isSaved ? "pg-heart text-rose-500" : ""}`} fill={isSaved ? "currentColor" : "none"} />
         </button>
         <button type="button" onClick={add} disabled={!inStock || adding} aria-label={t("addToCart")} title={t("addToCart")}
-          className={`${ICON} absolute bottom-2.5 end-2.5 z-10 h-10 w-10 bg-emerald-600 text-white shadow-lg shadow-black/25 hover:bg-emerald-500`}>
+          className={`${ICON} absolute bottom-2.5 end-2.5 z-10 h-10 w-10 border-black bg-[#39ff88] text-emerald-950 ${SHADOW(2)} hover:bg-[#7dffb0]`}>
           {adding ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
-            : added ? <FiCheck aria-hidden="true" className="h-5 w-5" /> : <FiPlus aria-hidden="true" className="h-5 w-5" />}
+            : added ? <FiCheck aria-hidden="true" className="h-5 w-5" strokeWidth={3} /> : <FiPlus aria-hidden="true" className="h-5 w-5" />}
         </button>
       </div>
 
@@ -1195,7 +1440,7 @@ const StarRating = memo(({ value, onChange, size = "h-8 w-8 sm:h-9 sm:w-9", t })
       <button key={star} type="button" role="radio" aria-checked={value === star} onClick={() => onChange(star)}
         aria-label={t("rateStars").replace("{star}", star)}
         className={`rounded-md transition-transform duration-200 ease-[cubic-bezier(.22,1,.36,1)] hover:scale-110 active:scale-95 motion-reduce:transition-none ${FOCUS}`}>
-        <RiStarFill className={`${size} transition-colors duration-200 ${value >= star ? "text-amber-500" : "text-[color:var(--mut)] opacity-35"}`} />
+        <RiStarFill className={`${size} transition-colors duration-200 ${value >= star ? "text-amber-500" : "text-[color:var(--mu)] opacity-35"}`} />
       </button>
     ))}
   </div>
@@ -1218,13 +1463,13 @@ const ReviewForm = memo(({ t, hasReview, onSubmit }) => {
   };
 
   return (
-    <div className={`p-4 sm:p-6 ${SURFACE}`}>
+    <div className={`p-4 sm:p-6 ${CARD}`}>
       <h3 className="mb-4 text-lg font-extrabold sm:text-xl"><span className={ACC}>{t("shareYourExperience")}</span></h3>
-      {hasReview && <p role="status" className="mb-3 rounded-xl border border-[color:var(--line)] bg-[color:var(--fld)] px-3 py-2 text-xs font-bold">{t("alreadyReviewedNote")}</p>}
+      {hasReview && <p role="status" className={`mb-3 rounded-xl px-3 py-2 text-xs font-bold ${CHIP_SOFT}`}>{t("alreadyReviewedNote")}</p>}
       <StarRating value={rating} onChange={setRating} t={t} />
       <textarea value={comment} onChange={(e) => setComment(e.target.value)}
         placeholder={t("reviewPlaceholder")} maxLength={1000} rows={3} aria-label={t("shareYourExperience")}
-        className={`mt-4 w-full resize-none p-3 text-sm font-medium leading-relaxed outline-none placeholder:opacity-60 sm:p-4 ${FIELD}`} />
+        className={`mt-4 w-full resize-none p-3 text-sm font-medium leading-relaxed placeholder:opacity-60 sm:p-4 ${FIELD} ${FOCUS}`} />
       <div className="mt-2 flex items-center justify-between gap-3">
         <span className={`text-[11px] font-bold ${MUTED}`} dir="ltr">{comment.length}/1000</span>
       </div>
@@ -1241,12 +1486,12 @@ const EditReviewModal = memo(({ review, t, onClose, onSave }) => {
   useModalLock(true, onClose);
   return (
     <div className="fixed inset-0 z-[1100] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={t("editReview")}>
-      <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--overlay)]" onClick={onClose} />
-      <m.div {...PANEL_MOTION} style={GPU} className="relative w-full max-w-lg transform-gpu rounded-t-3xl border border-[color:var(--line)] bg-[color:var(--panel)] p-5 text-[color:var(--txt)] sm:rounded-3xl sm:p-8">
+      <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={onClose} />
+      <m.div {...PANEL_MOTION} style={GPU} className={`relative w-full max-w-lg transform-gpu p-5 sm:p-8 ${MODAL}`}>
         <h3 className="mb-5 text-xl font-extrabold sm:text-2xl"><span className={ACC}>{t("editReview")}</span></h3>
         <StarRating value={rating} onChange={setRating} t={t} />
         <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} rows={4} aria-label={t("editReview")}
-          className={`mt-4 w-full resize-none p-3 text-sm font-medium outline-none sm:p-4 ${FIELD}`} />
+          className={`mt-4 w-full resize-none p-3 text-sm font-medium sm:p-4 ${FIELD} ${FOCUS}`} />
         <div className="mt-5 flex justify-end gap-3">
           <button type="button" onClick={onClose} className={`${BTN} ${BTN_OFF}`}>{t("cancel")}</button>
           <button type="button" onClick={() => onSave({ ...review, rating, comment })} className={`${BTN} ${BTN_ON}`}>{t("update")}</button>
@@ -1262,9 +1507,9 @@ const ReviewCard = memo(({ review: r, mine, dateLocale, shopName, t, onEdit, onD
   const reply = r.reply ? clean(r.reply, 1000) : "";
   const replyWhen = Date.parse(r.repliedAt);
   return (
-    <article className={`flex h-full min-w-0 flex-col gap-3 p-4 sm:p-5 ${SURFACE}`}>
+    <article className={`flex h-full min-w-0 flex-col gap-3 p-4 sm:p-5 ${CARD}`}>
       <div className="flex items-center gap-3">
-        <div aria-hidden="true" className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-emerald-600 text-base font-extrabold text-white">
+        <div aria-hidden="true" className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-base font-extrabold ${CHIP}`}>
           {name?.[0]?.toUpperCase() || "?"}
         </div>
         <div className="min-w-0 flex-1">
@@ -1277,17 +1522,17 @@ const ReviewCard = memo(({ review: r, mine, dateLocale, shopName, t, onEdit, onD
         </div>
       </div>
       <div className="flex" role="img" aria-label={`${r.rating} / 5`}>
-        {STARS.map((n) => <RiStarFill key={n} className={`h-4 w-4 ${n <= r.rating ? "text-amber-500" : "text-[color:var(--mut)] opacity-35"}`} />)}
+        {STARS.map((n) => <RiStarFill key={n} className={`h-4 w-4 ${n <= r.rating ? "text-amber-500" : "text-[color:var(--mu)] opacity-35"}`} />)}
       </div>
       <p className="flex-1 break-words text-sm leading-relaxed">{clean(r.comment, 1000)}</p>
       {mine && (
         <div className="flex flex-shrink-0 gap-2">
           <button type="button" onClick={() => onEdit(r)} aria-label={t("editReview")} title={t("editReview")} className={`${ICON} ${ICON_OFF} h-10 w-10`}><FiEdit3 aria-hidden="true" className="h-4 w-4" /></button>
-          <button type="button" onClick={() => onDelete(r.id)} aria-label={t("deleteReview")} title={t("deleteReview")} className={`${ICON} ${ICON_OFF} h-10 w-10 !text-red-500 hover:!text-white`}><FiTrash2 aria-hidden="true" className="h-4 w-4" /></button>
+          <button type="button" onClick={() => onDelete(r.id)} aria-label={t("deleteReview")} title={t("deleteReview")} className={`${ICON} ${ICON_OFF} h-10 w-10 !text-red-500 hover:!bg-red-500 hover:!text-white`}><FiTrash2 aria-hidden="true" className="h-4 w-4" /></button>
         </div>
       )}
       {reply && (
-        <div role="note" aria-label={t("shopReply")} className="ms-3 flex min-w-0 flex-col gap-2 rounded-xl bg-[color:var(--fld)] p-3">
+        <div role="note" aria-label={t("shopReply")} className={`ms-3 flex min-w-0 flex-col gap-2 rounded-xl p-3 ${CHIP_SOFT}`}>
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-[11px] font-extrabold">
             <FiCornerDownRight aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--pos)] rtl:-scale-x-100" />
             <span>{t("shopReply")}</span>
@@ -1305,16 +1550,133 @@ const ReviewCard = memo(({ review: r, mine, dateLocale, shopName, t, onEdit, onD
   );
 });
 
-const ProductDetailsModal = memo(({ product, darkMode, isSaved, onSave, onClose, onAddToCart, onView, t }) => {
+const GalleryThumb = memo(({ raw, index, active, name, onSelect }) => {
+  const { src, failed, onError } = useResolvedImage(raw);
+  const click = useCallback(() => onSelect(index), [onSelect, index]);
+  return (
+    <li className="flex-none">
+      <button type="button" onClick={click} aria-label={`${name} ${index + 1}`} aria-current={active ? "true" : undefined}
+        className={`block h-14 w-14 overflow-hidden rounded-xl border-2 bg-white p-0.5 transition-[transform,box-shadow,border-color] duration-200 active:scale-95 motion-reduce:transition-none sm:h-16 sm:w-16 ${FOCUS} ${active ? "border-black ring-[3px] ring-[#39ff88]" : "border-[color:var(--bd)] hover:border-black"}`}>
+        {src && !failed ? (
+          <img src={src} alt="" width={96} height={96} loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={onError} className="block h-full w-full rounded-lg object-contain" />
+        ) : (
+          <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><FiImage className="h-5 w-5" /></span>
+        )}
+      </button>
+    </li>
+  );
+});
+
+const GalleryStage = memo(({ raw, name, label, priority }) => {
+  const { src, failed, onError } = useResolvedImage(raw);
+  const [loaded, setLoaded] = useState(false);
+  const onLoad = useCallback(() => setLoaded(true), []);
+  useEffect(() => { setLoaded(false); }, [src]);
+  if (!src || failed) return <ProductPlaceholder name={name} label={label} />;
+  return (
+    <>
+      {!loaded && <div aria-hidden="true" className="pg-sk absolute inset-0 !rounded-none" />}
+      <img
+        key={src} src={src} alt={name} decoding="async" referrerPolicy="no-referrer" draggable={false}
+        onLoad={onLoad} onError={onError} fetchPriority={priority ? "high" : "auto"}
+        className={`pg-fade absolute inset-0 h-full w-full select-none bg-white object-contain p-4 transition-opacity duration-300 motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
+      />
+    </>
+  );
+});
+
+const ProductGallery = memo(({ images, name, isRTL, t }) => {
+  const count = images.length;
+  const [active, setActive] = useState(0);
+  const touchX = useRef(null);
+  const strip = useRef(null);
+  const idx = Math.min(active, Math.max(0, count - 1));
+  const current = images[idx] || "";
+  const BackIcon = isRTL ? FiChevronRight : FiChevronLeft;
+  const ForwardIcon = isRTL ? FiChevronLeft : FiChevronRight;
+
+  const select = useCallback((i) => setActive(i), []);
+  const go = useCallback((d) => setActive((i) => (i + d + count) % count), [count]);
+  const goBack = useCallback(() => go(-1), [go]);
+  const goForward = useCallback(() => go(1), [go]);
+
+  useEffect(() => {
+    [idx - 1, idx + 1].forEach((i) => {
+      const raw = images[i];
+      if (!raw) return;
+      const resolved = resolveImageSrc(raw);
+      if (!resolved) return;
+      const img = new Image();
+      img.referrerPolicy = "no-referrer";
+      img.src = resolved;
+    });
+  }, [idx, images]);
+
+  useEffect(() => {
+    const list = strip.current;
+    const el = list?.children[idx];
+    if (!list || !el) return;
+    const lr = list.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    if (er.left < lr.left || er.right > lr.right) list.scrollLeft += er.left - lr.left - (lr.width - er.width) / 2;
+  }, [idx]);
+
+  const onTouchStart = useCallback((e) => { touchX.current = e.touches[0].clientX; }, []);
+  const onTouchEnd = useCallback((e) => {
+    if (touchX.current == null || count < 2) return;
+    const dx = e.changedTouches[0].clientX - touchX.current;
+    touchX.current = null;
+    if (Math.abs(dx) >= SWIPE_MIN) go((dx < 0) !== isRTL ? 1 : -1);
+  }, [count, go, isRTL]);
+  const onKeyDown = useCallback((e) => {
+    if (count < 2) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); go(isRTL ? -1 : 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); go(isRTL ? 1 : -1); }
+  }, [count, go, isRTL]);
+
+  return (
+    <div>
+      <div
+        tabIndex={count > 1 ? 0 : undefined} role="group" aria-roledescription="carousel" aria-label={t("galleryImages")}
+        onKeyDown={onKeyDown} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
+        className={`relative aspect-[16/10] overflow-hidden border-b-[3px] border-[color:var(--ln)] bg-white ${FOCUS}`}
+      >
+        <GalleryStage key={`${idx}:${current}`} raw={current} name={`${name} ${idx + 1}`} label={t("imageUnavailable")} priority={idx === 0} />
+        {count > 1 && (
+          <>
+            <span dir="ltr" aria-hidden="true" className="pointer-events-none absolute bottom-3 start-3 z-10 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-bold tabular-nums text-white">{idx + 1} / {count}</span>
+            <button type="button" onClick={goBack} aria-label={t("galleryPrev")} className={`${ICON} ${ICON_PILL} absolute start-3 top-1/2 z-10 h-9 w-9 -translate-y-1/2`}><BackIcon aria-hidden="true" className="h-4 w-4" /></button>
+            <button type="button" onClick={goForward} aria-label={t("galleryNext")} className={`${ICON} ${ICON_PILL} absolute end-3 top-1/2 z-10 h-9 w-9 -translate-y-1/2`}><ForwardIcon aria-hidden="true" className="h-4 w-4" /></button>
+          </>
+        )}
+      </div>
+      {count > 1 && (
+        <ul ref={strip} className="pg-nosb flex gap-2.5 overflow-x-auto border-b-2 border-[color:var(--bd)] px-4 py-3">
+          {images.map((s, i) => (
+            <GalleryThumb key={s} raw={s} index={i} active={i === idx} name={name} onSelect={select} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+});
+
+const ProductDetailsModal = memo(({ product, isSaved, onSave, onClose, onAddToCart, onView, isRTL, t }) => {
   const hasStock = product.stock != null;
   const inStock = !hasStock || product.stock > 0;
   const currency = t("currency");
   const productName = clean(product.name, 120) || t("product");
-  const [imgError, setImgError] = useState(!product.imageUrl);
   const [added, setAdded] = useState(false);
   const timer = useRef();
   useModalLock(true, onClose);
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  const { data: fetched } = useQuery({
+    queryKey: imagesKey(product.id),
+    queryFn: ({ signal }) => fetchProductImages(product.id, signal),
+    staleTime: IMAGES_STALE,
+  });
+  const images = fetched && fetched.length > product.images.length ? fetched : product.images;
 
   const perks = [
     { icon: FiShield, label: t("verified") },
@@ -1330,24 +1692,17 @@ const ProductDetailsModal = memo(({ product, darkMode, isSaved, onSave, onClose,
 
   return (
     <div className="fixed inset-0 z-[1100] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={productName}>
-      <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--overlay)]" onClick={onClose} />
-      <m.div {...PANEL_MOTION} style={GPU} data-lenis-prevent className="pg-sb relative max-h-[92vh] w-full transform-gpu overflow-y-auto overscroll-contain rounded-t-3xl border border-[color:var(--line)] bg-[color:var(--panel)] text-[color:var(--txt)] sm:max-w-lg sm:rounded-3xl">
-        <div className="absolute end-3 top-3 z-10 flex items-center gap-2">
+      <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={onClose} />
+      <m.div {...PANEL_MOTION} style={GPU} className={`pg-sb relative max-h-[92vh] w-full transform-gpu overflow-y-auto overscroll-contain sm:max-w-lg ${MODAL}`}>
+        <div className="absolute end-3 top-3 z-20 flex items-center gap-2">
           <button type="button" onClick={() => onSave(product.id)} aria-pressed={isSaved} aria-label={isSaved ? t("saved") : t("save")} title={isSaved ? t("saved") : t("save")}
-            className={`${ICON} h-10 w-10 shadow-md shadow-black/10 ${isSaved ? "bg-emerald-600 text-white" : "bg-white text-emerald-950"}`}>
+            className={`${ICON} h-10 w-10 ${isSaved ? `border-black bg-[#39ff88] text-emerald-950 ${SHADOW(2)}` : ICON_PILL}`}>
             <FiHeart aria-hidden="true" className="h-4 w-4" fill={isSaved ? "currentColor" : "none"} />
           </button>
-          <button type="button" onClick={onClose} aria-label={t("close")} className={`${ICON} h-10 w-10 bg-white text-emerald-950 shadow-md shadow-black/10 hover:bg-emerald-50`}><FiX aria-hidden="true" className="h-4 w-4" /></button>
+          <button type="button" onClick={onClose} aria-label={t("close")} className={`${ICON} ${ICON_PILL} h-10 w-10`}><FiX aria-hidden="true" className="h-4 w-4" /></button>
         </div>
 
-        <div className="relative aspect-[16/10] overflow-hidden bg-white">
-          {imgError ? (
-            <DeviceArt name={productName} categoryName={product.categoryName || product._cat} darkMode={darkMode} label={t("imageUnavailable")} />
-          ) : (
-            <img src={product.imageUrl} alt={productName} referrerPolicy="no-referrer" decoding="async"
-              onError={() => setImgError(true)} className="h-full w-full bg-white object-contain p-4" />
-          )}
-        </div>
+        <ProductGallery key={product.id} images={images} name={productName} isRTL={isRTL} t={t} />
 
         <div className="space-y-5 p-4 sm:p-5">
           <div>
@@ -1364,7 +1719,7 @@ const ProductDetailsModal = memo(({ product, darkMode, isSaved, onSave, onClose,
 
           <section>
             <h3 className={`mb-3 text-xs font-extrabold uppercase ${ACC}`}>{t("details")}</h3>
-            <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[color:var(--line)] bg-[color:var(--fld)] p-3.5 min-[400px]:grid-cols-2">
+            <div className={`grid grid-cols-1 gap-3 rounded-2xl p-3.5 min-[400px]:grid-cols-2 ${CHIP_SOFT}`}>
               {specs.map(({ icon: Icon, label, value }) => (
                 <div key={label} className="flex min-w-0 items-center gap-2.5">
                   <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--pos)]" />
@@ -1402,7 +1757,7 @@ const ProductDetailsModal = memo(({ product, darkMode, isSaved, onSave, onClose,
   );
 });
 
-const CategorySlider = memo(({ category, items, darkMode, saved, onSave, onAddToCart, onDetails, t, isRTL }) => {
+const CategorySlider = memo(({ category, items, saved, onSave, onAddToCart, onDetails, t, isRTL }) => {
   const navigate = useNavigate();
   const goToCategory = useCallback(() => navigate(`/products/category/${encodeURIComponent(category.id)}`), [navigate, category.id]);
   if (!items.length) return null;
@@ -1413,8 +1768,8 @@ const CategorySlider = memo(({ category, items, darkMode, saved, onSave, onAddTo
         itemCount={items.length} isRTL={isRTL} t={t}
       >
         {items.map((p, i) => (
-          <div key={p.id} className="pg-rise w-[170px] flex-shrink-0 snap-start sm:w-[220px]" style={STAGGER[i % 12]}>
-            <ProductCard product={p} darkMode={darkMode} isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart} onDetails={onDetails} t={t} />
+          <div key={p.id} className="pg-rise w-[170px] flex-shrink-0 snap-start pb-1 sm:w-[220px]" style={STAGGER[i % 12]}>
+            <ProductCard product={p} isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart} onDetails={onDetails} t={t} />
           </div>
         ))}
       </HRail>
@@ -1425,18 +1780,20 @@ const CategorySlider = memo(({ category, items, darkMode, saved, onSave, onAddTo
 const OptionRow = memo(({ type, label, count, selected, onClick }) => (
   <button
     type="button" role={type === "check" ? "checkbox" : "radio"} aria-checked={selected} onClick={onClick}
-    className={`flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-start text-sm font-semibold transition-colors duration-200 hover:bg-[color:var(--hov)] ${FOCUS}`}
+    className={`flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border-2 px-3 text-start text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none ${FOCUS} ${
+      selected ? "border-black bg-[#39ff88] font-extrabold text-emerald-950" : "border-transparent hover:bg-[color:var(--sf2)]"
+    }`}
   >
-    <span className={`flex h-5 w-5 flex-none items-center justify-center border-2 transition-colors duration-200 motion-reduce:transition-none ${type === "radio" ? "rounded-full" : "rounded-md"} ${selected ? "border-emerald-500 bg-emerald-500 text-white" : "border-[color:var(--line2)] bg-transparent"}`}>
-      {selected && (type === "check" ? <FiCheck aria-hidden="true" className="h-3 w-3" strokeWidth={3} /> : <span className="h-2 w-2 rounded-full bg-white" />)}
+    <span aria-hidden="true" className={`inline-flex h-4 w-4 flex-none items-center justify-center border-2 border-current ${type === "radio" ? "rounded-full" : "rounded-md"}`}>
+      {selected && (type === "check" ? <FiCheck className="h-3 w-3" strokeWidth={4} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />)}
     </span>
     <span className="min-w-0 flex-1 truncate">{label}</span>
-    {count !== undefined && <span className={`text-xs tabular-nums ${MUTED}`} dir="ltr">{count}</span>}
+    {count !== undefined && <span className={`text-xs tabular-nums ${selected ? "opacity-80" : MUTED}`} dir="ltr">{count}</span>}
   </button>
 ));
 
 const FilterBlock = memo(({ title, isOpen, onToggle, children }) => (
-  <section className="border-t border-[color:var(--line)]">
+  <section className="border-t-2 border-[color:var(--bd)] first:border-t-0">
     <button type="button" onClick={onToggle} aria-expanded={isOpen} className={`flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-md py-3 text-start ${FOCUS}`}>
       <span className="min-w-0 flex-1 truncate text-sm font-extrabold">{title}</span>
       <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`} />
@@ -1458,7 +1815,7 @@ const NumField = memo(({ value, onCommit, label, t }) => {
   return (
     <label className="min-w-0 flex-1">
       <span className="mb-1 block text-[11px] font-bold uppercase">{label}</span>
-      <div className={`flex min-h-11 items-center px-3 py-2 text-xs font-bold ${FIELD} ${error ? "!border-rose-500" : ""}`} dir="ltr">
+      <div className={`sh-field flex min-h-11 items-center px-3 py-2 text-xs font-bold ${FIELD} ${error ? "!border-rose-500" : ""}`} dir="ltr">
         <span className={`me-1 ${MUTED}`}>{t("currency")}</span>
         <input type="number" inputMode="numeric" min={0} value={draft} aria-invalid={!!error}
           onChange={(e) => { setDraft(e.target.value); setError(""); }} onBlur={commit}
@@ -1512,8 +1869,8 @@ const PriceRangeFilter = memo(({ bounds, value, onChange, histogram, t }) => {
         })}
       </div>
       <div className="relative flex h-5 items-center">
-        <div className="absolute inset-x-0 h-1.5 rounded-full bg-[color:var(--line2)]" />
-        <div className="absolute h-1.5 rounded-full bg-emerald-500" style={{ left: `${leftPct}%`, right: `${100 - rightPct}%` }} />
+        <div className="absolute inset-x-0 h-1.5 rounded-full bg-[color:var(--bd)]" />
+        <div className="absolute h-1.5 rounded-full bg-[#39ff88]" style={{ left: `${leftPct}%`, right: `${100 - rightPct}%` }} />
         <input type="range" aria-label={t("minPriceAria")} min={0} max={max} step={step} value={lo}
           onChange={(e) => onChange([Math.max(0, Math.min(Number(e.target.value), hi - step)), hi])} className="pg-range" style={{ zIndex: lo > max - step * 3 ? 5 : 3 }} />
         <input type="range" aria-label={t("maxPriceAria")} min={0} max={max} step={step} value={hi}
@@ -1573,7 +1930,7 @@ const FilterPanel = memo((p) => {
 
       {categoryOptions.length > 0 && (
         <FilterBlock title={t("category")} isOpen={open.cat} onToggle={() => toggle("cat")}>
-          <div data-lenis-prevent className="pg-sb max-h-44 min-w-0 overflow-y-auto overscroll-contain break-words pe-1 sm:max-h-52" role="radiogroup" aria-label={t("category")}>
+          <div className="pg-sb max-h-44 min-w-0 overflow-y-auto overscroll-contain break-words pe-1 sm:max-h-52" role="radiogroup" aria-label={t("category")}>
             <OptionRow type="radio" label={t("all")} count={totalCount} selected={selectedCategory === "all"} onClick={() => setSelectedCategory("all")} />
             {categoryOptions.map(({ name, count }) => (
               <OptionRow key={name} type="radio" label={name} count={count} selected={selectedCategory === name} onClick={() => setSelectedCategory(name)} />
@@ -1595,9 +1952,7 @@ const FilterPanel = memo((p) => {
 const Chip = memo(({ active, onClick, icon: Icon, onRemove, children }) => (
   <button
     type="button" onClick={onClick} aria-pressed={active}
-    className={`inline-flex h-10 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-bold transition-[background-color,border-color,transform,color] duration-200 ease-[cubic-bezier(.22,1,.36,1)] active:scale-95 motion-reduce:transition-none ${FOCUS} ${
-      active ? "border-emerald-500 bg-emerald-600 text-white" : "border-[color:var(--line2)] bg-[color:var(--chip)] text-[color:var(--txt)] hover:border-emerald-500/70"
-    }`}
+    className={`${active ? BTN_ON : BTN_SECONDARY} h-10 flex-shrink-0 whitespace-nowrap px-3 text-xs`}
   >
     {Icon && <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0" />}
     <span className="max-w-[10rem] truncate">{children}</span>
@@ -1647,12 +2002,12 @@ const Tabs = memo(({ items, value, onChange, ariaLabel, isRTL }) => {
   return (
     <div
       ref={listRef} role="tablist" aria-label={ariaLabel} onKeyDown={onKey}
-      className="relative inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-[color:var(--line2)] bg-[color:var(--chip)] p-1"
+      className="relative inline-flex flex-shrink-0 items-center gap-1 rounded-xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] p-1"
     >
       {bar && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-1 left-0 top-1 rounded-full bg-emerald-600 shadow-md shadow-emerald-900/30 transition-[transform,width] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
+          className="pointer-events-none absolute bottom-1 left-0 top-1 rounded-lg border-2 border-black bg-[#39ff88] transition-[transform,width] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
           style={{ width: bar.w, transform: `translateX(${bar.x}px)` }}
         />
       )}
@@ -1661,8 +2016,8 @@ const Tabs = memo(({ items, value, onChange, ariaLabel, isRTL }) => {
         return (
           <button
             key={it.value} type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => onChange(it.value)}
-            className={`relative z-10 h-9 flex-shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 text-sm font-bold transition-colors duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${FOCUS} ${
-              active ? "text-white" : "text-[color:var(--txt)] hover:text-[color:var(--acc)]"
+            className={`relative z-10 h-8 flex-shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-4 text-sm font-bold transition-colors duration-300 motion-reduce:transition-none ${FOCUS} ${
+              active ? "text-emerald-950" : "text-[color:var(--tx)] hover:text-[color:var(--acc)]"
             }`}
           >
             <span className="block max-w-[10rem] truncate">{it.label}</span>
@@ -1727,19 +2082,19 @@ const Dropdown = memo(({ value, onChange, options, ariaLabel }) => {
   }, [options.length, active, pick, closeMenu]);
 
   return (
-    <div ref={rootRef} className="relative flex-shrink-0">
+    <div ref={rootRef} className={`relative flex-shrink-0 ${open ? "z-50" : ""}`}>
       <button
         ref={btnRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${uid}-list`} aria-label={`${ariaLabel}: ${current?.label ?? ""}`}
         onClick={() => (open ? closeMenu(false) : openMenu())} onKeyDown={onButtonKey}
-        className={`inline-flex h-11 w-44 cursor-pointer items-center justify-between gap-2 rounded-full border bg-[color:var(--chip)] ps-4 pe-3 text-sm font-bold text-[color:var(--txt)] transition-[border-color,box-shadow] duration-200 ease-[cubic-bezier(.22,1,.36,1)] hover:border-emerald-500/70 ${open ? "border-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,.18)]" : "border-[color:var(--line2)]"} ${FOCUS}`}
+        className={`${FIELD} ${PRESS} ${FOCUS} inline-flex h-11 w-44 cursor-pointer items-center justify-between gap-2 ps-4 pe-3 text-sm font-bold hover:bg-[color:var(--sf2)]`}
       >
         <span className="min-w-0 flex-1 truncate text-start">{current?.label}</span>
         <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <ul
-          id={`${uid}-list`} ref={listRef} role="listbox" tabIndex={-1} aria-label={ariaLabel} aria-activedescendant={`${uid}-o${active}`} onKeyDown={onListKey} data-lenis-prevent
-          className={`pg-pop pg-sb absolute start-0 top-full z-50 mt-2 max-h-72 w-60 overflow-y-auto overscroll-contain rounded-2xl p-1.5 text-[color:var(--txt)] shadow-xl shadow-black/30 outline-none ${PANEL}`}
+          id={`${uid}-list`} ref={listRef} role="listbox" tabIndex={-1} aria-label={ariaLabel} aria-activedescendant={`${uid}-o${active}`} onKeyDown={onListKey}
+          className={`pg-pop pg-sb absolute start-0 top-full z-50 mt-3 max-h-72 w-60 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-1 outline-none ${CARD}`}
         >
           {options.map((o, i) => {
             const selected = o.value === value;
@@ -1747,7 +2102,9 @@ const Dropdown = memo(({ value, onChange, options, ariaLabel }) => {
               <li
                 key={o.value} id={`${uid}-o${i}`} role="option" aria-selected={selected}
                 onPointerEnter={() => setActive(i)} onClick={() => pick(i)}
-                className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors duration-150 ${i === active ? "bg-[color:var(--hov)]" : ""} ${selected ? ACC : ""}`}
+                className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm ${
+                  selected ? "bg-[#39ff88] font-extrabold text-emerald-950" : i === active ? "bg-[color:var(--sf2)] font-bold" : "font-semibold"
+                }`}
               >
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
                 {selected && <FiCheck aria-hidden="true" className="h-4 w-4 flex-shrink-0" strokeWidth={3} />}
@@ -1771,7 +2128,7 @@ const pageWindow = (cur, total) => {
   return out;
 };
 
-const PAGE_BTN = `${BTN} !min-h-10 !min-w-[2.5rem] !px-2 tabular-nums`;
+const PAGE_BTN = "!min-h-10 !min-w-[2.5rem] !px-2 text-xs tabular-nums";
 
 const Pagination = memo(({ page, total, onChange, label, t }) => {
   const items = useMemo(() => pageWindow(page, total), [page, total]);
@@ -1780,18 +2137,18 @@ const Pagination = memo(({ page, total, onChange, label, t }) => {
     <nav aria-label={label}>
       <ul className="flex flex-wrap items-center justify-center gap-2">
         <li>
-          <button type="button" className={`${PAGE_BTN} ${BTN_OFF}`} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t("prevPage")}>
+          <button type="button" className={`${BTN_SECONDARY} ${PAGE_BTN}`} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t("prevPage")}>
             <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
           </button>
         </li>
         {items.map((x) => (typeof x === "number" ? (
           <li key={x}>
             <button type="button" onClick={() => onChange(x)} aria-label={t("pageN").replace("{n}", x)} aria-current={x === page ? "page" : undefined}
-              className={`${PAGE_BTN} ${x === page ? BTN_ON : BTN_OFF}`}>{x}</button>
+              className={`${x === page ? BTN_PRIMARY : BTN_SECONDARY} ${PAGE_BTN}`}>{x}</button>
           </li>
         ) : <li key={x} aria-hidden="true" className="px-1 font-extrabold">…</li>))}
         <li>
-          <button type="button" className={`${PAGE_BTN} ${BTN_OFF}`} disabled={page >= total} onClick={() => onChange(page + 1)} aria-label={t("nextPage")}>
+          <button type="button" className={`${BTN_SECONDARY} ${PAGE_BTN}`} disabled={page >= total} onClick={() => onChange(page + 1)} aria-label={t("nextPage")}>
             <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
           </button>
         </li>
@@ -1800,59 +2157,29 @@ const Pagination = memo(({ page, total, onChange, label, t }) => {
   );
 });
 
-const InfiniteSentinel = memo(({ hasMore, shown, total, onMore, t }) => {
-  const ref = useRef(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !hasMore) return undefined;
-    if (typeof IntersectionObserver === "undefined") { onMore(); return undefined; }
-    const io = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) onMore(); }, { rootMargin: "700px 0px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [hasMore, shown, onMore]);
-  return (
-    <div ref={ref} className="flex min-h-[4rem] items-center justify-center gap-3 pt-8" role="status" aria-live="polite">
-      {hasMore ? (
-        <>
-          <span aria-hidden="true" className="flex items-center gap-1.5">
-            <span className="pg-dot h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span className="pg-dot h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span className="pg-dot h-2.5 w-2.5 rounded-full bg-emerald-500" />
-          </span>
-          <span className="text-xs font-bold">{t("loadingMore")}</span>
-        </>
-      ) : total > BATCH ? (
-        <p className="pg-pop flex items-center gap-1.5 text-xs font-extrabold"><FiCheck aria-hidden="true" className={`h-3.5 w-3.5 ${ACC}`} />{t("endOfList")}</p>
-      ) : null}
-    </div>
-  );
-});
-
-const ChatCTABanner = memo(({ darkMode, onOpenChat, t }) => (
+const ChatCTABanner = memo(({ onOpenChat, t }) => (
   <Reveal as="section" aria-label={t("chatBannerTitle")} className="pg-lazy py-10 sm:py-14">
     <div className={WRAP}>
-      <div onMouseEnter={prefetchChatModal} className="group relative flex flex-col items-center gap-5 overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 to-emerald-900 p-6 text-center text-white sm:flex-row sm:gap-8 sm:p-10 sm:text-start">
+      <div onMouseEnter={prefetchChatModal} className={`group relative flex flex-col items-center gap-5 overflow-hidden rounded-3xl border-[3px] border-black bg-gradient-to-br from-emerald-600 to-emerald-900 p-6 text-center text-white sm:flex-row sm:gap-8 sm:p-10 sm:text-start ${SHADOW(6)}`}>
         <span aria-hidden="true" className="pg-aurora">
           <span className="pg-blob pg-blob-a" />
           <span className="pg-blob pg-blob-b" />
         </span>
-        <span className="relative flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-2xl bg-white/15 sm:h-24 sm:w-24">
+        <span className="relative flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-2xl border-2 border-black bg-white/15 sm:h-24 sm:w-24">
           <IsoIllustration type="shopChat" darkMode onGreen hoverOnly className="h-16 w-16 sm:h-20 sm:w-20" />
         </span>
         <div className="relative min-w-0 flex-1">
           <h3 className="text-xl font-extrabold sm:text-3xl">{t("chatBannerTitle")}</h3>
           <p className="mt-3 text-sm font-medium opacity-90 sm:text-base">{t("chatBannerDescription")}</p>
         </div>
-        <Magnet className="relative w-full flex-shrink-0 sm:w-auto">
-          <button type="button" onClick={onOpenChat} className={`${BTN} w-full flex-shrink-0 bg-white text-emerald-900 hover:bg-emerald-50 sm:w-auto`}><FiMessageCircle aria-hidden="true" className="h-4 w-4" />{t("startChat")}</button>
-        </Magnet>
+        <button type="button" onClick={onOpenChat} className={`${BTN} ${BTN_PRIMARY} relative w-full flex-shrink-0 sm:w-auto`}><FiMessageCircle aria-hidden="true" className="h-4 w-4" />{t("startChat")}</button>
       </div>
     </div>
   </Reveal>
 ));
 
 const EmptyState = memo(({ illustration, title, text, darkMode, children, compact = false }) => (
-  <div className={`pg-pop flex flex-col items-center px-4 text-center ${SURFACE} ${compact ? "py-10 sm:py-14" : "py-14 sm:py-20"}`}>
+  <div className={`pg-pop flex flex-col items-center px-4 text-center ${CARD} ${compact ? "py-10 sm:py-14" : "py-14 sm:py-20"}`}>
     <IsoIllustration type={illustration} darkMode={darkMode} onGreen={false} className={`mx-auto mb-4 ${compact ? "h-32 w-32 sm:h-36 sm:w-36" : "h-32 w-32 sm:h-40 sm:w-40"}`} />
     <p className="mb-2 text-lg font-extrabold sm:text-2xl">{title}</p>
     {text && <p className={`mb-6 max-w-md text-sm font-medium sm:text-base ${MUTED}`}>{text}</p>}
@@ -1883,12 +2210,10 @@ const ShopContent = ({ darkMode, addToCart }) => {
   const userId = knownUserId ?? (profileIdentity?.id != null ? profileIdentity.id : null);
   const isAuthenticated = !!accessToken;
   const navigate = useNavigate();
-  const [, startTransition] = useTransition();
   useScrollTopOnEnter(shopId);
 
   const dir = languageDirection(language);
   const isRTL = dir === "rtl";
-  const isAr = language === "ar";
   const dateLocale = LOCALE_MAP[language] || "en-GB";
 
   const [saved, toggleSaved] = useSavedProducts();
@@ -1900,7 +2225,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [sortBy, setSortBy] = useState("relevance");
-  const [visibleCount, setVisibleCount] = useState(BATCH);
+  const [productPage, setProductPage] = useState(1);
   const [reviewPage, setReviewPage] = useState(1);
   const [editingReview, setEditingReview] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -1957,17 +2282,27 @@ const ShopContent = ({ darkMode, addToCart }) => {
     setOpenChat(true);
   }, [askLogin]);
 
-  const { data: shop, isLoading: shopLoading } = useQuery({
+  const { data: shopData, isLoading: shopLoading } = useQuery({
     queryKey: ["shop", shopId],
     queryFn: async ({ signal }) => {
-      try { return (await api.get(`/api/shops/${encodeURIComponent(shopId)}`, { signal })).data; } catch { return null; }
+      try {
+        const { data } = await api.get(`/api/shops/${encodeURIComponent(shopId)}`, { signal });
+        if (data && typeof data === "object" && !Array.isArray(data)) return data;
+      } catch {
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      }
+      try {
+        const { data } = await api.get("/api/users/shops/all", { signal });
+        const list = Array.isArray(data?.content) ? data.content : Array.isArray(data) ? data : [];
+        return list.find((x) => x && x.id != null && String(x.id) === String(shopId)) || null;
+      } catch {
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        return null;
+      }
     },
     enabled: !!shopId,
     staleTime: 5 * 60 * 1000,
   });
-
-  const logo = useMemo(() => shopLogoSrc(shop), [shop]);
-  const shopTitle = useMemo(() => clean(shop?.name, 120), [shop?.name]);
 
   const { data: categories = EMPTY_LIST } = useQuery({
     queryKey: ["categories"],
@@ -1982,17 +2317,24 @@ const ShopContent = ({ darkMode, addToCart }) => {
 
   const { data: products = EMPTY_LIST, isLoading: productsLoading } = useQuery({
     queryKey: ["products", shopId],
-    queryFn: async ({ signal }) => {
-      try {
-        const { data } = await api.get(`/api/products/shop/${encodeURIComponent(shopId)}`, { signal });
-        const list = data.content || data || [];
-        if (!Array.isArray(list)) return [];
-        return list.filter(Boolean).map(normalizeProduct);
-      } catch { return []; }
-    },
+    queryFn: async ({ signal }) => (await fetchShopProducts(shopId, signal)).map(normalizeProduct),
     enabled: !!shopId,
     staleTime: 5 * 60 * 1000,
   });
+
+  const shop = useMemo(() => {
+    if (shopData) return shopData;
+    if (!shopId || productsLoading || products.length === 0) return null;
+    const first = products.find((x) => x && (x.shopName || x.shop?.name)) || products[0];
+    return { id: shopId, name: clean(first.shopName || first.shop?.name || "", 120), verified: false };
+  }, [shopData, shopId, productsLoading, products]);
+
+  const logo = useMemo(() => rawLogoOf(shop) || "", [shop]);
+  const shopTitle = useMemo(() => clean(shop?.name, 120), [shop?.name]);
+
+  useEffect(() => {
+    if (shopData && shopId) writeLogo(shopId, logo || null);
+  }, [shopData, shopId, logo]);
 
   const { data: shopOffers = EMPTY_LIST } = useQuery({
     queryKey: ["shopOffers", shopId, userId ?? "anon"],
@@ -2144,7 +2486,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
 
   const clearFilters = useCallback(() => {
     setSearch(""); setConditions([]); setSelectedCategory("all"); setPriceRangeState(null);
-    setOnSaleOnly(false); setInStockOnly(false); setSavedOnly(false); setSortBy("relevance"); setVisibleCount(BATCH);
+    setOnSaleOnly(false); setInStockOnly(false); setSavedOnly(false); setSortBy("relevance"); setProductPage(1);
   }, []);
   useEffect(() => { clearFilters(); }, [shopId, clearFilters]);
   useEffect(() => { setReviewPage(1); setOfferDetail(null); }, [shopId]);
@@ -2245,10 +2587,20 @@ const ShopContent = ({ darkMode, addToCart }) => {
     ...categoryOptions.slice(0, CATEGORY_CHIPS).map(({ name }) => ({ value: name, label: name })),
   ], [categoryOptions, t]);
 
-  useEffect(() => { setVisibleCount(BATCH); }, [deferred]);
-  const visibleProducts = useMemo(() => filteredProducts.slice(0, visibleCount), [filteredProducts, visibleCount]);
-  const hasMore = visibleCount < filteredProducts.length;
-  const loadMore = useCallback(() => startTransition(() => setVisibleCount((c) => c + BATCH)), []);
+  useEffect(() => { setProductPage(1); }, [deferred]);
+  const productPages = Math.max(1, Math.ceil(filteredProducts.length / PER_PAGE));
+  const safeProductPage = Math.min(productPage, productPages);
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice((safeProductPage - 1) * PER_PAGE, safeProductPage * PER_PAGE),
+    [filteredProducts, safeProductPage]
+  );
+  const pageSrcs = useMemo(
+    () => visibleProducts.slice(0, PRIORITY_IMAGES).map((p) => resolveImageSrc(p.imageUrl) || ""),
+    [visibleProducts]
+  );
+  usePreconnect(pageSrcs);
+  const rangeStart = filteredProducts.length ? (safeProductPage - 1) * PER_PAGE + 1 : 0;
+  const rangeEnd = Math.min(safeProductPage * PER_PAGE, filteredProducts.length);
 
   const reviewPages = Math.max(1, Math.ceil(reviews.length / REVIEWS_PER_PAGE));
   const safeReviewPage = Math.min(reviewPage, reviewPages);
@@ -2266,6 +2618,10 @@ const ShopContent = ({ darkMode, addToCart }) => {
     setSelectedCategory(v);
     if (v !== "all") scrollToProducts();
   }, [scrollToProducts]);
+  const goToProductPage = useCallback((pg) => {
+    setProductPage(pg);
+    scrollToId("shop-products");
+  }, []);
   const goToReviewPage = useCallback((pg) => {
     setReviewPage(pg);
     scrollToId("shop-reviews-list", -96);
@@ -2297,18 +2653,17 @@ const ShopContent = ({ darkMode, addToCart }) => {
   } : null), [isSidebarOpen, t, conditionCounts, conditions, toggleCondition, categoryOptions, selectedCategory, products.length, priceBounds, priceValue,
     setPriceRange, histogram, inStockOnly, onSaleOnly, savedOnly, open, clearFilters, activeFiltersCount]);
 
-  const scrollLocked = isSidebarOpen || !!detailsProduct || !!offerDetail || !!editingReview || openChat;
-  useMotionEngine(!!shop && !shopLoading, scrollLocked);
+  useScrollEffects(!!shop && !shopLoading);
 
-  const frameProps = { darkMode, dir, language, isAr };
+  const frameProps = { darkMode, dir, language };
   const currency = t("currency");
 
-  if (shopId && shopLoading) return <PageSkeleton {...frameProps} label={t("loading")} />;
+  if (shopId && (shopLoading || (!shopData && productsLoading))) return <PageSkeleton {...frameProps} label={t("loading")} />;
 
   if (!shop) return (
     <Frame {...frameProps}>
       <Defs3D />
-      <div className="flex min-h-screen items-center justify-center px-4">
+      <div className="flex min-h-screen items-center justify-center px-4 pt-28">
         <EmptyState illustration="shopEmpty" title={t("shopNotFound")} darkMode={darkMode} />
       </div>
     </Frame>
@@ -2344,29 +2699,26 @@ const ShopContent = ({ darkMode, addToCart }) => {
           )}
 
           <section aria-label={t("allProducts")} className="mt-6">
-            <div className="sticky top-[var(--shop-sticky-top,0px)] z-30 border-y border-[color:var(--line)] bg-[color:var(--bar)] shadow-sm shadow-black/5">
+            <div className="sticky top-[var(--shop-sticky-top,0px)] z-30 border-y-[3px] border-[color:var(--ln)] bg-[color:var(--sf)]">
               <div className={`${WRAP} space-y-3 py-3`}>
                 <div className="flex items-center gap-3">
-                  <div
-                    role="search"
-                    className="group/search relative flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full border border-[color:var(--line2)] bg-[color:var(--fld)] ps-1.5 pe-3 shadow-sm shadow-black/5 transition-[border-color,box-shadow] duration-300 ease-[cubic-bezier(.22,1,.36,1)] hover:border-emerald-500/60 focus-within:border-emerald-500 focus-within:shadow-[0_0_0_4px_rgba(16,185,129,.18)]"
-                  >
-                    <span aria-hidden="true" className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-focus-within/search:scale-105 motion-reduce:transition-none">
+                  <div role="search" className={`sh-field relative flex h-12 min-w-0 flex-1 items-center gap-3 !rounded-full ps-1.5 pe-3 ${FIELD}`}>
+                    <span aria-hidden="true" className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full ${CHIP}`}>
                       <FiSearch className="h-4 w-4" />
                     </span>
                     <input
                       ref={searchRef} type="search" inputMode="search" autoComplete="off" spellCheck={false} value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)}
                       placeholder={t("searchProducts")} aria-label={t("searchProducts")}
-                      className="pg-search min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:font-medium placeholder:opacity-60"
+                      className="pg-search min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-medium placeholder:opacity-60 sm:text-sm"
                     />
                     {isStale && <span aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
                     {search && (
-                      <button type="button" onClick={clearSearch} aria-label={t("clear")} className={`pg-pop flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 hover:bg-[color:var(--hov)] ${FOCUS}`}>
+                      <button type="button" onClick={clearSearch} aria-label={t("clear")} className={`pg-pop flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 hover:bg-[color:var(--sf2)] ${FOCUS}`}>
                         <FiX aria-hidden="true" className="h-4 w-4" />
                       </button>
                     )}
                   </div>
-                  <button type="button" onClick={openSidebar} aria-haspopup="dialog" aria-expanded={isSidebarOpen} className={`${BTN} ${BTN_ON} !h-12 flex-shrink-0 !px-4 sm:!px-5`}>
+                  <button type="button" onClick={openSidebar} aria-haspopup="dialog" aria-expanded={isSidebarOpen} className={`${BTN_PRIMARY} !h-12 flex-shrink-0 !px-4 text-sm sm:!px-5`}>
                     <FiSliders aria-hidden="true" className="h-4 w-4" />
                     <span className="hidden sm:inline">{t("filters")}</span>
                     {activeFiltersCount > 0 && <span dir="ltr" className="tabular-nums">({activeFiltersCount})</span>}
@@ -2374,9 +2726,9 @@ const ShopContent = ({ darkMode, addToCart }) => {
                 </div>
                 <div className="flex items-center gap-2">
                   <Dropdown value={sortBy} onChange={setSortBy} options={sortOptions} ariaLabel={t("sortBy")} />
-                  <div className="pg-nosb flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
+                  <div className="pg-nosb flex min-w-0 flex-1 items-center gap-3 overflow-x-auto px-1 py-1.5">
                     <Tabs items={tabItems} value={selectedCategory} onChange={selectTab} ariaLabel={t("category")} isRTL={isRTL} />
-                    <span aria-hidden="true" className="h-6 w-px flex-shrink-0 bg-[color:var(--line2)]" />
+                    <span aria-hidden="true" className="h-6 w-0.5 flex-shrink-0 bg-[color:var(--bd)]" />
                     <Chip active={onSaleOnly} onClick={() => setOnSaleOnly((v) => !v)} icon={FiTag}>{t("onSaleOnly")}</Chip>
                     <Chip active={inStockOnly} onClick={() => setInStockOnly((v) => !v)} icon={FiPackage}>{t("inStockOnly")}</Chip>
                     <Chip active={savedOnly} onClick={() => setSavedOnly((v) => !v)} icon={FiHeart}>{t("savedOnly")}</Chip>
@@ -2389,7 +2741,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
               {browsing && !productsLoading && categorySections.length > 0 && (
                 <div className="mb-10 space-y-6 sm:space-y-8">
                   {categorySections.map(({ category, items }) => (
-                    <CategorySlider key={category.id} category={category} items={items} darkMode={darkMode} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart} onDetails={openDetails} t={t} isRTL={isRTL} />
+                    <CategorySlider key={category.id} category={category} items={items} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart} onDetails={openDetails} t={t} isRTL={isRTL} />
                   ))}
                 </div>
               )}
@@ -2397,12 +2749,12 @@ const ShopContent = ({ darkMode, addToCart }) => {
               <div id="shop-products" className="scroll-mt-36">
                 <SectionTitle title={t("allProducts")} subtitle={t("allProductsSubtitle")}>
                   <p className={`pb-1 text-sm font-medium ${MUTED}`} aria-live="polite">
-                    <b dir="ltr" className="tabular-nums text-[color:var(--txt)]">{filteredProducts.length}</b> {t("productsFound")}
+                    <b dir="ltr" className="tabular-nums text-[color:var(--tx)]">{filteredProducts.length}</b> {t("productsFound")}
                   </p>
                 </SectionTitle>
 
                 {activeFiltersCount > 0 && (
-                  <div className="mb-5 flex flex-wrap items-center gap-2">
+                  <div className="mb-5 flex flex-wrap items-center gap-3">
                     {selectedCategory !== "all" && <Chip active onClick={() => setSelectedCategory("all")} onRemove>{selectedCategory}</Chip>}
                     {conditions.map((c) => <Chip key={c} active onClick={() => toggleCondition(c)} onRemove>{conditionLabel(t, c)}</Chip>)}
                     {priceRange && <Chip active onClick={() => setPriceRangeState(null)} onRemove>{`${money(priceValue[0], currency)} – ${money(priceValue[1], currency)}`}</Chip>}
@@ -2410,7 +2762,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
                     {inStockOnly && <Chip active onClick={() => setInStockOnly(false)} onRemove>{t("inStockOnly")}</Chip>}
                     {savedOnly && <Chip active onClick={() => setSavedOnly(false)} onRemove>{t("savedOnly")}</Chip>}
                     {search && <Chip active onClick={() => setSearch("")} onRemove>{`“${search.slice(0, 20)}”`}</Chip>}
-                    <button type="button" onClick={clearFilters} className={`min-h-10 rounded-full px-3 text-sm font-extrabold transition-colors duration-200 hover:bg-[color:var(--hov)] ${ACC} ${FOCUS}`}>{t("clearAllFilters")}</button>
+                    <button type="button" onClick={clearFilters} className={`min-h-10 rounded-md px-2 text-sm font-extrabold underline underline-offset-4 ${ACC} ${FOCUS}`}>{t("clearAllFilters")}</button>
                   </div>
                 )}
 
@@ -2422,11 +2774,18 @@ const ShopContent = ({ darkMode, addToCart }) => {
                       <div className={GRID}>
                         {visibleProducts.map((product, i) => (
                           <div key={product.id} className="pg-rise min-w-0" style={STAGGER[i % 12]}>
-                            <ProductCard product={product} darkMode={darkMode} isSaved={saved.has(product.id)} onSave={toggleSaved} onAddToCart={handleAddToCart} onDetails={openDetails} t={t} />
+                            <ProductCard product={product} priority={i < PRIORITY_IMAGES} isSaved={saved.has(product.id)} onSave={toggleSaved} onAddToCart={handleAddToCart} onDetails={openDetails} t={t} />
                           </div>
                         ))}
                       </div>
-                      <InfiniteSentinel hasMore={hasMore} shown={visibleCount} total={filteredProducts.length} onMore={loadMore} t={t} />
+                      {filteredProducts.length > PER_PAGE && (
+                        <div className="flex flex-col items-center gap-3 pt-8">
+                          <Pagination page={safeProductPage} total={productPages} onChange={goToProductPage} label={t("productsPagination")} t={t} />
+                          <p className={`text-xs font-medium ${MUTED}`}>
+                            <span dir="ltr">{rangeStart}–{rangeEnd}</span> / <span dir="ltr">{filteredProducts.length}</span> {t("productsFound")}
+                          </p>
+                        </div>
+                      )}
                     </>
                   ) : (
                     <EmptyState illustration="shopEmpty" title={t("noProducts")} text={t("adjustFilters")} darkMode={darkMode}>
@@ -2438,7 +2797,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
             </div>
           </section>
 
-          <ChatCTABanner darkMode={darkMode} onOpenChat={handleOpenChat} t={t} />
+          <ChatCTABanner onOpenChat={handleOpenChat} t={t} />
 
           <Reveal as="section" id="shop-reviews" aria-label={t("customerReviews")} className="pg-lazy pb-16 pt-4 sm:pb-24">
             <div className={WRAP}>
@@ -2448,7 +2807,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
               />
 
               <div className="grid items-start gap-5 lg:grid-cols-[20rem_1fr] lg:gap-6 xl:grid-cols-[22rem_1fr]">
-                <aside className={`p-5 sm:p-6 ${SURFACE}`}>
+                <aside className={`p-5 sm:p-6 ${CARD}`}>
                   <div className="flex flex-col items-center text-center">
                     <div className="flex items-center gap-3 lg:flex-col">
                       <RiStarFill className="h-12 w-12 text-amber-500 sm:h-16 sm:w-16" aria-hidden="true" />
@@ -2465,8 +2824,8 @@ const ShopContent = ({ darkMode, addToCart }) => {
                           <div key={n} className="flex items-center gap-2" dir="ltr">
                             <span className="w-3 text-xs font-bold">{n}</span>
                             <RiStarFill className="h-3 w-3 flex-shrink-0 text-amber-500" aria-hidden="true" />
-                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[color:var(--line2)]">
-                              <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-700 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+                            <div className="h-2.5 flex-1 overflow-hidden rounded-full border-2 border-[color:var(--ln)] bg-[color:var(--sf2)]">
+                              <div className="h-full rounded-full bg-[#39ff88] transition-[width] duration-700 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none" style={{ width: `${pct}%` }} />
                             </div>
                             <span className="w-6 text-end text-[10px] font-bold tabular-nums">{ratingCounts[n]}</span>
                           </div>
@@ -2512,15 +2871,15 @@ const ShopContent = ({ darkMode, addToCart }) => {
           <AnimatePresence>
             {isSidebarOpen && filterPanelProps && (
               <div className="fixed inset-0 z-[1050]" role="dialog" aria-modal="true" aria-label={t("filters")}>
-                <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--overlay)]" onClick={closeSidebar} />
+                <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={closeSidebar} />
                 <m.div {...drawerMotion(isRTL)} style={GPU}
-                  className="absolute inset-y-0 start-0 flex w-[22rem] min-w-0 max-w-[90vw] transform-gpu flex-col border-e border-[color:var(--line)] bg-[color:var(--panel)] text-[color:var(--txt)] md:w-96">
-                  <div className="flex items-center justify-between px-4 pb-2 pt-4">
+                  className="absolute inset-y-0 start-0 flex w-[22rem] min-w-0 max-w-[90vw] transform-gpu flex-col border-e-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] md:w-96">
+                  <div className="flex items-center justify-between border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3">
                     <h3 className="text-base font-extrabold"><span className={ACC}>{t("filters")}</span></h3>
-                    <button type="button" onClick={closeSidebar} aria-label={t("closeFilters")} className={`${ICON} ${ICON_OFF} h-11 w-11`}><FiX aria-hidden="true" className="h-5 w-5" /></button>
+                    <button type="button" onClick={closeSidebar} aria-label={t("closeFilters")} className={`${ICON} ${ICON_OFF} h-10 w-10`}><FiX aria-hidden="true" className="h-5 w-5" /></button>
                   </div>
-                  <div data-lenis-prevent className="pg-sb min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pe-5"><FilterPanel {...filterPanelProps} /></div>
-                  <div className="border-t border-[color:var(--line)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <div className="pg-sb min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pe-5 pt-3"><FilterPanel {...filterPanelProps} /></div>
+                  <div className="border-t-[3px] border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     <button type="button" onClick={() => { closeSidebar(); scrollToProducts(); }} className={`${BTN} ${BTN_ON} w-full`}>{t("showProducts").replace("{count}", filteredProducts.length)}</button>
                   </div>
                 </m.div>
@@ -2529,8 +2888,8 @@ const ShopContent = ({ darkMode, addToCart }) => {
           </AnimatePresence>
 
           <div className="fixed bottom-5 end-4 z-40 flex flex-col gap-3 sm:end-6 lg:bottom-8 lg:end-8">
-            {showTop && <button type="button" onClick={scrollToTop} aria-label={t("backToTop")} title={t("backToTop")} className={`pg-pop ${ICON} h-11 w-11 border border-[color:var(--line2)] bg-[color:var(--fld)] text-[color:var(--txt)] shadow-lg shadow-black/20 hover:bg-emerald-600 hover:!text-white`}><FiArrowUp aria-hidden="true" className="h-5 w-5" /></button>}
-            <button type="button" onClick={handleOpenChat} onMouseEnter={prefetchChatModal} aria-label={t("chatWithShop")} title={t("chatWithShop")} className={`${ICON} h-12 w-12 bg-emerald-600 text-white shadow-lg shadow-black/30 hover:bg-emerald-500 sm:h-14 sm:w-14`}><FiMessageCircle aria-hidden="true" className="h-5 w-5 sm:h-6 sm:w-6" /></button>
+            {showTop && <button type="button" onClick={scrollToTop} aria-label={t("backToTop")} title={t("backToTop")} className={`pg-pop ${ICON} ${ICON_OFF} h-11 w-11`}><FiArrowUp aria-hidden="true" className="h-5 w-5" /></button>}
+            <button type="button" onClick={handleOpenChat} onMouseEnter={prefetchChatModal} aria-label={t("chatWithShop")} title={t("chatWithShop")} className={`${ICON} h-12 w-12 border-black bg-[#39ff88] text-emerald-950 ${SHADOW(3)} hover:bg-[#7dffb0] sm:h-14 sm:w-14`}><FiMessageCircle aria-hidden="true" className="h-5 w-5 sm:h-6 sm:w-6" /></button>
           </div>
 
           <AnimatePresence>
@@ -2539,8 +2898,8 @@ const ShopContent = ({ darkMode, addToCart }) => {
 
           <AnimatePresence>
             {detailsProduct && (
-              <ProductDetailsModal key={detailsProduct.id} product={detailsProduct} darkMode={darkMode} isSaved={saved.has(detailsProduct.id)} onSave={toggleSaved}
-                onClose={closeDetails} onAddToCart={handleAddToCart} onView={viewProduct} t={t} />
+              <ProductDetailsModal key={detailsProduct.id} product={detailsProduct} isSaved={saved.has(detailsProduct.id)} onSave={toggleSaved}
+                onClose={closeDetails} onAddToCart={handleAddToCart} onView={viewProduct} isRTL={isRTL} t={t} />
             )}
           </AnimatePresence>
 

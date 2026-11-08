@@ -139,7 +139,6 @@ const PM_CSS = `
 .pm-line{border-color:var(--pm-line)}
 .pm-card{background:var(--pm-card);color:var(--pm-ink);border:2px solid var(--pm-line);box-shadow:3px 3px 0 var(--pm-shadow)}
 .pm-checker{background-color:var(--pm-check-a);background-image:conic-gradient(var(--pm-check-b) 25%,transparent 0 50%,var(--pm-check-b) 0 75%,transparent 0);background-size:12px 12px}
-.pm-ul{text-decoration:underline;text-decoration-color:var(--pm-accent);text-decoration-thickness:3px;text-underline-offset:4px;text-decoration-skip-ink:none}
 .pm-tile{display:inline-flex;align-items:center;justify-content:center;flex:none;border:2px solid var(--pm-line);color:#04261a}
 .pm-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--pm-card);color:var(--pm-ink);border:2px solid var(--pm-line);box-shadow:2px 2px 0 var(--pm-shadow);font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .12s ease,box-shadow .12s ease}
 .pm-btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--pm-shadow)}
@@ -238,8 +237,6 @@ const validateExtras = (data, T) => {
 const ACCEPT = ALLOWED_IMAGE_TYPES.join(',');
 const MAX_MB = IMAGE_MAX_BYTES / 1024 / 1024;
 const MAX_IMAGES = 8;
-const PRICE_PLACEHOLDER_N = PRICE_MAX.toLocaleString('en-US');
-const STOCK_PLACEHOLDER_N = STOCK_MAX.toLocaleString('en-US');
 
 const EMPTY_IMAGES = [];
 
@@ -479,6 +476,10 @@ const BTN_SMALL_ACCENT = `${BTN_SMALL} pm-btn-a`;
 const BTN_FOOT = 'pm-btn flex-1 h-10 text-xs uppercase';
 const BTN_FOOT_PRIMARY = 'pm-btn pm-btn-a flex-1 h-10 text-xs uppercase';
 
+const FLOAT_BASE = 'pm-muted pointer-events-none absolute start-3 z-[1] max-w-[calc(100%-1.5rem)] -translate-y-1/2 truncate px-1 font-bold transition-all duration-150 motion-reduce:transition-none';
+const FLOAT_REST = 'top-5 text-sm group-focus-within:top-0 group-focus-within:text-[10px] group-focus-within:uppercase group-focus-within:bg-[var(--pm-card)] group-focus-within:text-[color:var(--pm-accent)]';
+const FLOAT_UP = 'top-0 text-[10px] uppercase bg-[var(--pm-card)] group-focus-within:text-[color:var(--pm-accent)]';
+
 const useLockScroll = () => {
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -504,19 +505,21 @@ const Tile = memo(({ icon: Icon, tone = 'em', className = 'h-9 w-9', size = 16 }
   </span>
 ));
 
-const Field = ({ label, htmlFor, tag, children }) => (
+const Field = ({ label, htmlFor, tag, filled = false, footer = null, children }) => (
   <div>
-    <label htmlFor={htmlFor} className="pm-label">
-      {label}
-      {tag && <span className="pm-muted ms-1.5 text-[10px] font-semibold normal-case">({tag})</span>}
-    </label>
-    {children}
+    <div className="group relative">
+      {children}
+      <label htmlFor={htmlFor} className={`${FLOAT_BASE} ${filled ? FLOAT_UP : FLOAT_REST}`}>
+        {tag ? `${label} (${tag})` : label}
+      </label>
+    </div>
+    {footer}
   </div>
 );
 
 const MENU_MAX_H = 240;
 
-const Dropdown = memo(({ id, value, options, placeholder, dir, onChange }) => {
+const Dropdown = memo(({ id, value, options, dir, onChange }) => {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState(null);
@@ -622,9 +625,7 @@ const Dropdown = memo(({ id, value, options, placeholder, dir, onChange }) => {
         onKeyDown={onKeyDown}
         className={`${INPUT} !flex items-center justify-between gap-2 text-start`}
       >
-        <span className={`min-w-0 flex-1 truncate ${selected ? '' : 'pm-muted'}`}>
-          {selected ? selected.label : placeholder || ''}
-        </span>
+        <span className="min-w-0 flex-1 truncate">{selected ? selected.label : ''}</span>
         <FiChevronDown size={16} aria-hidden="true" className={`flex-shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && pos && createPortal(
@@ -1178,7 +1179,7 @@ const FinalPriceNote = memo(({ amount, label, currency, locale }) => {
   if (!text) return null;
   return (
     <p className="pm-muted mt-2 text-[11px] font-bold">
-      {label}: <span dir="ltr" className="pm-ul text-[var(--pm-ink)]">{text} {currency}</span>
+      {label}: <span dir="ltr" className="text-[var(--pm-ink)]">{text} {currency}</span>
     </p>
   );
 });
@@ -1275,14 +1276,14 @@ const ProductModal = ({ mode, data, categories, onChange, onSubmit, onClose, bus
         <div className="pm-gray pm-line flex flex-shrink-0 items-center justify-between border-b-2 px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <Tile icon={isEdit ? FiEdit3 : FiPlus} tone={isEdit ? 'am' : 'em'} className="h-9 w-9" size={16} />
-            <h3 className="text-sm font-extrabold uppercase"><span className="pm-ul">{title}</span></h3>
+            <h3 className="text-sm font-extrabold uppercase">{title}</h3>
           </div>
           <button type="button" onClick={onClose} aria-label={T.close} className="pm-btn h-8 w-8">
             <FiX size={15} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="pm-scroll space-y-4 overflow-y-auto px-5 py-4">
+        <div className="pm-scroll space-y-5 overflow-y-auto px-5 py-5">
           <CoverPicker
             image={data.image}
             isEdit={isEdit}
@@ -1301,42 +1302,39 @@ const ProductModal = ({ mode, data, categories, onChange, onSubmit, onClose, bus
             disabled={coverBusy}
           />
 
-          <Field label={T.name} htmlFor="p-name">
+          <Field label={T.name} htmlFor="p-name" filled={asText(data.name).length > 0}>
             <input id="p-name" type="text" maxLength={120} autoComplete="off" value={data.name} onChange={handlers.name} className={INPUT} />
           </Field>
 
-          <Field label={T.description} htmlFor="p-desc">
+          <Field label={T.description} htmlFor="p-desc" filled={asText(data.description).length > 0}>
             <textarea id="p-desc" rows={3} maxLength={2000} value={data.description} onChange={handlers.description} className={TEXTAREA} />
           </Field>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label={T.price} htmlFor="p-price">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <Field label={T.price} htmlFor="p-price" filled={asText(data.price).length > 0}>
               <input
                 id="p-price" type="text" inputMode="decimal" dir="ltr" autoComplete="off"
                 value={data.price} onChange={handlers.price}
-                placeholder={tpl(T.upTo, { n: PRICE_PLACEHOLDER_N })}
                 className={NUM_INPUT}
               />
             </Field>
-            <Field label={T.stock} htmlFor="p-stock">
+            <Field label={T.stock} htmlFor="p-stock" filled={asText(data.stockQuantity).length > 0}>
               <input
                 id="p-stock" type="text" inputMode="numeric" dir="ltr" autoComplete="off"
                 value={data.stockQuantity} onChange={handlers.stock}
-                placeholder={tpl(T.upTo, { n: STOCK_PLACEHOLDER_N })}
                 className={NUM_INPUT}
               />
             </Field>
-            <Field label={T.category} htmlFor="p-cat">
+            <Field label={T.category} htmlFor="p-cat" filled={!!data.categoryId}>
               <Dropdown
                 id="p-cat"
                 dir={dir}
                 value={data.categoryId ? String(data.categoryId) : ''}
                 options={categoryOptions}
-                placeholder={T.categoryPlaceholder}
                 onChange={handlers.category}
               />
             </Field>
-            <Field label={T.condition} htmlFor="p-cond">
+            <Field label={T.condition} htmlFor="p-cond" filled>
               <Dropdown
                 id="p-cond"
                 dir={dir}
@@ -1347,36 +1345,46 @@ const ProductModal = ({ mode, data, categories, onChange, onSubmit, onClose, bus
             </Field>
           </div>
 
-          <Field label={T.specifications} htmlFor="p-specs" tag={T.optional}>
+          <Field
+            label={T.specifications}
+            htmlFor="p-specs"
+            tag={T.optional}
+            filled={specsValue.length > 0}
+            footer={(
+              <>
+                <p className="pm-muted mt-1.5 text-[10px] font-semibold">{T.specificationsHint}</p>
+                <SpecPreview value={specsValue} T={T} />
+              </>
+            )}
+          >
             <textarea
               id="p-specs" rows={3} maxLength={5000}
               value={specsValue} onChange={handlers.specifications}
-              placeholder={T.specificationsPlaceholder}
               className={TEXTAREA}
             />
-            <p className="pm-muted mt-1.5 text-[10px] font-semibold">{T.specificationsHint}</p>
-            <SpecPreview value={specsValue} T={T} />
           </Field>
 
-          <Field label={T.discount} htmlFor="p-disc-type" tag={T.optional}>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Dropdown
-                id="p-disc-type"
-                dir={dir}
-                value={discountType}
-                options={discountTypeOptions}
-                onChange={handlers.discountType}
-              />
-              <input
-                id="p-disc-value" type="text" inputMode="decimal" dir="ltr" autoComplete="off"
-                aria-label={T.discountValueLabel}
-                value={discountValue} onChange={handlers.discountValue}
-                placeholder={T.discountPlaceholders[discountType]}
-                className={NUM_INPUT}
-              />
+          <div>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <Field label={`${T.discount} (${T.optional})`} htmlFor="p-disc-type" filled>
+                <Dropdown
+                  id="p-disc-type"
+                  dir={dir}
+                  value={discountType}
+                  options={discountTypeOptions}
+                  onChange={handlers.discountType}
+                />
+              </Field>
+              <Field label={T.discountValueLabel} htmlFor="p-disc-value" filled={discountValue.length > 0}>
+                <input
+                  id="p-disc-value" type="text" inputMode="decimal" dir="ltr" autoComplete="off"
+                  value={discountValue} onChange={handlers.discountValue}
+                  className={NUM_INPUT}
+                />
+              </Field>
             </div>
             <FinalPriceNote amount={finalPrice} label={T.finalPrice} currency={T.currency} locale={numberLocale} />
-          </Field>
+          </div>
 
           {error && (
             <p role="alert" className="pm-card !shadow-none !border-red-500 flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold text-red-600 dark:text-red-300">

@@ -1,6 +1,4 @@
-// src/components/shop/reportsText.js
-// Built-in EN/AR text for Reports + the new dashboard bits.
-// If your locale file later defines L.reports, it wins automatically (see pickReportText).
+
 
 const en = {
   docTitle: "Reports",

@@ -291,7 +291,7 @@ const Transactions = () => {
           <div className="min-w-0">
             <span className="nb-bar" aria-hidden="true" />
             <h1 className="mt-2 text-2xl font-extrabold leading-[1.15] tracking-tight rtl:tracking-normal sm:text-3xl">
-              <span className="nb-ul">{t.title[0]}{t.title[1]}</span>
+              {t.title[0]}{t.title[1]}
             </h1>
             <p className="nb-muted mt-2 text-xs font-semibold">{t.subtitle}</p>
           </div>

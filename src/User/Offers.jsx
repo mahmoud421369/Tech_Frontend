@@ -1,11 +1,12 @@
 import React, {
   useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, memo, useTransition, useDeferredValue, useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiX, FiCalendar, FiClock, FiTag, FiChevronLeft, FiChevronRight, FiRefreshCw, FiSearch, FiSliders, FiCheck,
-  FiPercent, FiChevronDown, FiShield, FiBox, FiGrid,
+  FiX, FiClock, FiTag, FiChevronLeft, FiChevronRight, FiRefreshCw, FiSearch, FiSliders, FiCheck,
+  FiPercent, FiChevronDown, FiShield, FiZap,
 } from 'react-icons/fi';
 import { RiStoreLine } from 'react-icons/ri';
 import gsap from 'gsap';
@@ -13,9 +14,9 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import api from '../common/api/api';
 import queryClient from '../common/utils/queryClient';
-import { useModalLock, clean, safeImageUrl } from '../components/user/ListingKit';
-import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
-import { IsoIllustration } from '../components/user/IsoIllustrations';
+import { useModalLock, clean, safeImageUrl, kindOfCategory } from '../components/user/ListingKit';
+import { EXTRAS_CSS, Toaster } from '../components/user/UiExtras';
+import { IsoIllustration, isoCatKey } from '../components/user/IsoIllustrations';
 import { authHeaders, expireSession, isUnauthorized, useAuthGuard } from '../common/utils/auth';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
@@ -35,12 +36,13 @@ const LOCAL_TEXT = {
     crumbHome: 'Home', crumbOffers: 'Offers', breadcrumb: 'Breadcrumb',
     filterAll: 'All offers', filterPercent: 'Percentage', filterFixed: 'Fixed amount', filterSoon: 'Ending soon',
     filterLabel: 'Filter offers', tryAgain: 'Try again', loadFail: "We couldn't load offers right now.",
-    noMatch: 'No offers match your filters', viewOffer: 'View offer',
+    noMatch: 'No offers match your filters',
     offerFailed: 'Failed to load offer', pagination: 'Pagination', prevPage: 'Previous page', nextPage: 'Next page',
     page: 'Page', loading: 'Loading', shopNow: 'Shop now', search: 'Search offers', sortBy: 'Sort by',
     sortBest: 'Highest discount', sortEnding: 'Ending soonest', sortName: 'Name A–Z',
     discountType: 'Discount type', shops: 'Shops', allShops: 'All shops', filters: 'Filters',
     clearAll: 'Clear filters', results: 'results', newArrivals: 'New arrivals', newArrivalsHint: 'Fresh in stock at Tech-Restore',
+    topDeals: 'Hot deals', topDealsHint: 'Discounted devices in stock right now',
     showResults: 'Show results', scrollProgress: 'Page progress',
     pageSub: 'Exclusive discounts from trusted repair and device shops. New offers land all the time.',
     condition: 'Condition', conditionNew: 'New', conditionLikeNew: 'Like new', conditionUsed: 'Used',
@@ -50,12 +52,13 @@ const LOCAL_TEXT = {
     crumbHome: 'الرئيسية', crumbOffers: 'العروض', breadcrumb: 'مسار التنقل',
     filterAll: 'كل العروض', filterPercent: 'نسبة مئوية', filterFixed: 'مبلغ ثابت', filterSoon: 'تنتهي قريبًا',
     filterLabel: 'تصفية العروض', tryAgain: 'حاول مرة أخرى', loadFail: 'تعذّر تحميل العروض حاليًا.',
-    noMatch: 'لا توجد عروض مطابقة', viewOffer: 'عرض التفاصيل',
+    noMatch: 'لا توجد عروض مطابقة',
     offerFailed: 'تعذّر تحميل العرض', pagination: 'الصفحات', prevPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية',
     page: 'صفحة', loading: 'جارٍ التحميل', shopNow: 'تسوّق الآن', search: 'ابحث في العروض', sortBy: 'ترتيب حسب',
     sortBest: 'أعلى خصم', sortEnding: 'الأقرب انتهاءً', sortName: 'الاسم أ–ي',
     discountType: 'نوع الخصم', shops: 'المتاجر', allShops: 'كل المتاجر', filters: 'التصفية',
     clearAll: 'مسح التصفية', results: 'نتيجة', newArrivals: 'وصل حديثًا', newArrivalsHint: 'جديد في المخزون',
+    topDeals: 'عروض ساخنة', topDealsHint: 'أجهزة بخصم متوفرة الآن',
     showResults: 'عرض النتائج', scrollProgress: 'تقدم الصفحة',
     pageSub: 'خصومات حصرية من متاجر صيانة وأجهزة موثوقة، وعروض جديدة طوال الوقت.',
     condition: 'الحالة', conditionNew: 'جديد', conditionLikeNew: 'كالجديد', conditionUsed: 'مستعمل',
@@ -65,12 +68,13 @@ const LOCAL_TEXT = {
     crumbHome: 'Accueil', crumbOffers: 'Offres', breadcrumb: "Fil d'Ariane",
     filterAll: 'Toutes les offres', filterPercent: 'Pourcentage', filterFixed: 'Montant fixe', filterSoon: 'Bientôt terminées',
     filterLabel: 'Filtrer les offres', tryAgain: 'Réessayer', loadFail: 'Impossible de charger les offres pour le moment.',
-    noMatch: 'Aucune offre ne correspond', viewOffer: "Voir l'offre",
+    noMatch: 'Aucune offre ne correspond',
     offerFailed: "Échec du chargement de l'offre", pagination: 'Pagination', prevPage: 'Page précédente', nextPage: 'Page suivante',
     page: 'Page', loading: 'Chargement', shopNow: 'Acheter', search: 'Rechercher une offre', sortBy: 'Trier par',
     sortBest: 'Meilleure remise', sortEnding: 'Fin la plus proche', sortName: 'Nom A–Z',
     discountType: 'Type de remise', shops: 'Boutiques', allShops: 'Toutes les boutiques', filters: 'Filtres',
     clearAll: 'Effacer les filtres', results: 'résultats', newArrivals: 'Nouveautés', newArrivalsHint: 'Tout juste en stock',
+    topDeals: 'Bonnes affaires', topDealsHint: 'Appareils remisés en stock',
     showResults: 'Voir les résultats', scrollProgress: 'Progression de la page',
     pageSub: 'Remises exclusives de boutiques de réparation et d’appareils de confiance. De nouvelles offres arrivent sans cesse.',
     condition: 'État', conditionNew: 'Neuf', conditionLikeNew: 'Comme neuf', conditionUsed: "D'occasion",
@@ -91,11 +95,17 @@ ${EXTRAS_CSS}
 .of{--bd:#e5e7eb;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.68);--acc:#059669;--ln:#000000;--shd:#000000;--pg:#ffffff;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--warn:#c2410c;--dx:1;background:var(--pg);color:var(--tx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .of[dir=rtl]{--dx:-1}
 .of-dark{--bd:rgba(255,255,255,.16);--sf:#1c1c1e;--sf2:#2a2a2e;--tx:#ffffff;--mu:rgba(255,255,255,.66);--acc:#39ff88;--ln:rgba(255,255,255,.16);--shd:#0b4a35;--pg:#141414;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);--warn:#fdba74;color-scheme:dark}
+.of.of-portal{background:transparent;min-height:0}
+.of-solid{background-color:#ffffff!important;background-color:var(--sf,#ffffff)!important;opacity:1}
+.of-dark .of-solid{background-color:#1c1c1e!important;background-color:var(--sf,#1c1c1e)!important}
+.of-solid-2{background-color:#f3f4f6!important;background-color:var(--sf2,#f3f4f6)!important}
+.of-dark .of-solid-2{background-color:#2a2a2e!important;background-color:var(--sf2,#2a2a2e)!important}
 .of[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
 .of[lang=ar] *{letter-spacing:0!important}
 .of button,.of input{font-family:inherit}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
 .lenis.lenis-stopped{overflow:clip}
 @keyframes ofShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .of-sk{position:relative;overflow:hidden;border-radius:8px;background:var(--bd)}
@@ -105,10 +115,6 @@ html.lenis,html.lenis body{height:auto}
 @keyframes ofFadeOut{from{opacity:1}to{opacity:0}}
 .of-fade{animation:ofFade .18s ease-out both}
 .of-fade-out{animation:ofFadeOut .18s ease-in both}
-@keyframes ofModal{from{opacity:0;transform:translate3d(0,24px,0)}to{opacity:1;transform:none}}
-@keyframes ofModalOut{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,24px,0)}}
-.of-modal{animation:ofModal .24s cubic-bezier(.2,.8,.2,1) both}
-.of-modal-out{animation:ofModalOut .18s ease-in both}
 @keyframes ofDrawer{from{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}to{transform:none}}
 @keyframes ofDrawerOut{from{transform:none}to{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}}
 .of-drawer{animation:ofDrawer .26s cubic-bezier(.2,.8,.2,1) both}
@@ -116,10 +122,11 @@ html.lenis,html.lenis body{height:auto}
 @keyframes ofPop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 .of-pop{animation:ofPop .14s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
 .of-grid{content-visibility:auto;contain-intrinsic-size:auto 600px;padding:10px;margin:-10px}
+.of-deals{content-visibility:auto;contain-intrinsic-size:auto 280px;padding:8px;margin:-8px}
 .of-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
+.of-layer{will-change:opacity;contain:layout paint style}
 @media (hover:hover){.of-lift{transition:transform .15s ease,box-shadow .15s ease}.of-lift:hover{transform:translate3d(0,-3px,0);box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd)}.of-zoom img{transition:transform .5s cubic-bezier(.22,.8,.2,1)}.of-zoom:hover img{transform:scale3d(1.05,1.05,1)}}
-@media (prefers-reduced-motion:reduce){.of-sk::after,.of-fade,.of-fade-out,.of-modal,.of-modal-out,.of-drawer,.of-drawer-out,.of-pop{animation:none}.of-lift,.of-zoom img{transition:none}.of-lift:hover,.of-zoom:hover img{transform:none}}
-`;
+@media (prefers-reduced-motion:reduce){.of-sk::after,.of-fade,.of-fade-out,`;
 if (typeof document !== 'undefined' && !document.querySelector('style[data-offers-styles]')) {
   const tag = document.createElement('style');
   tag.setAttribute('data-offers-styles', 'true');
@@ -129,34 +136,36 @@ if (typeof document !== 'undefined' && !document.querySelector('style[data-offer
 
 const PAGE_SIZE = 12;
 const SOON_DAYS = 3;
-const LATEST_LIMIT = 4;
+const DEALS_LIMIT = 5;
 const OFFERS_CAP = 500;
 const PRODUCTS_CAP = 500;
 const QUERY_MAX = 80;
 const PAGE_MAX = 10000;
 const LEAVE_MS = 180;
 const ID_RE = /^[\w-]{1,64}$/;
+const ABSOLUTE_HTTP = /^https?:\/\//i;
 const DESKTOP_Q = '(min-width: 1024px)';
 const REDUCED_Q = '(prefers-reduced-motion: reduce)';
 const LOCALES = { en: 'en-GB', ar: 'ar-EG', fr: 'fr-FR' };
-const EMPTY_LIST = [];
-const EMPTY_OFFER = { discountType: '', discountValue: 0, status: 'INACTIVE' };
+const EMPTY_LIST = Object.freeze([]);
 const DEFAULTS = { type: 'all', sort: 'best', page: '1' };
 const SORTS = [['best', 'sortBest'], ['ending', 'sortEnding'], ['name', 'sortName']];
 const GRID = 'grid grid-cols-1 gap-6 min-[720px]:grid-cols-2 xl:grid-cols-3';
+const DEALS_GRID = 'grid grid-cols-2 gap-3 min-[640px]:grid-cols-3 sm:gap-4 lg:grid-cols-5';
 const SK_OFFERS = [0, 1, 2, 3, 4, 5];
-const SK_LATEST = [0, 1, 2, 3];
+const SK_DEALS = [0, 1, 2, 3, 4];
 const SK_ROWS = [0, 1, 2, 3];
 const QUERY_OPTS = { retry: false, refetchOnWindowFocus: false };
-const CONDITION_KEYS = {
+const CONDITION_KEYS = Object.freeze({
   NEW: 'conditionNew', LIKE_NEW: 'conditionLikeNew', USED: 'conditionUsed', REFURBISHED: 'conditionRefurbished',
   GOOD: 'conditionGood', FAIR: 'conditionFair', EXCELLENT: 'conditionExcellent',
-};
+});
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]';
 const PRESS = 'transition-[transform,box-shadow,background-color,color,border-color] duration-150 active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none';
 const SHADOW = (n) => `[box-shadow:calc(var(--dx)*${n}px)_${n}px_0_0_var(--shd)]`;
 const CARD = `rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(4)}`;
+const CARD_SM = `rounded-xl border-2 border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(3)}`;
 const CHIP = 'border-2 border-black bg-[#39ff88] text-emerald-950';
 const CHIP_WARN = 'border-2 border-black bg-amber-300 text-black';
 const CHIP_BAD = 'border-2 border-black bg-rose-400 text-black';
@@ -181,7 +190,14 @@ const scrollToEl = (el) => {
 const useLenis = (barRef) => {
   useEffect(() => {
     if (prefersReduced()) return undefined;
-    const lenis = new Lenis({ duration: 1.1, smoothWheel: true, autoRaf: false });
+    const lenis = new Lenis({
+      duration: 1.1,
+      easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
+      smoothWheel: true,
+      wheelMultiplier: 1,
+      touchMultiplier: 1.4,
+      autoRaf: false,
+    });
     lenisRef = lenis;
     const bar = barRef.current;
     const setX = bar ? gsap.quickSetter(bar, 'scaleX') : null;
@@ -196,6 +212,7 @@ const useLenis = (barRef) => {
     onScroll(lenis);
     return () => {
       gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
       lenis.off('scroll', onScroll);
       lenis.destroy();
       if (lenisRef === lenis) lenisRef = null;
@@ -318,12 +335,37 @@ const safeId = (v) => {
 };
 
 const safeStr = (v, max) => (typeof v === 'string' || typeof v === 'number' ? clean(String(v), max) : '');
-const safeImg = (v) => (typeof v === 'string' && v.length <= 2048 ? safeImageUrl(v) || '' : '');
+
+const validUrl = (s) => {
+  if (typeof window === 'undefined') return true;
+  try {
+    const u = new URL(s, window.location.origin);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+};
+
+const safeImg = (v) => {
+  if (typeof v !== 'string') return '';
+  const raw = v.trim();
+  if (!raw || raw.length > 2048 || raw.includes('..') || raw.includes('\\') || /[\u0000-\u001f\u007f\s<>"'`]/.test(raw)) return '';
+  const out = safeImageUrl(raw);
+  if (!out) return '';
+  const s = String(out);
+  if (!(ABSOLUTE_HTTP.test(s) || (s.startsWith('/') && !s.startsWith('//')))) return '';
+  return validUrl(s) ? s : '';
+};
+
 const safeParam = (v) => (v && ID_RE.test(v) ? v : '');
-const stripControl = (v) => v.replace(/[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, '');
+const stripControl = (v) => v.replace(/[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/gu, '');
 const round2 = (n) => Math.round(n * 100) / 100;
 const shopPath = (id) => `/shops/${encodeURIComponent(id)}`;
-const findInList = (qc, id) => (qc.getQueryData(['offers']) || []).find((o) => o.id === id);
+const deviceTo = (id) => `/device/${encodeURIComponent(id)}`;
+const listOf = (res) => {
+  const d = res?.data?.content ?? res?.data ?? [];
+  return Array.isArray(d) ? d : EMPTY_LIST;
+};
 
 const normalizeOffer = (o) => {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
@@ -362,8 +404,8 @@ const normCondition = (v) => {
   return { key, text: raw.replace(/_/g, ' ') };
 };
 
-const normalizeLatest = (p) => {
-  const price = Math.max(0, Number(p.price) || 0);
+const normalizeDeal = (p) => {
+  const price = Math.min(1e9, Math.max(0, Number(p.price) || 0));
   const apiFinal = Number(p.finalPrice);
   const dv = Number(p.discountValue) || 0;
   const type = normType(p.discountType);
@@ -380,7 +422,6 @@ const normalizeLatest = (p) => {
   return {
     id: String(p.id),
     name: safeStr(p.name, 120),
-    description: safeStr(p.description, 220),
     categoryName: safeStr(category, 60),
     condition: normCondition(p.condition ?? p.productCondition),
     price,
@@ -401,7 +442,8 @@ const FILTERS = [
   ['fixed', 'filterFixed', (o) => o.discountType === 'FIXED_AMOUNT'],
   ['soon', 'filterSoon', isSoon],
 ];
-const FILTER_FN = Object.fromEntries(FILTERS.map(([key, , fn]) => [key, fn]));
+const FILTER_FN = Object.freeze(Object.fromEntries(FILTERS.map(([key, , fn]) => [key, fn])));
+const hasFilterFn = (k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(FILTER_FN, k);
 
 const offerScore = (o) => (o.discountType === 'PERCENTAGE' ? o.discountValue : 0);
 
@@ -431,14 +473,20 @@ const useOfferMeta = (offer, language) =>
 
 const Sk = ({ className = '' }) => <div aria-hidden="true" className={`of-sk ${className}`} />;
 
+const Overlay = ({ darkMode, language, children }) => {
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div dir={languageDirection(language)} lang={language} className={`of of-portal ${darkMode ? 'of-dark' : ''}`}>
+      {children}
+    </div>,
+    document.body,
+  );
+};
+
 const IconTile = memo(({ Icon, className = 'h-9 w-9', iconClassName = 'h-4 w-4' }) => (
   <span aria-hidden="true" className={`flex flex-shrink-0 items-center justify-center rounded-lg ${CHIP} ${className}`}>
     <Icon className={iconClassName} />
   </span>
-));
-
-const CardTitle = memo(({ children, className = 'mb-4' }) => (
-  <h3 className={`${className} text-sm font-extrabold tracking-wide rtl:tracking-normal`}>{children}</h3>
 ));
 
 const Crumbs = memo(({ t }) => (
@@ -455,18 +503,14 @@ const StatusPill = memo(({ active, text }) => (
   </span>
 ));
 
-const OfferCard = memo(({ offer, language, onViewDetail, t }) => {
+const OfferCard = memo(({ offer, language, t }) => {
   const meta = useOfferMeta(offer, language);
-  const open = useCallback(() => onViewDetail(offer.id), [onViewDetail, offer.id]);
-  const onButton = useCallback((e) => { e.stopPropagation(); onViewDetail(offer.id); }, [onViewDetail, offer.id]);
-  const stop = useCallback((e) => e.stopPropagation(), []);
   const hasDiscount = offer.discountValue > 0;
   return (
     <article
       data-card
       aria-label={offer.name}
-      onClick={open}
-      className={`of-lift flex h-full cursor-pointer flex-col overflow-hidden ${CARD} ${meta.isActive ? '' : 'opacity-80'}`}
+      className={`of-lift flex h-full flex-col overflow-hidden ${CARD} ${meta.isActive ? '' : 'opacity-80'}`}
     >
       <div className="flex items-center justify-between gap-3 border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3">
         {hasDiscount ? (
@@ -486,7 +530,7 @@ const OfferCard = memo(({ offer, language, onViewDetail, t }) => {
         <p className="line-clamp-2 min-h-[2.5rem] text-xs leading-5 text-[color:var(--mu)]">{offer.description || t('descriptionFallback')}</p>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-[color:var(--bd)] pt-3 text-xs">
           {offer.shopName && offer.shopId ? (
-            <Link to={shopPath(offer.shopId)} onClick={stop} className={`flex min-w-0 items-center gap-1.5 font-bold ${TEXT_LINK}`}>
+            <Link to={shopPath(offer.shopId)} className={`flex min-w-0 items-center gap-1.5 font-bold ${TEXT_LINK}`}>
               <RiStoreLine aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-[color:var(--acc)]" />
               <span className="truncate">{offer.shopName}</span>
             </Link>
@@ -502,63 +546,50 @@ const OfferCard = memo(({ offer, language, onViewDetail, t }) => {
             </span>
           )}
         </div>
-        <button type="button" onClick={onButton} className={`${BTN_PRIMARY} ${BTN_SMALL} mt-auto w-full`}>{t('viewOffer')}</button>
       </div>
     </article>
   );
 });
 
-const ProductCard = memo(({ product, darkMode, language, t }) => {
+const DealCard = memo(({ product, darkMode, language, t }) => {
   const [failed, setFailed] = useState(false);
   const onError = useCallback(() => setFailed(true), []);
   const { condition } = product;
-  const conditionLabel = condition.key && CONDITION_KEYS[condition.key] ? t(CONDITION_KEYS[condition.key]) : condition.text;
+  const conditionLabel = condition.key && Object.prototype.hasOwnProperty.call(CONDITION_KEYS, condition.key) ? t(CONDITION_KEYS[condition.key]) : condition.text;
+  const showImage = !!product.img && !failed;
   return (
     <Link
       data-reveal
-      to={`/device/${encodeURIComponent(product.id)}`}
-      className={`of-lift of-zoom group relative flex min-w-0 flex-col overflow-hidden ${CARD} ${FOCUS}`}
+      to={deviceTo(product.id)}
+      aria-label={product.name}
+      className={`of-lift of-zoom group relative flex min-w-0 flex-col overflow-hidden ${CARD_SM} ${FOCUS}`}
     >
-      <div className="relative flex aspect-square items-center justify-center overflow-hidden border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)]">
-        {product.img && !failed ? (
+      <div className="relative flex aspect-square items-center justify-center overflow-hidden border-b-2 border-[color:var(--ln)] bg-[color:var(--sf2)]">
+        {showImage ? (
           <img
-            src={product.img} alt={product.name} width={320} height={320} loading="lazy" decoding="async"
-            referrerPolicy="no-referrer" onError={onError} className="h-full w-full object-contain p-4"
+            src={product.img} alt={product.name} width={240} height={240} loading="lazy" decoding="async" fetchPriority="low"
+            referrerPolicy="no-referrer" draggable={false} onError={onError} className="h-full w-full bg-white object-contain p-2"
           />
         ) : (
-          <IsoIllustration type="offers" tone="emerald" onGreen={false} darkMode={darkMode} className="h-1/2 w-1/2" />
+          <IsoIllustration type={isoCatKey(kindOfCategory(product.categoryName))} onGreen={false} darkMode={darkMode} className="h-3/4 w-3/4" />
         )}
         {product.pct > 0 && (
-          <span dir="ltr" className={`absolute start-3 top-3 rounded-full px-2.5 py-1 text-xs font-extrabold tabular-nums ${CHIP}`}>-{product.pct}%</span>
+          <span dir="ltr" className={`absolute start-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums ${CHIP}`}>-{product.pct}%</span>
         )}
         {conditionLabel && (
-          <span className={`absolute end-3 top-3 inline-flex max-w-[60%] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${CHIP_WARN}`}>
-            <FiShield aria-hidden="true" className="h-3 w-3 flex-shrink-0" />
+          <span className={`absolute end-2 top-2 inline-flex max-w-[55%] items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${CHIP_WARN}`}>
+            <FiShield aria-hidden="true" className="h-2.5 w-2.5 flex-shrink-0" />
             <span className="truncate">{conditionLabel}</span>
           </span>
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-1.5 p-4">
-        {product.categoryName && (
-          <span className="flex items-center gap-1.5 text-xs font-bold text-[color:var(--acc)]">
-            <FiGrid aria-hidden="true" className="h-3 w-3 flex-shrink-0" />
-            <span className="truncate">{product.categoryName}</span>
-          </span>
-        )}
-        <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-extrabold leading-5">{product.name}</h3>
-        {product.description && <p className="line-clamp-2 text-xs leading-5 text-[color:var(--mu)]">{product.description}</p>}
-        {conditionLabel && (
-          <p className="text-xs font-semibold text-[color:var(--mu)]">
-            {t('condition')}: <span className="font-extrabold text-[color:var(--tx)]">{conditionLabel}</span>
-          </p>
-        )}
-      </div>
-      <div className="flex flex-col gap-3 border-t-[3px] border-[color:var(--ln)] p-4">
-        <div dir="ltr" className="flex flex-wrap items-baseline gap-x-2">
-          <span className="text-base font-extrabold tabular-nums text-[color:var(--acc)]">{money(product.finalPrice, language)}</span>
-          {product.saving > 0 && <span className="text-xs tabular-nums text-[color:var(--mu)] line-through">{money(product.price, language)}</span>}
+      <div className="flex flex-1 flex-col gap-1.5 p-2.5">
+        <h3 className="line-clamp-2 min-h-[2rem] text-xs font-bold leading-4">{product.name}</h3>
+        <div dir="ltr" className="mt-auto flex flex-wrap items-baseline gap-x-1.5">
+          <span className="text-sm font-extrabold tabular-nums text-[color:var(--acc)]">{money(product.finalPrice, language)}</span>
+          {product.saving > 0 && <span className="text-[10px] tabular-nums text-[color:var(--mu)] line-through">{plainNum(product.price, language)}</span>}
         </div>
-        <span className={`${BTN_PRIMARY} ${BTN_SMALL}`}>{t('shopNow')}</span>
+        <span className={`${BTN_PRIMARY} !min-h-8 !rounded-lg !border-2 !px-2 !py-1 !text-[11px]`}>{t('shopNow')}</span>
       </div>
     </Link>
   );
@@ -610,12 +641,12 @@ const FilterSkeleton = memo(() => (
   </div>
 ));
 
-const LatestSkeleton = memo(() => (
-  <div aria-hidden="true" className="grid grid-cols-2 gap-5 lg:grid-cols-4">
-    {SK_LATEST.map((i) => (
-      <div key={i} className={`overflow-hidden ${CARD}`}>
+const DealsSkeleton = memo(() => (
+  <div aria-hidden="true" className={DEALS_GRID}>
+    {SK_DEALS.map((i) => (
+      <div key={i} className={`overflow-hidden ${CARD_SM}`}>
         <Sk className="aspect-square w-full !rounded-none" />
-        <div className="space-y-2 p-4"><Sk className="h-3 w-1/3" /><Sk className="h-4 w-full" /><Sk className="h-3 w-4/5" /><Sk className="h-10 w-full" /></div>
+        <div className="space-y-1.5 p-2.5"><Sk className="h-3 w-full" /><Sk className="h-3 w-2/3" /><Sk className="h-4 w-1/2" /><Sk className="h-8 w-full" /></div>
       </div>
     ))}
   </div>
@@ -714,31 +745,33 @@ const FilterPanel = memo(({ type, typeCounts, onType, shop, shops, onShop, t }) 
   </div>
 ));
 
-const FilterDrawer = memo(({ onClose, t, total, onClear, hasFilters, children }) => {
+const FilterDrawer = memo(({ onClose, t, total, onClear, hasFilters, darkMode, language, children }) => {
   const [leaving, requestClose] = useLeave(onClose);
   useModalLock(true, requestClose);
   useLenisPause(true);
   return (
-    <div className="fixed inset-0 z-[1100]" role="dialog" aria-modal="true" aria-label={t('filters')}>
-      <div className={`${leaving ? 'of-fade-out' : 'of-fade'} absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
-      <div className={`${CARD} ${leaving ? 'of-drawer-out' : 'of-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col overflow-hidden !rounded-s-none`}>
-        <div className="flex items-center justify-between border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] p-4">
-          <h2 className="text-base font-extrabold">{t('filters')}</h2>
-          <button type="button" onClick={requestClose} aria-label={t('close')} className={`${BTN_ICON} h-9 w-9`}>
-            <FiX aria-hidden="true" className="h-4 w-4" />
-          </button>
-        </div>
-        <div data-lenis-prevent className="of-scroll flex-1 overflow-y-auto p-4">{children}</div>
-        <div className="flex gap-3 border-t-[3px] border-[color:var(--ln)] p-4">
-          {hasFilters && (
-            <button type="button" onClick={onClear} className={`${BTN_SECONDARY} ${BTN_SMALL} flex-1`}>{t('clearAll')}</button>
-          )}
-          <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} ${BTN_SMALL} flex-[2]`}>
-            {t('showResults')} (<span dir="ltr" className="tabular-nums">{total}</span>)
-          </button>
+    <Overlay darkMode={darkMode} language={language}>
+      <div className="fixed inset-0 z-[1100]" role="dialog" aria-modal="true" aria-label={t('filters')}>
+        <div className={`${leaving ? 'of-fade-out' : 'of-fade'} of-layer absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
+        <div className={`${CARD} of-solid ${leaving ? 'of-drawer-out' : 'of-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col overflow-hidden !rounded-s-none`}>
+          <div className="of-solid-2 flex items-center justify-between border-b-[3px] border-[color:var(--ln)] p-4">
+            <h2 className="text-base font-extrabold">{t('filters')}</h2>
+            <button type="button" onClick={requestClose} aria-label={t('close')} className={`${BTN_ICON} h-9 w-9`}>
+              <FiX aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+          <div data-lenis-prevent className="of-scroll flex-1 overflow-y-auto p-4">{children}</div>
+          <div className="flex gap-3 border-t-[3px] border-[color:var(--ln)] p-4">
+            {hasFilters && (
+              <button type="button" onClick={onClear} className={`${BTN_SECONDARY} ${BTN_SMALL} flex-1`}>{t('clearAll')}</button>
+            )}
+            <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} ${BTN_SMALL} flex-[2]`}>
+              {t('showResults')} (<span dir="ltr" className="tabular-nums">{total}</span>)
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 });
 
@@ -814,7 +847,8 @@ const Dropdown = memo(({ value, onChange, options, label }) => {
           role="listbox"
           aria-label={label}
           tabIndex={-1}
-          className={`of-pop of-scroll absolute end-0 top-full z-30 mt-3 max-h-64 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto p-1 ${CARD}`}
+          data-lenis-prevent
+          className={`of-pop of-scroll of-solid absolute end-0 top-full z-30 mt-3 max-h-64 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto p-1 ${CARD}`}
         >
           {options.map((o, i) => {
             const selected = o.value === value;
@@ -841,101 +875,6 @@ const Dropdown = memo(({ value, onChange, options, label }) => {
   );
 });
 
-const InfoRow = memo(({ Icon, label, value }) => (
-  <div className="flex items-center gap-3 rounded-xl border-2 border-[color:var(--bd)] bg-[color:var(--sf2)] p-3">
-    <IconTile Icon={Icon} />
-    <div className="min-w-0 flex-1">
-      <p className="text-xs font-semibold text-[color:var(--mu)]">{label}</p>
-      <p className="truncate text-sm font-bold">{value}</p>
-    </div>
-  </div>
-));
-
-const OfferDetailModal = memo(({ offerId, language, onClose, t }) => {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const [leaving, requestClose] = useLeave(onClose);
-  useModalLock(true, requestClose);
-  useLenisPause(true);
-
-  const validId = ID_RE.test(offerId);
-  const { data: offer, isLoading, isError, error } = useQuery({
-    ...QUERY_OPTS,
-    queryKey: ['offerDetail', offerId],
-    queryFn: async ({ signal }) => {
-      try {
-        const { data } = await api.get(`/api/users/offers/${encodeURIComponent(offerId)}`, { headers: authHeaders(), signal });
-        const normalized = normalizeOffer(data);
-        if (!normalized) throw Object.assign(new Error('Invalid offer response'), { response: { status: 404 } });
-        return normalized;
-      } catch (err) {
-        if (!isUnauthorized(err) && !signal?.aborted) {
-          const cached = findInList(qc, offerId);
-          if (cached) return cached;
-        }
-        throw err;
-      }
-    },
-    enabled: validId,
-    staleTime: 60 * 1000,
-    placeholderData: () => findInList(qc, offerId),
-  });
-
-  useEffect(() => {
-    if (!isError) return;
-    if (isUnauthorized(error)) expireSession(navigate);
-    else toast({ icon: 'error', title: tr(language, 'offerFailed'), timer: 3500 });
-  }, [isError, error, navigate, language]);
-
-  const meta = useOfferMeta(offer || EMPTY_OFFER, language);
-  const shopLink = offer?.shopId ? shopPath(offer.shopId) : null;
-
-  return (
-    <div className="fixed inset-0 z-[1100] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={offer?.name || t('offerDetails')}>
-      <div className={`${leaving ? 'of-fade-out' : 'of-fade'} absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
-      <div className={`${CARD} ${leaving ? 'of-modal-out' : 'of-modal'} relative flex max-h-[92vh] w-full flex-col overflow-hidden sm:max-w-md`}>
-        <header className="flex flex-shrink-0 items-center gap-3 border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3.5 sm:px-5">
-          <IconTile Icon={FiTag} className="h-10 w-10" iconClassName="h-5 w-5" />
-          <h2 className="line-clamp-2 min-w-0 flex-1 text-base font-extrabold">{offer?.name || t('offerDetails')}</h2>
-          <button type="button" onClick={requestClose} aria-label={t('close')} className={`${BTN_ICON} h-9 w-9 flex-shrink-0`}>
-            <FiX aria-hidden="true" className="h-4 w-4" />
-          </button>
-        </header>
-
-        <div data-lenis-prevent className="of-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
-          {isLoading ? (
-            <div className="space-y-3" role="status" aria-label={t('loading')}>
-              <Sk className="h-4 w-full" />
-              <Sk className="h-4 w-4/5" />
-              <Sk className="h-16 w-full" />
-              <Sk className="h-16 w-full" />
-            </div>
-          ) : offer ? (
-            <>
-              {offer.description && <p className="text-sm leading-relaxed text-[color:var(--mu)]">{offer.description}</p>}
-              <InfoRow Icon={FiTag} label={t('youSave')} value={meta.amount} />
-              {meta.range && <InfoRow Icon={FiCalendar} label={t('validPeriod')} value={<span dir="ltr">{meta.range}</span>} />}
-              {meta.remaining && <InfoRow Icon={FiClock} label={meta.isActive ? t('active') : t('inactive')} value={meta.remaining} />}
-              {offer.shopName && <InfoRow Icon={RiStoreLine} label={t('shop')} value={offer.shopName} />}
-            </>
-          ) : (
-            <p className="py-10 text-center text-sm font-bold text-[color:var(--mu)]">{t('notFound')}</p>
-          )}
-        </div>
-
-        <footer className={`grid flex-shrink-0 gap-3 border-t-[3px] border-[color:var(--ln)] px-4 py-3.5 sm:px-5 ${shopLink ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <button type="button" onClick={requestClose} className={`${BTN_SECONDARY} ${BTN_SMALL}`}>{t('close')}</button>
-          {shopLink && (
-            <Link to={shopLink} onClick={onClose} className={`${BTN_PRIMARY} ${BTN_SMALL}`}>
-              <RiStoreLine aria-hidden="true" className="h-4 w-4" />{t('visitShop')}
-            </Link>
-          )}
-        </footer>
-      </div>
-    </div>
-  );
-});
-
 const OffersContent = memo(({ darkMode }) => {
   const language = useAppLanguage();
   const navigate = useNavigate();
@@ -947,17 +886,16 @@ const OffersContent = memo(({ darkMode }) => {
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [detailId, setDetailId] = useState(null);
   const [isPending, startTransition] = useTransition();
   const rootRef = useRef(null);
   const listRef = useRef(null);
   const gridRef = useRef(null);
-  const latestRef = useRef(null);
+  const dealsRef = useRef(null);
   const barRef = useRef(null);
   const deferredQuery = useDeferredValue(query.trim().toLowerCase());
 
   const typeParam = params.get('type');
-  const type = FILTER_FN[typeParam] ? typeParam : DEFAULTS.type;
+  const type = hasFilterFn(typeParam) ? typeParam : DEFAULTS.type;
   const sortParam = params.get('sort');
   const sort = SORTS.some(([k]) => k === sortParam) ? sortParam : DEFAULTS.sort;
   const shop = safeParam(params.get('shop'));
@@ -995,8 +933,7 @@ const OffersContent = memo(({ darkMode }) => {
     queryKey: ['offers'],
     queryFn: async ({ signal }) => {
       const res = await api.get('/api/users/offers', { headers: authHeaders(), signal });
-      const raw = res.data?.content || res.data || [];
-      if (!Array.isArray(raw)) return [];
+      const raw = listOf(res);
       const out = [];
       for (const item of raw) {
         if (out.length >= OFFERS_CAP) break;
@@ -1012,19 +949,22 @@ const OffersContent = memo(({ darkMode }) => {
   const loading = !token || offersPending;
   const idle = useIdleFlag(!loading);
 
-  const { data: latest = EMPTY_LIST, isPending: latestPending } = useQuery({
+  const { data: deals = EMPTY_LIST, isPending: dealsPending } = useQuery({
     ...QUERY_OPTS,
-    queryKey: ['latestProducts'],
+    queryKey: ['dealProducts'],
     queryFn: async ({ signal }) => {
       const res = await api.get('/api/products', { signal });
-      const list = res.data?.content || res.data || [];
-      if (!Array.isArray(list)) return [];
+      const list = listOf(res);
       const out = [];
-      for (const p of list.slice(0, PRODUCTS_CAP)) {
-        if (p && typeof p === 'object' && ID_RE.test(String(p.id)) && !p.deleted && (Number(p.stock) || 0) > 0) out.push(normalizeLatest(p));
+      const max = Math.min(list.length, PRODUCTS_CAP);
+      for (let i = 0; i < max; i += 1) {
+        const p = list[i];
+        if (!p || typeof p !== 'object' || !ID_RE.test(String(p.id)) || p.deleted || (Number(p.stock) || 0) <= 0) continue;
+        const d = normalizeDeal(p);
+        if (d.saving > 0 && d.pct > 0 && d.name) out.push(d);
       }
       out.sort((a, b) => b.ts - a.ts || b.num - a.num);
-      return out.slice(0, LATEST_LIMIT);
+      return out.slice(0, DEALS_LIMIT);
     },
     enabled: idle,
     staleTime: 5 * 60 * 1000,
@@ -1085,20 +1025,20 @@ const OffersContent = memo(({ darkMode }) => {
     return () => ctx.revert();
   }, [pageKey]);
 
-  const latestCount = latest.length;
+  const dealsCount = deals.length;
   useEffect(() => {
-    const el = latestRef.current;
-    if (!el || !latestCount || prefersReduced()) return undefined;
+    const el = dealsRef.current;
+    if (!el || !dealsCount || prefersReduced()) return undefined;
     const ctx = gsap.context(() => {
-      gsap.set('[data-reveal]', { opacity: 0, y: 28 });
+      gsap.set('[data-reveal]', { opacity: 0, y: 24 });
       ScrollTrigger.batch('[data-reveal]', {
-        start: 'top 92%',
+        start: 'top 94%',
         once: true,
-        onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: 0.55, ease: 'power3.out', stagger: 0.08, overwrite: true, clearProps: 'opacity,transform' }),
+        onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out', stagger: 0.07, overwrite: true, clearProps: 'opacity,transform' }),
       });
     }, el);
     return () => ctx.revert();
-  }, [latestCount]);
+  }, [dealsCount]);
 
   const hasFilters = type !== DEFAULTS.type || !!shop || !!query;
   const activeCount = (type !== DEFAULTS.type ? 1 : 0) + (shop ? 1 : 0);
@@ -1116,8 +1056,6 @@ const OffersContent = memo(({ darkMode }) => {
     setParams((prev) => { const n = new URLSearchParams(prev); n.delete('page'); return n; }, { replace: true });
   }, [setParams]);
   const clearAll = useCallback(() => { setQuery(''); startTransition(() => setParams({}, { replace: true })); }, [setParams]);
-  const openDetail = useCallback((id) => setDetailId(id), []);
-  const closeDetail = useCallback(() => setDetailId(null), []);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
@@ -1126,7 +1064,7 @@ const OffersContent = memo(({ darkMode }) => {
   const showTools = !loading && !showError && hasOffers;
   const showSidebar = isDesktop && (loading || (!showError && hasOffers));
   const showFilterButton = !isDesktop && showTools;
-  const showLatest = latest.length > 0 || (idle && latestPending);
+  const showDeals = deals.length > 0 || (idle && dealsPending);
 
   const panel = (
     <FilterPanel
@@ -1181,7 +1119,7 @@ const OffersContent = memo(({ darkMode }) => {
                   <FiSearch aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" />
                   <input
                     type="search" value={query} onChange={onQuery} placeholder={t('search')} aria-label={t('search')}
-                    maxLength={QUERY_MAX} autoComplete="off" spellCheck={false} enterKeyHint="search"
+                    maxLength={QUERY_MAX} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" inputMode="search"
                     className="min-w-0 flex-1 bg-transparent text-base font-bold outline-none placeholder:font-medium placeholder:text-[color:var(--mu)] sm:text-sm"
                   />
                 </div>
@@ -1221,7 +1159,7 @@ const OffersContent = memo(({ darkMode }) => {
                 <>
                   <div ref={gridRef} className={`${GRID} of-grid`}>
                     {paged.map((o) => (
-                      <OfferCard key={o.id} offer={o} language={language} onViewDetail={openDetail} t={t} />
+                      <OfferCard key={o.id} offer={o} language={language} t={t} />
                     ))}
                   </div>
                   <Pager page={safePage} totalPages={totalPages} onChange={changePage} pending={isPending} t={t} />
@@ -1231,18 +1169,18 @@ const OffersContent = memo(({ darkMode }) => {
           </section>
         </div>
 
-        {showLatest && (
-          <section ref={latestRef} className="mt-16" aria-label={t('newArrivals')}>
-            <header className="mb-6">
-              <p className="text-xs font-semibold text-[color:var(--mu)]">{t('newArrivalsHint')}</p>
+        {showDeals && (
+          <section ref={dealsRef} className="mt-16" aria-label={t('topDeals')}>
+            <header className="mb-5">
+              <p className="text-xs font-semibold text-[color:var(--mu)]">{t('topDealsHint')}</p>
               <h2 className="mt-2 flex items-center gap-3 text-2xl font-extrabold tracking-tight rtl:tracking-normal sm:text-3xl">
-                <IconTile Icon={FiBox} className="h-10 w-10" iconClassName="h-5 w-5" />{t('newArrivals')}
+                <IconTile Icon={FiZap} className="h-10 w-10" iconClassName="h-5 w-5" />{t('topDeals')}
               </h2>
             </header>
-            {latest.length === 0 ? <LatestSkeleton /> : (
-              <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-4">
-                {latest.map((p) => (
-                  <ProductCard key={p.id} product={p} darkMode={darkMode} language={language} t={t} />
+            {deals.length === 0 ? <DealsSkeleton /> : (
+              <div className={`${DEALS_GRID} of-deals`}>
+                {deals.map((p) => (
+                  <DealCard key={p.id} product={p} darkMode={darkMode} language={language} t={t} />
                 ))}
               </div>
             )}
@@ -1251,11 +1189,10 @@ const OffersContent = memo(({ darkMode }) => {
       </main>
 
       {drawerOpen && !isDesktop && (
-        <FilterDrawer onClose={closeDrawer} t={t} total={filtered.length} onClear={clearAll} hasFilters={hasFilters}>
+        <FilterDrawer onClose={closeDrawer} t={t} total={filtered.length} onClear={clearAll} hasFilters={hasFilters} darkMode={darkMode} language={language}>
           {panel}
         </FilterDrawer>
       )}
-      {detailId && <OfferDetailModal key={detailId} offerId={detailId} language={language} onClose={closeDetail} t={t} />}
     </div>
   );
 });
@@ -1264,7 +1201,7 @@ export { queryClient };
 export default function Offers(props) {
   return (
     <QueryClientProvider client={queryClient}>
-      <OffersContent {...props} />
+      <OffersContent darkMode={!!props.darkMode} />
     </QueryClientProvider>
   );
 }

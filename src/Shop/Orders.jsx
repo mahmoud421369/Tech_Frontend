@@ -31,7 +31,6 @@ const PG_CSS = `
 .pg-card{background:var(--pg-card);border:2px solid var(--pg-line);box-shadow:3px 3px 0 var(--pg-shadow)}
 .pg-lift{transition:transform .15s ease,box-shadow .15s ease}
 .pg-lift:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--pg-shadow)}
-.pg-ul{text-decoration:underline;text-decoration-color:var(--pg-accent);text-decoration-thickness:3px;text-underline-offset:4px;text-decoration-skip-ink:none}
 .pg-chip{display:inline-flex;align-items:center;gap:6px;background:var(--pg-card);color:var(--pg-ink);border:2px solid var(--pg-line);padding:1px 8px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.6;white-space:nowrap}
 .pg-tile{display:inline-flex;align-items:center;justify-content:center;flex:none;border:2px solid var(--pg-line);background:var(--pg-accent);color:#04261a}
 .pg-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--pg-card);color:var(--pg-ink);border:2px solid var(--pg-line);box-shadow:2px 2px 0 var(--pg-shadow);font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .12s ease,box-shadow .12s ease}
@@ -93,7 +92,7 @@ const Tile = memo(({ icon: Icon, tone = 'em', className = 'h-9 w-9', size = 16 }
 const Empty = memo(({ title, subtitle }) => (
   <div className="flex flex-col items-center text-center gap-3">
     <span className="pg-tile h-16 w-16"><FiBox size={28} aria-hidden="true" /></span>
-    <p className="text-base font-extrabold uppercase"><span className="pg-ul">{title}</span></p>
+    <p className="text-base font-extrabold uppercase">{title}</p>
     <p className="pg-muted text-xs font-semibold max-w-xs">{subtitle}</p>
   </div>
 ));
@@ -175,7 +174,7 @@ const FilterPanel = memo(({ title, note, groups, onReset, onClose, labels = {} }
       <div className="pg-fade absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       <aside role="dialog" aria-modal="true" aria-label={title} className="pg-card pg-in relative w-full max-w-xs h-full flex flex-col !shadow-none border-y-0 border-e-0">
         <div className="pg-gray pg-line px-5 py-4 border-b-2 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{title}</span></h3>
+          <h3 className="text-sm font-extrabold uppercase">{title}</h3>
           <button type="button" onClick={onClose} aria-label={labels.close || DEFAULT_LABELS.close} className="pg-btn h-8 w-8"><FiX size={15} aria-hidden="true" /></button>
         </div>
         <div className="flex-1 overflow-y-auto pg-scroll p-5 space-y-5">
@@ -373,7 +372,7 @@ const OrderDetailsModal = memo(({ order, busy, L, fm, onClose, onCopy, onAccept,
           <div className="flex min-w-0 items-center gap-2.5">
             <Tile icon={FiShoppingBag} tone="sky" />
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{t.details.title}</span></h3>
+              <h3 className="text-sm font-extrabold uppercase">{t.details.title}</h3>
               <p className="pg-muted mt-1 flex items-center gap-1.5 text-[10px] font-bold font-mono">
                 #{shortId(order.id)}
                 <button type="button" aria-label={t.row.copyId} onClick={() => onCopy(order.id)} className="pg-link"><FiCopy size={10} aria-hidden="true" /></button>
@@ -464,7 +463,7 @@ const StatusUpdateModal = memo(({ order, busy, L, onClose, onSelectStatus }) => 
     <Overlay onClose={onClose}>
       <div role="dialog" aria-modal="true" aria-label={t.statusModal.title} className="pg-card pg-in relative w-full max-w-sm overflow-hidden">
         <div className="pg-gray pg-line px-5 py-4 border-b-2">
-          <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{t.statusModal.title}</span></h3>
+          <h3 className="text-sm font-extrabold uppercase">{t.statusModal.title}</h3>
           <p className="pg-muted text-[11px] font-bold font-mono mt-1">#{shortId(order.id)} · {t.status[order.status]}</p>
         </div>
         <div className="p-5 space-y-2">
@@ -604,7 +603,6 @@ const Orders = () => {
     return c;
   }, [orders]);
 
-  // Share the "new orders" count with the shop header badge (only after the first successful load).
   const pendingCount = counts.PENDING || 0;
   const loaded = lastUpdated !== null;
   useEffect(() => {
@@ -695,7 +693,7 @@ const Orders = () => {
       <div key={language} className="pg-fade max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <header className="px-0.5">
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.15]">{t.title[0]}<span className="pg-ul">{t.title[1]}</span></h1>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.15]">{t.title[0]}{t.title[1]}</h1>
             <p className="pg-muted mt-2 text-sm font-medium">{t.subtitle}</p>
           </header>
           <div className="flex items-center gap-2.5">

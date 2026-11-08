@@ -1,48 +1,53 @@
 import React, {
-  useState, useRef, useEffect, useCallback, memo, useMemo, useId, Suspense, lazy,
+  useState, useRef, useEffect, useLayoutEffect, useCallback, memo, useMemo, useId, Suspense, lazy,
 } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   FiArrowRight, FiMapPin, FiPhone, FiPlus, FiCheck, FiArrowUp, FiAlertCircle,
-  FiPackage, FiTool, FiShield, FiTag, FiHeart, FiAlertTriangle, FiRefreshCw, FiWifiOff,
-  FiWatch, FiSpeaker, FiWifi, FiHardDrive, FiCpu, FiBattery, FiMic, FiBox,
-  FiChevronLeft, FiChevronRight, FiZap, FiStar, FiTruck,
+  FiPackage, FiTool, FiTag, FiHeart, FiAlertTriangle, FiRefreshCw, FiWifiOff,
+  FiWatch, FiSpeaker, FiWifi, FiHardDrive, FiCpu, FiBattery, FiMic, FiBox, FiShoppingBag,
+  FiChevronLeft, FiChevronRight,
 } from 'react-icons/fi';
 import {
   RiStarFill, RiCookieLine, RiMacbookFill, RiGamepadFill, RiSmartphoneFill, RiTabletFill,
-  RiTv2Fill, RiHeadphoneFill, RiCamera3Fill, RiComputerFill, RiPrinterFill,
+  RiTv2Fill, RiHeadphoneFill, RiCamera3Fill, RiComputerFill, RiPrinterFill, RiStore2Line,
 } from 'react-icons/ri';
 import { useQuery, QueryClientProvider } from '@tanstack/react-query';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
 import '@fontsource/poppins/latin-400.css';
+import '@fontsource/poppins/latin-500.css';
 import '@fontsource/poppins/latin-600.css';
 import '@fontsource/poppins/latin-700.css';
+import '@fontsource/poppins/latin-800.css';
 import poppins400 from '@fontsource/poppins/files/poppins-latin-400-normal.woff2';
-import poppins600 from '@fontsource/poppins/files/poppins-latin-600-normal.woff2';
 import poppins700 from '@fontsource/poppins/files/poppins-latin-700-normal.woff2';
 import '../common/styles/style.css';
 import api from '../common/api/api';
-import { resolveImageSrc } from '../common/utils/productutils';
+import {
+  resolveImageSrc, useResolvedImage, resolveLogoSources, rawLogoOf, rememberLogoSource,
+} from '../common/utils/productutils';
 import queryClient from '../common/utils/queryClient';
 import useAuthStore from '../common/store/Auth';
 import { recoverGoogleSession } from '../common/utils/googleSession';
 import { redirectFor } from '../common/utils/authSession';
-import {
-  markImg, isImgOk, isImgBad, warmImages, readLogoEntry, writeLogo, LOGO_STALE_MS,
-} from '../common/utils/imageCache';
-import { Defs3D, Device3DStyles, useOnScreen, money } from '../components/user/Device3D';
-import {
-  safeImageUrl, StorefrontIllustration, loadSwal, clean, useBackToTop,
-} from '../components/user/ListingKit';
+import { warmImages, readLogoEntry, writeLogo, LOGO_STALE_MS } from '../common/utils/imageCache';
+import { money } from '../components/user/Device3D';
+import { StorefrontIllustration, loadSwal, clean, useBackToTop } from '../components/user/ListingKit';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
-import { IsoIllustration } from '../components/user/IsoIllustrations';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
 import HeroShowcase from '../components/user/Hero';
 
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(ScrollTrigger);
+}
+
 if (typeof document !== 'undefined') {
-  [poppins400, poppins600, poppins700].forEach((href) => {
+  [poppins400, poppins700].forEach((href) => {
     if (!href || document.head.querySelector(`link[rel="preload"][href="${href}"]`)) return;
     const link = document.createElement('link');
     link.rel = 'preload';
@@ -58,109 +63,70 @@ const loadService = () => import('../components/user/Service');
 const loadComponents = () => import('../components');
 const makeOffersSlider = () => lazy(() => loadComponents().then((m) => ({ default: m.OffersSlider })));
 
-const REDUCED_Q = '(prefers-reduced-motion: reduce)';
 const prefersReduced = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_Q).matches;
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let motionPromise = null;
-const loadMotion = () => {
-  motionPromise ||= Promise.all([import('gsap'), import('gsap/ScrollTrigger'), import('lenis')])
-    .then(([g, s, l]) => {
-      const gsap = g.gsap || g.default;
-      const ScrollTrigger = s.ScrollTrigger || s.default;
-      const Lenis = l.default || l.Lenis;
-      if (!gsap || !ScrollTrigger || !Lenis) return null;
-      gsap.registerPlugin(ScrollTrigger);
-      return { gsap, ScrollTrigger, Lenis };
-    })
-    .catch(() => null);
-  return motionPromise;
-};
-
-let activeLenis = null;
-const setScrollLock = (locked) => {
-  if (!activeLenis) return;
-  if (locked) activeLenis.stop();
-  else activeLenis.start();
-};
+let lenisInstance = null;
 
 const scrollToTop = () => {
-  if (activeLenis) {
-    activeLenis.scrollTo(0, { duration: 1.1 });
+  if (lenisInstance) {
+    lenisInstance.scrollTo(0, { duration: 1.2 });
     return;
   }
   window.scrollTo({ top: 0, behavior: prefersReduced() ? 'auto' : 'smooth' });
 };
 
-const useSmoothMotion = (rootRef) => {
+const useLenis = () => {
   useEffect(() => {
-    if (typeof window === 'undefined' || prefersReduced()) return undefined;
-    let disposed = false;
-    let teardown = null;
-    let idleId = 0;
-    let timeoutId = 0;
-
-    const boot = () => {
-      loadMotion().then((m) => {
-        if (disposed || !m) return;
-        const { gsap, ScrollTrigger, Lenis } = m;
-        const lenis = new Lenis({
-          duration: 1.05,
-          easing: (t) => Math.min(1, 1.001 - 2 ** (-10 * t)),
-          smoothWheel: true,
-        });
-        activeLenis = lenis;
-        const onScroll = () => ScrollTrigger.update();
-        lenis.on('scroll', onScroll);
-        const tick = (time) => lenis.raf(time * 1000);
-        gsap.ticker.add(tick);
-        gsap.ticker.lagSmoothing(0);
-
-        const ctx = gsap.context(() => {
-          gsap.utils.toArray('[data-par]').forEach((el) => {
-            gsap.fromTo(
-              el,
-              { yPercent: 7 },
-              {
-                yPercent: -7,
-                ease: 'none',
-                scrollTrigger: { trigger: el, start: 'top bottom', end: 'bottom top', scrub: true },
-              },
-            );
-          });
-        }, rootRef.current || undefined);
-
-        let refreshTimer = 0;
-        const ro = typeof ResizeObserver === 'function'
-          ? new ResizeObserver(() => {
-            clearTimeout(refreshTimer);
-            refreshTimer = setTimeout(() => ScrollTrigger.refresh(), 250);
-          })
-          : null;
-        if (ro && rootRef.current) ro.observe(rootRef.current);
-
-        teardown = () => {
-          clearTimeout(refreshTimer);
-          ro?.disconnect();
-          ctx.revert();
-          gsap.ticker.remove(tick);
-          lenis.off('scroll', onScroll);
-          lenis.destroy();
-          if (activeLenis === lenis) activeLenis = null;
-        };
-      });
-    };
-
-    if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(boot, { timeout: 1500 });
-    else timeoutId = setTimeout(boot, 600);
-
+    if (prefersReduced()) return undefined;
+    const lenis = new Lenis({
+      duration: 1.1,
+      easing: (t) => Math.min(1, 1.001 - 2 ** (-10 * t)),
+      smoothWheel: true,
+      wheelMultiplier: 1,
+      touchMultiplier: 1.4,
+    });
+    lenisInstance = lenis;
+    lenis.on('scroll', ScrollTrigger.update);
+    const tick = (time) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
     return () => {
-      disposed = true;
-      if (idleId && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId);
-      clearTimeout(timeoutId);
-      if (teardown) teardown();
+      gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
+      lenis.destroy();
+      if (lenisInstance === lenis) lenisInstance = null;
     };
-  }, [rootRef]);
+  }, []);
+};
+
+const useStagger = (key) => {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || prefersReduced()) return undefined;
+    const items = Array.from(el.children);
+    if (!items.length) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.set(items, { autoAlpha: 0, y: 28 });
+      ScrollTrigger.batch(items, {
+        start: 'top 94%',
+        once: true,
+        onEnter: (batch) => gsap.to(batch, {
+          autoAlpha: 1,
+          y: 0,
+          duration: 0.6,
+          stagger: 0.07,
+          ease: 'power3.out',
+          overwrite: true,
+          clearProps: 'opacity,visibility,transform',
+        }),
+      });
+    }, el);
+    return () => ctx.revert();
+  }, [key]);
+  return ref;
 };
 
 const HOMEPAGE_TRANSLATIONS = {
@@ -173,101 +139,77 @@ const LOCAL_TEXT = {
   en: {
     noAddress: 'No address',
     youSave: 'Save {{value}}', originalPrice: 'Original price', discountedPrice: 'Price after discount',
-    onlyLeft: 'Only {{count}} left in stock',
+    onlyLeft: 'Only {{count}} left in stock', off: 'off',
     save: 'Save product', saved: 'Saved', noProductDescription: 'No description available',
+    prevImage: 'Previous image', nextImage: 'Next image', imageOf: 'Image {{i}} of {{n}}',
+    imageUnavailable: 'Image unavailable',
     homeCategoriesTitle: 'Shop by category', homeCategoriesSub: 'Pick a category to see every device in it',
     homeItemSingular: 'item', homeItemPlural: 'items',
     topRatedTitle: 'Our top rated shops', topRatedSub: 'The shops customers rate highest, ranked by rating',
     reviewsCount: '{{count}} reviews', outOf: '/ 5', rankLabel: 'Rank {{n}}',
     statOrders: 'Orders', statRepairs: 'Repairs', viewAllShops: 'View all shops',
     dealsTitle: 'Hot deals', dealsSub: 'Devices with the biggest discounts right now',
-    viewAllDevices: 'View all devices', viewAll: 'View all',
+    viewAll: 'View all',
     tabsTitle: 'Latest devices', tabsSub: 'Fresh listings and customer favorites in one place',
     shopsTrustTitle: 'Shops we work with', shopsTrustSub: 'Verified shops you can buy from and repair with',
     condNew: 'New', condUsed: 'Used', condRefurb: 'Refurbished',
-    trustShopsTitle: 'Rated shops', trustShopsText: 'Ranked by real customer ratings',
-    trustRepairTitle: 'Easy repairs', trustRepairText: 'Book and follow it step by step',
-    trustOffersTitle: 'Fresh offers', trustOffersText: 'New deals added regularly',
-    trustNearbyTitle: 'Nearby shops', trustNearbyText: 'Find a shop close to you',
-    emptyProductsText: 'New devices are on the way. Check back soon or browse the full catalog.',
+    emptyProductsText: 'New devices are on the way. Check back soon.',
     emptyShopsText: 'Shops are joining every day. Explore the shops page to see who is available.',
-    exploreDevices: 'Browse devices', exploreShops: 'Explore shops',
+    exploreShops: 'Explore shops',
     retry: 'Try again', loadFailedTitle: 'We could not load this section',
     loadFailedText: 'Something went wrong on our side. Please try again in a moment.',
     offlineTitle: 'You are offline', offlineText: 'Check your connection. We will refresh as soon as you are back online.',
     backOnline: 'Back online',
-    heroLabel: 'Featured offers', heroBadge: 'Today',
-    heroDealsTitle: 'Mega deals', heroUpTo: 'Up to {{p}}% off',
-    heroDealsSub: 'Big savings on phones, laptops and parts', heroDealsCta: 'Shop deals',
-    heroNewTitle: 'Just landed', heroNewSub: 'Fresh devices from trusted shops', heroNewCta: 'See what’s new',
-    trackTitle: 'Track your order', trackSub: 'See where your package is now', trackCta: 'Track order',
-    prev: 'Previous', next: 'Next',
   },
   ar: {
     noAddress: 'لا يوجد عنوان',
     youSave: 'وفّر {{value}}', originalPrice: 'السعر الأصلي', discountedPrice: 'السعر بعد الخصم',
-    onlyLeft: 'متبقي {{count}} فقط في المخزون',
+    onlyLeft: 'متبقي {{count}} فقط في المخزون', off: 'خصم',
     save: 'حفظ المنتج', saved: 'تم الحفظ', noProductDescription: 'لا يوجد وصف متاح',
+    prevImage: 'الصورة السابقة', nextImage: 'الصورة التالية', imageOf: 'الصورة {{i}} من {{n}}',
+    imageUnavailable: 'الصورة غير متاحة',
     homeCategoriesTitle: 'تسوّق حسب التصنيف', homeCategoriesSub: 'اختر تصنيفًا لعرض كل الأجهزة فيه',
     homeItemSingular: 'منتج', homeItemPlural: 'منتجات',
     topRatedTitle: 'متاجرنا الأعلى تقييمًا', topRatedSub: 'المتاجر التي يقيّمها العملاء الأعلى، مرتبة حسب التقييم',
     reviewsCount: '{{count}} تقييم', outOf: '/ 5', rankLabel: 'المركز {{n}}',
     statOrders: 'الطلبات', statRepairs: 'الإصلاحات', viewAllShops: 'عرض كل المتاجر',
     dealsTitle: 'أقوى العروض', dealsSub: 'الأجهزة ذات أكبر الخصومات الآن',
-    viewAllDevices: 'عرض كل الأجهزة', viewAll: 'عرض الكل',
+    viewAll: 'عرض الكل',
     tabsTitle: 'أحدث الأجهزة', tabsSub: 'أحدث المنتجات وأكثرها تفضيلًا في مكان واحد',
     shopsTrustTitle: 'متاجر نتعامل معها', shopsTrustSub: 'متاجر موثّقة يمكنك الشراء والإصلاح منها',
     condNew: 'جديد', condUsed: 'مستعمل', condRefurb: 'مجدّد',
-    trustShopsTitle: 'متاجر مقيَّمة', trustShopsText: 'مرتبة حسب تقييمات العملاء',
-    trustRepairTitle: 'إصلاح سهل', trustRepairText: 'احجز وتابع خطوة بخطوة',
-    trustOffersTitle: 'عروض جديدة', trustOffersText: 'عروض تُضاف باستمرار',
-    trustNearbyTitle: 'متاجر قريبة', trustNearbyText: 'اعثر على متجر قريب منك',
-    emptyProductsText: 'أجهزة جديدة في الطريق. عاود الزيارة قريبًا أو تصفّح الكتالوج كاملًا.',
+    emptyProductsText: 'أجهزة جديدة في الطريق. عاود الزيارة قريبًا.',
     emptyShopsText: 'متاجر جديدة تنضم كل يوم. افتح صفحة المتاجر لتعرف من المتاح الآن.',
-    exploreDevices: 'تصفّح الأجهزة', exploreShops: 'استكشف المتاجر',
+    exploreShops: 'استكشف المتاجر',
     retry: 'حاول مرة أخرى', loadFailedTitle: 'تعذّر تحميل هذا القسم',
     loadFailedText: 'حدث خطأ من جانبنا. حاول مرة أخرى بعد قليل.',
     offlineTitle: 'لا يوجد اتصال بالإنترنت', offlineText: 'تحقق من اتصالك. سنحدّث الصفحة تلقائيًا فور عودة الاتصال.',
     backOnline: 'عاد الاتصال',
-    heroLabel: 'العروض المميزة', heroBadge: 'اليوم',
-    heroDealsTitle: 'عروض ضخمة', heroUpTo: 'خصم حتى {{p}}%',
-    heroDealsSub: 'وفّر على الهواتف واللابتوب وقطع الغيار', heroDealsCta: 'تسوّق العروض',
-    heroNewTitle: 'وصل للتو', heroNewSub: 'أجهزة جديدة من متاجر موثوقة', heroNewCta: 'شاهد الجديد',
-    trackTitle: 'تتبّع طلبك', trackSub: 'اعرف مكان شحنتك الآن', trackCta: 'تتبّع الطلب',
-    prev: 'السابق', next: 'التالي',
   },
   fr: {
     noAddress: 'Aucune adresse',
     youSave: 'Économisez {{value}}', originalPrice: "Prix d'origine", discountedPrice: 'Prix après remise',
-    onlyLeft: 'Plus que {{count}} en stock',
+    onlyLeft: 'Plus que {{count}} en stock', off: 'de remise',
     save: 'Enregistrer le produit', saved: 'Enregistré', noProductDescription: 'Aucune description disponible',
+    prevImage: 'Image précédente', nextImage: 'Image suivante', imageOf: 'Image {{i}} sur {{n}}',
+    imageUnavailable: 'Image indisponible',
     homeCategoriesTitle: 'Acheter par catégorie', homeCategoriesSub: 'Choisissez une catégorie pour voir tous ses appareils',
     homeItemSingular: 'article', homeItemPlural: 'articles',
     topRatedTitle: 'Nos boutiques les mieux notées', topRatedSub: 'Les boutiques les plus appréciées, classées par note',
     reviewsCount: '{{count}} avis', outOf: '/ 5', rankLabel: 'Rang {{n}}',
     statOrders: 'Commandes', statRepairs: 'Réparations', viewAllShops: 'Voir toutes les boutiques',
     dealsTitle: 'Bonnes affaires', dealsSub: 'Les appareils les plus remisés du moment',
-    viewAllDevices: 'Voir tous les appareils', viewAll: 'Voir tout',
+    viewAll: 'Voir tout',
     tabsTitle: 'Derniers appareils', tabsSub: 'Nouveautés et coups de cœur des clients au même endroit',
     shopsTrustTitle: 'Boutiques partenaires', shopsTrustSub: 'Boutiques vérifiées pour acheter et réparer',
     condNew: 'Neuf', condUsed: 'Occasion', condRefurb: 'Reconditionné',
-    trustShopsTitle: 'Boutiques notées', trustShopsText: 'Classées par avis clients',
-    trustRepairTitle: 'Réparation simple', trustRepairText: 'Réservez et suivez étape par étape',
-    trustOffersTitle: 'Offres fraîches', trustOffersText: 'Nouvelles offres régulièrement',
-    trustNearbyTitle: 'Boutiques proches', trustNearbyText: 'Trouvez une boutique près de chez vous',
-    emptyProductsText: 'De nouveaux appareils arrivent bientôt. Revenez vite ou parcourez tout le catalogue.',
+    emptyProductsText: 'De nouveaux appareils arrivent bientôt. Revenez vite.',
     emptyShopsText: 'De nouvelles boutiques nous rejoignent chaque jour. Découvrez celles disponibles.',
-    exploreDevices: 'Parcourir les appareils', exploreShops: 'Découvrir les boutiques',
+    exploreShops: 'Découvrir les boutiques',
     retry: 'Réessayer', loadFailedTitle: 'Impossible de charger cette section',
     loadFailedText: 'Un problème est survenu de notre côté. Veuillez réessayer dans un instant.',
     offlineTitle: 'Vous êtes hors ligne', offlineText: 'Vérifiez votre connexion. Nous actualiserons dès votre retour en ligne.',
     backOnline: 'De retour en ligne',
-    heroLabel: 'Offres à la une', heroBadge: 'Aujourd’hui',
-    heroDealsTitle: 'Méga offres', heroUpTo: 'Jusqu’à -{{p}}%',
-    heroDealsSub: 'Économisez sur téléphones, ordinateurs et pièces', heroDealsCta: 'Voir les offres',
-    heroNewTitle: 'Tout juste arrivé', heroNewSub: 'Appareils neufs de boutiques de confiance', heroNewCta: 'Voir les nouveautés',
-    trackTitle: 'Suivez votre commande', trackSub: 'Voyez où est votre colis maintenant', trackCta: 'Suivre ma commande',
-    prev: 'Précédent', next: 'Suivant',
   },
 };
 
@@ -394,8 +336,7 @@ const phoneHref = (phone) => {
   return digits ? `tel:${digits}` : undefined;
 };
 
-const SNIPPET_MAX = 90;
-const snippet = (text, max = SNIPPET_MAX) => {
+const snippet = (text, max = 90) => {
   const s = String(text ?? '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
@@ -451,27 +392,31 @@ const useOnline = () => {
   useEffect(() => {
     const on = () => setOnline(true);
     const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
+    window.addEventListener('online', on, { passive: true });
+    window.addEventListener('offline', off, { passive: true });
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []);
   return online;
 };
 
-const RAIL_LIMIT = 8;
+const RAIL_LIMIT = 10;
 const CATEGORY_LIMIT = 10;
 const LOW_STOCK_LIMIT = 5;
 const TOP_LIMIT = 4;
 const LATEST_SHOPS_LIMIT = 8;
-const DEAL_LIMIT = 4;
+const DEAL_LIMIT = 5;
 const SHOPS_FETCH_SIZE = 100;
 const STATS_STALE = 5 * 60 * 1000;
-const WARM_LIMIT = 8;
+const IMAGES_STALE = 5 * 60 * 1000;
+const WARM_LIMIT = 10;
+const CARD_GALLERY_MAX = 6;
+const CARD_IMG_SIZE = 480;
+const SWIPE_MIN = 40;
+const LOGO_RETRIES = 3;
 const EMPTY_LIST = [];
 const EMPTY_OBJECT = {};
 const COUNT_FORMAT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const round2 = (n) => Math.round(n * 100) / 100;
-const stagger = (i, step = 60, max = 5) => Math.min(i, max) * step;
 const retryPolicy = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
 
 const STATS_SOURCES = {
@@ -481,8 +426,13 @@ const STATS_SOURCES = {
 const STATS_DONE = { orders: 'DELIVERED', repairs: 'DEVICE_DELIVERED' };
 const STATS_PAGE_SIZE = 1000;
 
-const GRID = 'grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4';
-const SHOP_GRID = 'grid grid-cols-1 gap-6 sm:grid-cols-3 lg:grid-cols-4';
+const PRODUCT_GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 md:gap-3 lg:gap-4';
+const SHOP_GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4';
+const TILE_ROW = 'nb-hs -mx-4 flex snap-x justify-start gap-4 overflow-x-auto px-4 pb-4 pt-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:gap-x-6 lg:gap-y-5 lg:overflow-visible lg:px-0';
+
+const COND_KEYS = {
+  NEW: 'condNew', USED: 'condUsed', REFURBISHED: 'condRefurb', REFURB: 'condRefurb', RENEWED: 'condRefurb',
+};
 
 const toCount = (v) => {
   if (v == null || v === '') return null;
@@ -494,6 +444,94 @@ const computeFinal = (price, type, value) => {
   if (!(price > 0) || !(value > 0) || !type) return price;
   if (type === 'PERCENTAGE') return value < 100 ? round2(price - (price * value) / 100) : price;
   return value < price ? round2(price - value) : price;
+};
+
+const UNSAFE_SCHEME = /^\s*(javascript|data|blob|vbscript|file):/i;
+
+const imageValue = (i) => {
+  if (typeof i === 'string') return i;
+  if (!i || typeof i !== 'object') return '';
+  const v = i.url || i.imageUrl || i.path || i.src || i.location || i.fileName || i.name || '';
+  return typeof v === 'string' ? v : '';
+};
+
+const cleanImage = (v) => {
+  let s = imageValue(v);
+  if (typeof s !== 'string') return '';
+  s = s.trim().replace(/^["']+|["']+$/g, '');
+  if (!s || s.length > 2048) return '';
+  if (/^https?%3A/i.test(s)) {
+    try { s = decodeURIComponent(s); } catch { }
+  }
+  s = s.replace(/(https?:)\/+(?=[^/])/i, '$1//');
+  const at = s.search(/https?:\/\//i);
+  if (at > 0) s = s.slice(at);
+  else if (s.startsWith('//')) s = `https:${s}`;
+  return UNSAFE_SCHEME.test(s) ? '' : s;
+};
+
+const COVER_KEYS = [
+  'imageUrl', 'imagePath', 'image', 'imageName', 'imageFileName', 'image_url', 'imageURL',
+  'mainImage', 'primaryImage', 'coverImage', 'cover', 'thumbnail', 'thumbnailUrl', 'thumb', 'photo', 'picture', 'img',
+];
+const LIST_KEYS = ['images', 'imageUrls', 'gallery', 'photos', 'pictures', 'imagePaths'];
+const IMAGE_KEY = /(image|img|photo|picture|thumb|cover)/i;
+const SKIP_KEY = /(count|size|width|height|type|alt|ratio|index|enabled|has|logo)/i;
+
+const firstFromList = (list) => {
+  if (!Array.isArray(list)) return '';
+  for (const item of list) {
+    const v = cleanImage(item);
+    if (v) return v;
+  }
+  return '';
+};
+
+const pickCover = (p) => {
+  if (!p || typeof p !== 'object') return '';
+  for (const k of COVER_KEYS) {
+    const v = cleanImage(p[k]);
+    if (v) return v;
+  }
+  for (const k of LIST_KEYS) {
+    const v = firstFromList(p[k]);
+    if (v) return v;
+  }
+  for (const k of Object.keys(p)) {
+    if (!IMAGE_KEY.test(k) || SKIP_KEY.test(k)) continue;
+    const raw = p[k];
+    const v = Array.isArray(raw) ? firstFromList(raw) : cleanImage(raw);
+    if (v) return v;
+  }
+  return '';
+};
+
+const galleryOf = (p, max = CARD_GALLERY_MAX) => {
+  if (!p || typeof p !== 'object') return EMPTY_LIST;
+  const cover = pickCover(p);
+  const source = [p.images, p.imageUrls, p.gallery, p.photos, p.pictures].find(Array.isArray) || EMPTY_LIST;
+  const seen = new Set(cover ? [cover] : []);
+  const out = cover ? [cover] : [];
+  for (const item of source) {
+    if (out.length >= max) break;
+    const v = cleanImage(item);
+    if (v && !seen.has(v)) {
+      seen.add(v);
+      out.push(v);
+    }
+  }
+  return out;
+};
+
+const homeImagesKey = (id) => ['homeProductImages', String(id)];
+
+const fetchProductImages = async (id, signal) => {
+  try {
+    const { data } = await api.get(`/api/products/${encodeURIComponent(id)}`, { signal });
+    return galleryOf(data || {});
+  } catch {
+    return EMPTY_LIST;
+  }
 };
 
 const normalizeProduct = (p) => {
@@ -509,6 +547,8 @@ const normalizeProduct = (p) => {
   const saving = round2(Math.max(0, price - finalPrice));
   const rating = Math.min(Math.max(Number(p.rating ?? p.averageRating) || 0, 0), 5);
   const reviews = Math.max(0, Number(p.reviewCount ?? p.ratingCount ?? p.reviewsCount) || 0);
+  const cover = pickCover(p);
+  const images = cover ? [cover] : EMPTY_LIST;
   return {
     ...p,
     price,
@@ -519,7 +559,8 @@ const normalizeProduct = (p) => {
     discount: price > 0 ? (saving / price) * 100 : 0,
     discountType: saving > 0 ? (apiType || 'PERCENTAGE') : null,
     discountValue: saving > 0 && discountValue > 0 ? discountValue : 0,
-    imageUrl: safeImageUrl(p.imageUrl),
+    imageUrl: cover,
+    _images: images,
     _ts: Date.parse(p.createdAt || p.created_at) || 0,
     _cond: String(p.condition ?? p.productCondition ?? '').trim().toUpperCase(),
     _snippet: snippet(p.description, 140),
@@ -546,15 +587,29 @@ const topShopsOf = (shops) =>
     .sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)
     .slice(0, TOP_LIMIT);
 
-const LOGO_DIR = '/uploads/shop-logos/';
-const ABSOLUTE_SRC = /^(https?:)?\/\/|^data:image\/(png|jpe?g|webp|gif|avif);|^blob:/i;
-const shopLogoSrc = (s) => {
-  const found = [s?.logoUrl, s?.logo, s?.logoPath, s?.shopLogo].find((v) => typeof v === 'string' && v.trim());
-  const raw = found ? found.trim() : '';
-  if (!raw || raw.includes('..') || /^javascript:/i.test(raw)) return null;
-  if (ABSOLUTE_SRC.test(raw)) return raw;
-  const path = raw.includes('/') ? (raw.startsWith('/') ? raw : `/${raw}`) : `${LOGO_DIR}${encodeURIComponent(raw)}`;
-  return resolveImageSrc(path) || path;
+const safeImgSrc = (value) => {
+  if (typeof value !== 'string') return '';
+  const s = value.trim();
+  if (!s || s.startsWith('//')) return '';
+  if (s.startsWith('blob:')) return s;
+  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(s)) return s;
+  try {
+    const u = new URL(s, window.location.origin);
+    if (u.protocol === 'https:') return s;
+    if (u.protocol !== 'http:') return '';
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+    if (window.location.protocol === 'https:' && !local) return u.href.replace(/^http:/, 'https:');
+    return s;
+  } catch {
+    return '';
+  }
+};
+
+const withVersion = (src, v) => {
+  if (!src || !v || src.startsWith('blob:') || src.startsWith('data:')) return src;
+  const hash = src.indexOf('#');
+  const base = hash === -1 ? src : src.slice(0, hash);
+  return base.includes('?') ? `${base}#v=${v}` : `${base}?v=${v}`;
 };
 
 const normalizeShop = (s) => ({
@@ -562,7 +617,6 @@ const normalizeShop = (s) => ({
   services: s.services || [],
   rating: Number(s.rating ?? s.averageRating) || 0,
   reviews: Number(s.reviewCount ?? s.ratingCount ?? s.reviewsCount) || 0,
-  _logo: shopLogoSrc(s),
   _ts: Date.parse(s.createdAt || s.created_at) || 0,
   _orders: toCount(s.completedOrders ?? s.completedOrdersCount ?? s.ordersCompleted),
   _repairs: toCount(s.completedRepairs ?? s.completedRepairsCount ?? s.repairsCompleted),
@@ -649,25 +703,6 @@ const categoryIconFor = (name) => {
   return out;
 };
 
-const CAT_TONES = {
-  light: [
-    { bg: '#d1fae5', fg: '#047857' },
-    { bg: '#fef3c7', fg: '#b45309' },
-    { bg: '#dbeafe', fg: '#1d4ed8' },
-    { bg: '#fce7f3', fg: '#be185d' },
-    { bg: '#ede9fe', fg: '#6d28d9' },
-    { bg: '#ffedd5', fg: '#c2410c' },
-  ],
-  dark: [
-    { bg: '#0f2a20', fg: '#39ff88' },
-    { bg: '#2a2210', fg: '#fbbf24' },
-    { bg: '#10202e', fg: '#60a5fa' },
-    { bg: '#2a1220', fg: '#f472b6' },
-    { bg: '#1c1530', fg: '#a78bfa' },
-    { bg: '#2a1a10', fg: '#fb923c' },
-  ],
-};
-
 const makeObserveOnce = (options) => {
   let io;
   const callbacks = new WeakMap();
@@ -690,7 +725,6 @@ const makeObserveOnce = (options) => {
 
 const observeOnce = makeObserveOnce({ rootMargin: '200px' });
 const observeNear = makeObserveOnce({ rootMargin: '600px 0px' });
-const observeReveal = makeObserveOnce({ rootMargin: '0px 0px -8% 0px', threshold: 0.01 });
 
 const useInView = (observe) => {
   const ref = useRef(null);
@@ -702,210 +736,168 @@ const useInView = (observe) => {
   return [ref, seen];
 };
 
-const useSeen = () => useInView(observeOnce);
-
-const Reveal = memo(({ as: Tag = 'div', variant = 'up', delay = 0, className = '', children, ...rest }) => {
-  const [ref, shown] = useInView(observeReveal);
-  return (
-    <Tag
-      ref={ref}
-      data-rv={variant}
-      data-shown={shown ? '1' : '0'}
-      style={delay ? { '--d': `${delay}ms` } : undefined}
-      className={`hp-rv ${className}`}
-      {...rest}
-    >
-      {children}
-    </Tag>
-  );
-});
-
 const useShopLogo = (shop) => {
-  const [ref, seen] = useSeen();
+  const [ref, seen] = useInView(observeOnce);
   const id = shop.id;
-  const listLogo = shop._logo;
-  const entry = listLogo ? undefined : readLogoEntry(id);
+  const listRaw = rawLogoOf(shop) || '';
+  const entry = useMemo(() => (listRaw ? undefined : readLogoEntry(id)), [id, listRaw]);
   const q = useQuery({
-    queryKey: ['shop', id],
+    queryKey: ['shopLogoRaw', String(id)],
     queryFn: async ({ signal }) => {
       const res = await api.get(`/api/shops/${encodeURIComponent(id)}`, { signal });
-      const src = shopLogoSrc(res.data);
-      writeLogo(id, src);
-      return src;
+      const found = rawLogoOf(res.data) || '';
+      writeLogo(id, found || null);
+      return found;
     },
-    initialData: entry ? entry.u : undefined,
+    initialData: entry ? (entry.u || '') : undefined,
     initialDataUpdatedAt: entry ? entry.t : undefined,
-    enabled: seen && !listLogo && id != null,
+    enabled: seen && !listRaw && id != null,
     staleTime: LOGO_STALE_MS,
     retry: false,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   });
-  return [ref, listLogo || q.data || null];
+  const raw = listRaw || q.data || '';
+  const sources = useMemo(() => resolveLogoSources(raw), [raw]);
+  const [idx, setIdx] = useState(0);
+  const [ver, setVer] = useState(0);
+  const [broken, setBroken] = useState(false);
+  const retries = useRef(0);
+  const timer = useRef(null);
+  const lastFailed = useRef('');
+
+  useEffect(() => {
+    clearTimeout(timer.current);
+    timer.current = null;
+    retries.current = 0;
+    lastFailed.current = '';
+    setIdx(0);
+    setBroken(false);
+  }, [raw]);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const src = useMemo(
+    () => (broken ? '' : withVersion(safeImgSrc(sources[idx] || ''), ver)),
+    [broken, sources, idx, ver],
+  );
+
+  const onError = useCallback((e) => {
+    const failed = e?.currentTarget?.getAttribute('src') || '';
+    if (!failed || failed !== src || lastFailed.current === failed) return;
+    lastFailed.current = failed;
+    if (idx < sources.length - 1) { setIdx(idx + 1); return; }
+    if (timer.current) return;
+    if (retries.current >= LOGO_RETRIES) { setBroken(true); return; }
+    retries.current += 1;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setIdx(0);
+      setVer(Date.now());
+    }, 700 * retries.current);
+  }, [src, idx, sources.length]);
+
+  const onLoad = useCallback((e) => {
+    const loaded = e?.currentTarget?.getAttribute('src') || '';
+    if (!loaded || loaded !== src) return;
+    retries.current = 0;
+    rememberLogoSource(raw, sources[idx]);
+  }, [src, raw, sources, idx]);
+
+  return [ref, src, onError, onLoad];
 };
 
-const LAZY_SECTION =
-  '[content-visibility:auto] [contain-intrinsic-size:auto_640px]';
+const THEMES = {
+  light: { '--hs-bg': '#ffffff', '--hs-card': '#ffffff', '--hs-ink': '#052e1e', '--hs-muted': '#4b5563', '--hs-soft': '#f3f4f6', '--hs-line': '#000000', '--hs-sh': '#000000', '--hs-accent': '#059669' },
+  dark: { '--hs-bg': '#141414', '--hs-card': '#1c1c1e', '--hs-ink': '#ffffff', '--hs-muted': '#d1d5db', '--hs-soft': '#262628', '--hs-line': 'rgba(255,255,255,.22)', '--hs-sh': '#0b4a35', '--hs-accent': '#39ff88' },
+};
 
-const HL_SVG = (c) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M3 5Q50 1 100 4T197 4' fill='none' stroke='%23${c}' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E")`;
+const FONT_STACK = "'Poppins','Cairo',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif";
 
 const NB_CSS = `
-@font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
-.nb{--dx:1;--hp-ease:cubic-bezier(.22,1,.36,1);--nb-bg:#ffffff;--nb-card:#ffffff;--nb-ink:#022c22;--nb-muted:#374151;--nb-line:rgba(6,78,59,.3);--nb-bd:#022c22;--nb-gray:#e6e8eb;--nb-media:#ffffff;--nb-accent:#047857;--nb-btn:#34d399;--nb-btn2:#6ee7b7;--nb-on:#022c22;--nb-ring:#10b981;--nb-scrim:rgba(0,0,0,.6);--nb-warn:#c2410c;--nb-warn-on:#ffffff;--nb-rose:#e11d48;--nb-thumb:#34d399;--nb-track:#e6e8eb;
---nb-sh2:calc(var(--dx)*2px) 2px 0 0 var(--nb-bd);--nb-sh3:calc(var(--dx)*3px) 3px 0 0 var(--nb-bd);--nb-sh4:calc(var(--dx)*4px) 4px 0 0 var(--nb-bd);--nb-sh6:calc(var(--dx)*6px) 6px 0 0 var(--nb-bd);--nb-sh8:calc(var(--dx)*8px) 8px 0 0 var(--nb-bd);
-background:var(--nb-bg);color:var(--nb-ink);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-.nb[dir=rtl]{--dx:-1}
-.nb-dark{--nb-bg:#141414;--nb-card:#2a2a2a;--nb-ink:#ffffff;--nb-muted:#d4d4d4;--nb-line:#404040;--nb-bd:#000000;--nb-gray:#1e1e1e;--nb-media:#1e1e1e;--nb-accent:#39ff88;--nb-btn:#39ff88;--nb-btn2:#7dffb0;--nb-on:#000000;--nb-ring:#39ff88;--nb-scrim:rgba(0,0,0,.72);--nb-warn:#fdba74;--nb-warn-on:#000000;--nb-rose:#fb7185;--nb-thumb:#39ff88;--nb-track:#1e1e1e;color-scheme:dark}
-.nb[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
-.nb[lang=ar] *{letter-spacing:0!important}
-.nb button,.nb input,.nb textarea{font-family:inherit}
-.nb-sec{background:var(--nb-bg)}
-.nb-gray{background:var(--nb-gray)}
-.nb-media{background:var(--nb-media)}
-.nb-muted{color:var(--nb-muted)}
-.nb-ic{color:var(--nb-accent)}
-.nb-line{border-color:var(--nb-line)}
-.nb-bd{border-color:var(--nb-bd)}
-.nb-hl{padding-bottom:.2em;background-position:left bottom;background-repeat:no-repeat;background-size:0% .3em;-webkit-box-decoration-break:clone;box-decoration-break:clone;background-image:${HL_SVG('10b981')};transition:background-size .8s var(--hp-ease) .2s}
-.nb-dark .nb-hl{background-image:${HL_SVG('39ff88')}}
-.nb[dir=rtl] .nb-hl{background-position:right bottom}
-.hp-rv[data-shown="1"] .nb-hl,.nb-hl-on{background-size:100% .3em}
-.nb-card{background:var(--nb-card);border:3px solid var(--nb-bd);box-shadow:var(--nb-sh4);transition:transform .15s ease,box-shadow .15s ease}
-.nb-big{box-shadow:var(--nb-sh8)}
-@media (hover:hover){.nb-lift:hover{transform:translate3d(0,-2px,0);box-shadow:var(--nb-sh6)}}
-.nb-chip{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid var(--nb-bd);background:var(--nb-btn);color:var(--nb-on);box-shadow:var(--nb-sh2)}
-.nb-chip-bad{background:#fb7185;color:#000}
-.nb-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-bd);box-shadow:var(--nb-sh3);font-weight:700;text-transform:uppercase;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease,color .15s ease}
-@media (hover:hover){.nb-btn:hover:not(:disabled){background:var(--nb-btn);color:var(--nb-on);box-shadow:var(--nb-sh4);transform:translate3d(0,-1px,0)}}
-.nb-btn:active:not(:disabled){transform:translate3d(0,2px,0);box-shadow:none}
-.nb-btn:disabled{opacity:.45;cursor:not-allowed}
-.nb-btn-a{background:var(--nb-btn);color:var(--nb-on);border-width:3px;box-shadow:var(--nb-sh4)}
-@media (hover:hover){.nb-btn-a:hover:not(:disabled){background:var(--nb-btn2)}}
-.nb-btn-hot{background:var(--nb-warn);color:var(--nb-warn-on);border-width:3px;box-shadow:var(--nb-sh4)}
-@media (hover:hover){.nb-btn-hot:hover:not(:disabled){background:var(--nb-warn);color:var(--nb-warn-on);filter:brightness(1.08)}}
-.nb-btn:focus-visible,.nb-focus:focus-visible{outline:3px solid var(--nb-ring);outline-offset:2px}
-.nb-dot{background:var(--nb-card);color:var(--nb-ink);border:3px dashed var(--nb-bd)}
-.nb-sk{position:relative;overflow:hidden;background:color-mix(in srgb,var(--nb-ink) 10%,transparent)}
-.nb-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--nb-card) 70%,transparent),transparent);animation:nbShimmer 1.3s ease-in-out infinite}
-.nb[dir=rtl] .nb-sk::after{animation-direction:reverse}
-@keyframes nbShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-.hp-rv{transition:opacity .55s var(--hp-ease) var(--d,0ms),transform .55s var(--hp-ease) var(--d,0ms)}
-.hp-rv[data-shown="0"]{opacity:0;transform:translate3d(0,22px,0);will-change:opacity,transform}
-.hp-rv[data-shown="0"][data-rv="fade"]{transform:translate3d(0,12px,0)}
-.hp-rv[data-shown="0"][data-rv="scale"]{transform:translate3d(0,18px,0) scale(.95)}
-.hp-rv[data-shown="0"][data-rv="start"]{transform:translate3d(-28px,0,0)}
-.hp-rv[data-shown="0"][data-rv="end"]{transform:translate3d(28px,0,0)}
-[dir="rtl"] .hp-rv[data-shown="0"][data-rv="start"]{transform:translate3d(28px,0,0)}
-[dir="rtl"] .hp-rv[data-shown="0"][data-rv="end"]{transform:translate3d(-28px,0,0)}
-.hp-rv[data-shown="1"]{opacity:1;transform:none}
-@keyframes hpHero{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
-.hp-hero-in{animation:hpHero .55s var(--hp-ease) backwards}
-.hp-tile{animation:hpHero .5s var(--hp-ease) backwards;animation-delay:calc(var(--i,0)*45ms)}
-@keyframes hpFade{from{opacity:0}to{opacity:1}}
-.hp-fade-in{animation:hpFade .35s ease-out both}
-@keyframes hpConsentIn{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
-.hp-consent-in{animation:hpConsentIn .32s cubic-bezier(.2,.8,.2,1) both}
-@keyframes hpBanner{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
-.hp-banner-in{animation:hpBanner .3s var(--hp-ease) both}
-@keyframes hpFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-@keyframes hpTwinkle{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
-.hp-float{animation:hpFloat 4.2s ease-in-out infinite}
-.hp-float-slow{animation:hpFloat 5.6s ease-in-out infinite;animation-delay:-1.6s}
-.hp-twinkle{transform-box:fill-box;transform-origin:center;animation:hpTwinkle 2.8s ease-in-out infinite}
-.hp-twinkle-b{transform-box:fill-box;transform-origin:center;animation:hpTwinkle 2.8s ease-in-out infinite;animation-delay:-1.4s}
-@keyframes hpPop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.25);opacity:1}100%{transform:scale(1)}}
-.hp-pop{animation:hpPop .35s cubic-bezier(.34,1.56,.64,1) both}
-@keyframes hpHeart{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
-.hp-heart{animation:hpHeart .3s ease-out}
-.hp-hs{scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
-.hp-hs::-webkit-scrollbar{display:none}
-.hp-progress{display:none;position:fixed;inset-block-start:0;inset-inline:0;height:4px;z-index:1000;background:var(--nb-btn);transform:scaleX(0);transform-origin:0 50%;pointer-events:none}
-[dir="rtl"] .hp-progress{transform-origin:100% 50%}
-@keyframes hpProgress{to{transform:scaleX(1)}}
-@supports (animation-timeline:scroll()){.hp-progress{display:block;animation:hpProgress linear both;animation-timeline:scroll(root block)}}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
 .lenis.lenis-stopped{overflow:hidden}
 .lenis.lenis-smooth iframe{pointer-events:none}
-@media (prefers-reduced-motion:no-preference){html[data-hp-theme]:not(.lenis){scroll-behavior:smooth}}
-html[data-hp-theme]{color-scheme:light}
-html[data-hp-theme="dark"]{color-scheme:dark}
-@supports (scrollbar-color:auto){html[data-hp-theme],.hp-sb{scrollbar-width:thin;scrollbar-color:var(--nb-thumb,#34d399) var(--nb-track,#e6e8eb)}}
-.hp-sb::-webkit-scrollbar{width:8px;height:8px}
-.hp-sb::-webkit-scrollbar-track{background:var(--nb-track)}
-.hp-sb::-webkit-scrollbar-thumb{background:var(--nb-thumb);border:2px solid var(--nb-track)}
-@media (prefers-reduced-motion:reduce){
-.nb-card,.nb-btn{transition:none}
-.nb-lift:hover,.nb-btn:hover:not(:disabled){transform:none}
-.nb-sk::after{animation:none}
-.nb-hl{background-size:100% .3em;transition:none}
-.hp-pop,.hp-heart,.hp-float,.hp-float-slow,.hp-twinkle,.hp-twinkle-b{animation:none}
-.hp-consent-in,.hp-hero-in,.hp-fade-in,.hp-progress,.hp-tile,.hp-banner-in{animation:none}
-.hp-progress{display:none}
-.hp-rv{transition:none}
-.hp-rv[data-shown="0"]{opacity:1;transform:none;will-change:auto}
-}
+.nb{--dx:1;font-family:${FONT_STACK};-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.nb[dir=rtl]{--dx:-1}
+.nb[lang=ar] *{letter-spacing:0!important}
+.nb button,.nb input,.nb select,.nb textarea{font-family:inherit}
+.nb-lazy{content-visibility:auto;contain-intrinsic-size:auto 640px}
+.nb-sk{position:relative;overflow:hidden;background:color-mix(in srgb,var(--hs-ink) 10%,transparent)}
+.nb-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--hs-card) 70%,transparent),transparent);animation:nbShimmer 1.3s ease-in-out infinite}
+.nb[dir=rtl] .nb-sk::after{animation-direction:reverse}
+@keyframes nbShimmer{to{transform:translateX(100%)}}
+@keyframes nbIn{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:none}}
+.nb-in{animation:nbIn .4s cubic-bezier(.22,1,.36,1) both}
+@keyframes nbPop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.25);opacity:1}100%{transform:scale(1)}}
+.nb-pop{animation:nbPop .35s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes nbFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7px,0)}}
+@keyframes nbTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
+.nb-float{animation:nbFloat 4.2s ease-in-out infinite;will-change:transform}
+.nb-float-b{animation:nbFloat 5.2s ease-in-out -1.8s infinite;will-change:transform}
+.nb-twinkle{animation:nbTwinkle 2.6s ease-in-out infinite}
+.nb-hs{scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.nb-hs::-webkit-scrollbar{display:none}
+.nb-dots-g{background-color:#39ff88;background-image:radial-gradient(rgba(5,46,30,.16) 2px,transparent 2.5px);background-size:18px 18px}
+.nb-stripes-a{background-color:#fbbf24;background-image:repeating-linear-gradient(135deg,rgba(120,53,15,.16) 0 2px,transparent 2px 14px)}
+.nb-grid-w{background-color:#ecfdf5;background-image:linear-gradient(rgba(5,46,30,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(5,46,30,.08) 1px,transparent 1px);background-size:22px 22px}
+.nb-dots-w{background-color:#ffffff;background-image:radial-gradient(rgba(5,46,30,.12) 1.5px,transparent 2px);background-size:16px 16px}
+.nb-dark .nb-grid-w{background-color:#12231b;background-image:linear-gradient(rgba(57,255,136,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(57,255,136,.1) 1px,transparent 1px)}
+.nb-dark .nb-dots-w{background-color:#1c1c1e;background-image:radial-gradient(rgba(255,255,255,.12) 1.5px,transparent 2px)}
+@media (prefers-reduced-motion:reduce){.nb-sk::after,.nb-in,.nb-pop,.nb-float,.nb-float-b,.nb-twinkle{animation:none}}
 `;
 
-let hpStylesInjected = false;
-const injectHpStylesOnce = () => {
-  if (hpStylesInjected || typeof document === 'undefined') return;
+let stylesInjected = false;
+const injectStylesOnce = () => {
+  if (stylesInjected || typeof document === 'undefined') return;
   const existing = document.querySelector('style[data-home-styles]');
   const tag = existing || document.createElement('style');
   tag.setAttribute('data-home-styles', 'true');
   if (tag.textContent !== NB_CSS) tag.textContent = NB_CSS;
   if (!existing) document.head.appendChild(tag);
-  hpStylesInjected = true;
+  stylesInjected = true;
 };
-injectHpStylesOnce();
+injectStylesOnce();
 
-const BTN_BASE = 'nb-btn min-h-11 px-4 py-2.5 text-sm';
-const btnCls = (primary) => `${BTN_BASE} ${primary ? 'nb-btn-a' : ''}`;
-
-const PRODUCT_IMG_W = 480;
-const PRODUCT_IMG_H = 384;
-const PRODUCT_LINK =
-  'outline-none after:absolute after:inset-0 after:z-[1] focus-visible:after:outline focus-visible:after:outline-[3px] ' +
-  'focus-visible:after:-outline-offset-4 focus-visible:after:outline-[color:var(--nb-ring)]';
+const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#39ff88]';
+const CARD = 'rounded-2xl border-[3px] border-[var(--hs-line)] bg-[var(--hs-card)] [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--hs-sh)]';
+const LIFT = 'transition-[transform,box-shadow] duration-200 motion-reduce:transition-none [@media(hover:hover)]:hover:-translate-y-1 [@media(hover:hover)]:hover:[box-shadow:calc(var(--dx)*6px)_6px_0_0_var(--hs-sh)]';
+const BTN = `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border-[3px] border-black px-4 py-2.5 text-sm font-extrabold text-emerald-950 outline-none transition-transform [box-shadow:calc(var(--dx)*3px)_3px_0_0_#000] active:translate-y-0.5 motion-reduce:transition-none [@media(hover:hover)]:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
+const btnCls = (primary) => `${BTN} ${primary ? 'bg-[#39ff88]' : 'bg-white'}`;
+const CHIP = 'inline-flex items-center justify-center flex-none border-2 border-black bg-[#39ff88] text-emerald-950 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#000]';
+const RING = 'grid h-20 w-20 place-items-center overflow-hidden rounded-full border-[3px] border-[var(--hs-line)] bg-transparent transition-[transform,border-color] duration-300 motion-reduce:transition-none sm:h-24 sm:w-24 [@media(hover:hover)]:group-hover:-translate-y-1 [@media(hover:hover)]:group-hover:border-[var(--hs-accent)]';
+const ARROW = `absolute top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full border-2 border-black bg-white text-emerald-950 opacity-0 transition-opacity duration-200 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#000] active:scale-95 motion-reduce:transition-none group-focus-within:opacity-100 [@media(hover:hover)]:grid [@media(hover:hover)]:group-hover:opacity-100 ${FOCUS}`;
 
 const Sk = memo(({ className = '' }) => <div aria-hidden="true" className={`nb-sk ${className}`} />);
 
 const ProductCardSkeleton = memo(() => (
-  <div aria-hidden="true" className="nb-card flex h-full flex-col overflow-hidden">
-    <Sk className="aspect-[5/4] w-full" />
+  <div aria-hidden="true" className={`${CARD} flex h-full flex-col overflow-hidden`}>
+    <Sk className="aspect-square w-full" />
     <div className="flex flex-col gap-2.5 p-3.5">
-      <Sk className="h-5 w-1/3" />
+      <Sk className="h-3 w-1/4" />
       <Sk className="h-3.5 w-full" />
       <Sk className="h-3.5 w-3/4" />
-      <Sk className="h-3 w-1/2" />
+      <Sk className="h-5 w-1/3" />
+      <Sk className="h-10 w-full rounded-xl" />
     </div>
   </div>
 ));
 
 const ShopCardSkeleton = memo(() => (
-  <div aria-hidden="true" className="nb-card flex h-full flex-col overflow-hidden">
-    <Sk className="h-40 w-full sm:h-44" />
+  <div aria-hidden="true" className={`${CARD} flex h-full flex-col overflow-hidden`}>
+    <Sk className="aspect-[16/10] w-full" />
     <div className="flex flex-col gap-3 p-4">
       <Sk className="h-4 w-2/3" />
       <Sk className="h-3 w-4/5" />
       <Sk className="h-3 w-full" />
-      <div className="grid grid-cols-2 gap-2 pt-1">
-        <Sk className="h-8" />
-        <Sk className="h-8" />
-      </div>
-      <Sk className="h-6 w-full" />
+      <Sk className="h-10 w-full rounded-xl" />
     </div>
   </div>
 ));
 
-const TileSkeleton = memo(() => (
-  <div aria-hidden="true" className="flex w-28 shrink-0 flex-col items-center gap-3 p-1 sm:w-36 lg:w-auto lg:min-w-0 lg:flex-1">
-    <Sk className="h-24 w-24 sm:h-28 sm:w-28" />
-    <Sk className="h-3.5 w-4/5" />
-  </div>
-));
-
-const SkeletonGrid = memo(({ count, variant = 'product', grid = GRID }) => {
+const SkeletonGrid = memo(({ count, variant = 'product', grid = PRODUCT_GRID }) => {
   const Card = variant === 'shop' ? ShopCardSkeleton : ProductCardSkeleton;
   return (
     <div className={grid} role="status" aria-busy="true">
@@ -914,53 +906,52 @@ const SkeletonGrid = memo(({ count, variant = 'product', grid = GRID }) => {
   );
 });
 
+const TILE_SKELETONS = Array.from({ length: 10 }, (_, i) => i);
+
 const TileRowSkeleton = memo(() => (
-  <div className="flex gap-2 overflow-hidden py-2" role="status" aria-busy="true">
-    {Array.from({ length: 8 }, (_, i) => <TileSkeleton key={i} />)}
+  <div className="flex justify-start gap-4 overflow-hidden py-2 lg:flex-wrap lg:gap-x-6" role="status" aria-busy="true">
+    {TILE_SKELETONS.map((i) => (
+      <div key={i} className="flex w-24 shrink-0 flex-col items-center gap-2.5 sm:w-28">
+        <Sk className="h-20 w-20 rounded-full sm:h-24 sm:w-24" />
+        <Sk className="h-3 w-16 rounded" />
+      </div>
+    ))}
   </div>
 ));
 
-const Band = memo(({ sectionRef, visible, label, className = '', children }) => (
-  <section
-    ref={sectionRef}
-    aria-label={label}
-    className={`nb-sec py-12 sm:py-20 ${LAZY_SECTION} ${visible === false ? 'anim-paused' : ''} ${className}`}
-  >
+const Band = memo(({ label, className = '', children }) => (
+  <section aria-label={label} className={`nb-lazy py-10 sm:py-16 ${className}`}>
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">{children}</div>
   </section>
 ));
 
-const StoreHead = memo(({ title, subtitle, to, ctaLabel }) => (
-  <Reveal className="mb-8 sm:mb-10">
-    <div className="flex flex-wrap items-end justify-between gap-4">
+const StoreHead = memo(({ title, subtitle, to, ctaLabel }) => {
+  const ref = useStagger('head');
+  return (
+    <div ref={ref} className="mb-7 flex flex-wrap items-end justify-between gap-4 sm:mb-9">
       <div className="min-w-0 max-w-2xl">
-        <h2 className="text-2xl font-bold uppercase leading-snug [text-wrap:balance] sm:text-4xl">
-          <span className="nb-hl">{title}</span>
-        </h2>
-        {subtitle && <p className="nb-muted mt-3 text-sm leading-relaxed sm:text-base">{subtitle}</p>}
+        <h2 className="text-2xl font-extrabold leading-snug [text-wrap:balance] sm:text-4xl">{title}</h2>
+        {subtitle && <p className="mt-2 text-sm leading-relaxed text-[var(--hs-muted)] sm:text-base">{subtitle}</p>}
       </div>
       {to && (
-        <Link to={to} className={`${btnCls(false)} flex-shrink-0`}>
+        <Link to={to} className={`${btnCls(true)} flex-shrink-0`}>
           {ctaLabel}<FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         </Link>
       )}
     </div>
-  </Reveal>
-));
+  );
+});
 
 const ErrorState = memo(({ language, onRetry, retrying, compact }) => {
   const online = useOnline();
   const Icon = online ? FiAlertTriangle : FiWifiOff;
   return (
-    <div
-      role="alert"
-      className={`nb-dot hp-fade-in flex flex-col items-center gap-3 px-5 text-center ${compact ? 'py-6' : 'py-10 sm:py-12'}`}
-    >
-      <span aria-hidden="true" className="nb-chip nb-chip-bad h-14 w-14">
+    <div role="alert" className={`nb-in flex flex-col items-center gap-3 rounded-2xl border-[3px] border-dashed border-[var(--hs-line)] px-5 text-center ${compact ? 'py-6' : 'py-10 sm:py-12'}`}>
+      <span aria-hidden="true" className="inline-flex h-14 w-14 items-center justify-center rounded-full border-2 border-black bg-rose-400 text-black">
         <Icon className="h-7 w-7" />
       </span>
       <h3 className="max-w-md text-lg font-bold [text-wrap:balance]">{tr(language, online ? 'loadFailedTitle' : 'offlineTitle')}</h3>
-      <p className="nb-muted max-w-md text-sm leading-relaxed">{tr(language, online ? 'loadFailedText' : 'offlineText')}</p>
+      <p className="max-w-md text-sm leading-relaxed text-[var(--hs-muted)]">{tr(language, online ? 'loadFailedText' : 'offlineText')}</p>
       {onRetry && (
         <button type="button" onClick={onRetry} disabled={retrying} aria-busy={retrying} className={`${btnCls(true)} mt-1`}>
           <FiRefreshCw aria-hidden="true" className={`h-4 w-4 ${retrying ? 'animate-spin motion-reduce:animate-none' : ''}`} />
@@ -990,10 +981,9 @@ class SectionBoundary extends React.Component {
   render() {
     if (!this.state.failed) return this.props.children;
     if (this.props.silent) return null;
-    const { language } = this.props;
     return (
       <Band className="!py-8">
-        <ErrorState language={language} onRetry={this.reset} compact />
+        <ErrorState language={this.props.language} onRetry={this.reset} compact />
       </Band>
     );
   }
@@ -1001,10 +991,15 @@ class SectionBoundary extends React.Component {
 
 const LazyMount = memo(({ children, minHeight = 360, onShow }) => {
   const [ref, seen] = useInView(observeNear);
-  useEffect(() => { if (seen) onShow?.(); }, [seen, onShow]);
+  useEffect(() => {
+    if (!seen) return;
+    onShow?.();
+    const id = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => cancelAnimationFrame(id);
+  }, [seen, onShow]);
   return (
-    <div ref={ref} className="nb-sec" style={seen ? undefined : { minHeight }}>
-      {seen ? <div className="hp-fade-in">{children}</div> : null}
+    <div ref={ref} style={seen ? undefined : { minHeight }}>
+      {seen ? <div className="nb-in">{children}</div> : null}
     </div>
   );
 });
@@ -1027,273 +1022,158 @@ const ConnectionBanner = memo(({ language }) => {
     <div
       role="status"
       aria-live="polite"
-      className="nb-card hp-banner-in fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-[1090] flex max-w-[92vw] items-center gap-2.5 px-4 py-2.5 text-sm font-bold"
+      className={`${CARD} nb-in fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-[1090] flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 px-4 py-2.5 text-sm font-bold`}
     >
-      <Icon aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${online ? 'nb-ic' : 'text-[color:var(--nb-rose)]'}`} />
+      <Icon aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${online ? 'text-emerald-600' : 'text-rose-500'}`} />
       <span className="truncate">{tr(language, online ? 'backOnline' : 'offlineTitle')}</span>
     </div>
   );
 });
 
-const CardFooter = memo(({ label }) => (
-  <div className="nb-line mt-auto flex items-center justify-between gap-3 border-t-2 pt-3">
-    <span className="truncate text-sm font-bold">{label}</span>
-    <span aria-hidden="true" className="nb-chip h-8 w-8 transition-transform duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none [@media(hover:hover)]:group-hover:translate-x-1 rtl:[@media(hover:hover)]:group-hover:-translate-x-1">
-      <FiArrowRight className="h-4 w-4 rtl:rotate-180" />
-    </span>
-  </div>
+const NoProductsIllustration = memo(({ className = '' }) => (
+  <svg
+    viewBox="0 0 320 240"
+    role="presentation"
+    aria-hidden="true"
+    focusable="false"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <ellipse cx="160" cy="216" rx="108" ry="10" fill="#000" opacity=".12" />
+    <circle cx="160" cy="112" r="88" fill="#39ff88" opacity=".22" />
+    <circle cx="160" cy="112" r="100" fill="none" stroke="#39ff88" strokeWidth="3" strokeDasharray="1 11" strokeLinecap="round" />
+
+    <g className="nb-twinkle">
+      <path d="M262 62l4 11 11 4-11 4-4 11-4-11-11-4 11-4z" fill="#fbbf24" stroke="#000" strokeWidth="2" strokeLinejoin="round" />
+    </g>
+    <g className="nb-twinkle" style={{ animationDelay: '-1.2s' }}>
+      <path d="M58 70l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#39ff88" stroke="#000" strokeWidth="2" strokeLinejoin="round" />
+    </g>
+    <circle cx="282" cy="140" r="4" fill="#39ff88" stroke="#000" strokeWidth="2" />
+    <circle cx="40" cy="150" r="3.5" fill="#fbbf24" stroke="#000" strokeWidth="2" />
+
+    <g>
+      <rect x="86" y="84" width="124" height="80" rx="9" fill="#000" />
+      <rect x="80" y="78" width="124" height="80" rx="9" fill="#fff" stroke="#000" strokeWidth="3" />
+      <rect x="90" y="88" width="104" height="60" rx="5" fill="#ecfdf5" stroke="#000" strokeWidth="2" />
+      <rect x="100" y="98" width="46" height="6" rx="3" fill="#000" opacity=".16" />
+      <rect x="100" y="110" width="30" height="6" rx="3" fill="#000" opacity=".1" />
+      <rect x="146" y="112" width="38" height="28" rx="6" fill="none" stroke="#059669" strokeWidth="2.5" strokeDasharray="5 5" strokeLinecap="round" />
+      <path d="M165 119v14M158 126h14" stroke="#059669" strokeWidth="3" strokeLinecap="round" />
+      <path d="M70 158h144l-6 11a8 8 0 0 1-7 4H83a8 8 0 0 1-7-4z" fill="#39ff88" stroke="#000" strokeWidth="3" strokeLinejoin="round" />
+      <rect x="127" y="158" width="30" height="5" rx="2.5" fill="#000" opacity=".25" />
+    </g>
+
+    <g className="nb-float">
+      <rect x="208" y="104" width="52" height="94" rx="11" fill="#000" />
+      <rect x="202" y="98" width="52" height="94" rx="11" fill="#fbbf24" stroke="#000" strokeWidth="3" />
+      <rect x="208" y="109" width="40" height="72" rx="5" fill="#fff" stroke="#000" strokeWidth="2" />
+      <rect x="219" y="102" width="18" height="3.5" rx="1.75" fill="#000" />
+      <circle cx="228" cy="132" r="11" fill="#39ff88" stroke="#000" strokeWidth="2.5" />
+      <path d="M223 132l4 4 7-8" fill="none" stroke="#000" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="214" y="152" width="28" height="5" rx="2.5" fill="#000" opacity=".16" />
+      <rect x="219" y="162" width="18" height="5" rx="2.5" fill="#000" opacity=".1" />
+    </g>
+
+    <g className="nb-float-b">
+      <path d="M112 186l22 22" stroke="#000" strokeWidth="9" strokeLinecap="round" />
+      <path d="M112 186l22 22" stroke="#fbbf24" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="96" cy="172" r="22" fill="#fff" fillOpacity=".92" stroke="#000" strokeWidth="3.5" />
+      <path d="M84 164a15 15 0 0 1 9-7" fill="none" stroke="#39ff88" strokeWidth="3" strokeLinecap="round" />
+      <path d="M87 173h18" stroke="#000" strokeWidth="3.5" strokeLinecap="round" />
+    </g>
+  </svg>
 ));
 
-const ART_COLORS = {
-  light: { bd: ['#FFFFFF', '#D1D5DB'], sd: ['#34D399', '#047857'], sc: ['#6EE7B7', '#059669'] },
-  dark: { bd: ['#4B4B4B', '#2C2C2C'], sd: ['#39FF88', '#17C964'], sc: ['#1F1F1F', '#0F0F0F'] },
-};
-
-const ArtDefs = ({ p, darkMode }) => {
-  const c = ART_COLORS[darkMode ? 'dark' : 'light'];
-  return (
-    <defs>
-      <linearGradient id={`${p}bd`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c.bd[0]} /><stop offset="1" stopColor={c.bd[1]} /></linearGradient>
-      <linearGradient id={`${p}sd`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c.sd[0]} /><stop offset="1" stopColor={c.sd[1]} /></linearGradient>
-      <linearGradient id={`${p}sc`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c.sc[0]} /><stop offset="1" stopColor={c.sc[1]} /></linearGradient>
-    </defs>
-  );
-};
-
-const DEVICE_KINDS = [
-  ['laptop', /laptop|notebook|macbook|computer|pc\b/i],
-  ['tablet', /tablet|ipad|tab\b/i],
-  ['watch', /watch|band|wearable/i],
-  ['audio', /head|ear|airpod|speaker|audio|buds/i],
-];
-const kindOf = (text) => (DEVICE_KINDS.find(([, re]) => re.test(text)) || ['phone'])[0];
-
-const ProductFallbackArt = memo(({ name, categoryName, label, darkMode }) => {
-  const p = useId().replace(/:/g, '');
-  const kind = kindOf(`${name || ''} ${categoryName || ''}`);
-  const body = `url(#${p}bd)`, side = `url(#${p}sd)`, screen = `url(#${p}sc)`;
-  const neon = darkMode ? '#39FF88' : '#34D399';
-  return (
-    <svg viewBox="0 0 200 150" className="h-full w-full p-3" role="img" aria-label={name || label} focusable="false">
-      <ArtDefs p={p} darkMode={darkMode} />
-      <ellipse cx="100" cy="132" rx="62" ry="8" fill={darkMode ? '#000' : '#064E3B'} opacity={darkMode ? 0.4 : 0.16} />
-      {kind === 'phone' && (
-        <g transform="translate(70 14)">
-          <rect x="6" y="7" width="60" height="108" rx="13" fill={side} />
-          <rect width="60" height="108" rx="13" fill={body} />
-          <rect x="4" y="4" width="52" height="100" rx="10" fill={screen} />
-          <rect x="22" y="8" width="16" height="4" rx="2" fill="#022C22" />
-          <rect x="12" y="24" width="36" height="7" rx="3.5" fill={darkMode ? neon : '#fff'} opacity="0.9" />
-          <rect x="12" y="62" width="36" height="28" rx="8" fill="#fff" opacity="0.25" />
-        </g>
-      )}
-      {kind === 'laptop' && (
-        <g transform="translate(34 24)">
-          <rect x="5" y="6" width="126" height="78" rx="9" fill={side} />
-          <rect width="126" height="78" rx="9" fill={body} />
-          <rect x="5" y="5" width="116" height="68" rx="6" fill={screen} />
-          <rect x="14" y="14" width="46" height="7" rx="3.5" fill={darkMode ? neon : '#fff'} opacity="0.9" />
-          <rect x="-10" y="84" width="146" height="12" rx="6" fill={body} />
-          <rect x="52" y="84" width="22" height="4" rx="2" fill={darkMode ? neon : '#6EE7B7'} />
-        </g>
-      )}
-      {kind === 'tablet' && (
-        <g transform="translate(46 18)">
-          <rect x="6" y="6" width="100" height="100" rx="14" fill={side} />
-          <rect width="100" height="100" rx="14" fill={body} />
-          <rect x="5" y="5" width="90" height="90" rx="10" fill={screen} />
-          <rect x="16" y="18" width="40" height="8" rx="4" fill={darkMode ? neon : '#fff'} opacity="0.9" />
-          <rect x="16" y="56" width="26" height="24" rx="6" fill="#fff" opacity="0.25" />
-        </g>
-      )}
-      {kind === 'watch' && (
-        <g transform="translate(70 6)">
-          <rect x="14" y="0" width="32" height="30" rx="6" fill={side} />
-          <rect x="14" y="94" width="32" height="30" rx="6" fill={side} />
-          <rect y="0" width="56" height="62" rx="18" fill={body} />
-          <rect x="5" y="5" width="46" height="52" rx="13" fill={screen} />
-          <circle cx="28" cy="31" r="13" fill="none" stroke={darkMode ? neon : '#fff'} strokeWidth="3" opacity="0.9" />
-        </g>
-      )}
-      {kind === 'audio' && (
-        <g transform="translate(40 14)">
-          <path d="M12 66V50a48 48 0 0196 0v16" fill="none" stroke={body} strokeWidth="8" strokeLinecap="round" />
-          <rect x="-3" y="58" width="26" height="46" rx="12" fill={body} />
-          <rect x="3" y="70" width="14" height="30" rx="7" fill={screen} />
-          <rect x="97" y="58" width="26" height="46" rx="12" fill={body} />
-          <rect x="103" y="70" width="14" height="30" rx="7" fill={screen} />
-        </g>
-      )}
+const ImageFallback = memo(({ label, compact = false }) => (
+  <div
+    role="img"
+    aria-label={label}
+    className="nb-in absolute inset-0 flex flex-col items-center justify-center gap-1 overflow-hidden bg-[var(--hs-soft)] [contain:layout_paint]"
+  >
+    <span
+      aria-hidden="true"
+      className="absolute inset-0 opacity-[.14] [background-image:radial-gradient(var(--hs-line)_1px,transparent_1.6px)] [background-size:14px_14px]"
+    />
+    <span
+      aria-hidden="true"
+      className="absolute left-1/2 top-1/2 aspect-square w-3/4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-300/30 blur-2xl"
+    />
+    <svg
+      viewBox="0 0 160 130"
+      aria-hidden="true"
+      focusable="false"
+      className={`nb-float relative w-auto ${compact ? 'h-3/4' : 'h-3/5 max-h-56'}`}
+    >
+      <ellipse cx="80" cy="121" rx="46" ry="5" className="fill-black/15" />
+      <rect x="40" y="30" width="96" height="78" rx="14" className="[fill:var(--hs-sh)]" />
+      <rect x="32" y="22" width="96" height="78" rx="14" className="[fill:var(--hs-card)] [stroke-width:3] [stroke:var(--hs-line)]" />
+      <rect x="43" y="33" width="28" height="6" rx="3" className="fill-slate-400/50" />
+      <rect x="75" y="33" width="14" height="6" rx="3" className="fill-slate-400/30" />
+      <circle cx="106" cy="48" r="9" className="fill-[#fbbf24] stroke-black [stroke-width:3]" />
+      <path d="M37 93 L65 62 L83 80 L97 66 L123 93 Z" className="fill-[#39ff88] stroke-black [stroke-linejoin:round] [stroke-width:3]" />
+      <path d="M65 62 L72 70 L65 74 L58 70 Z" className="fill-white/60" />
+      <circle cx="127" cy="97" r="15" className="fill-white stroke-black [stroke-width:3]" />
+      <path d="M120 104 L134 90" fill="none" className="stroke-rose-500 [stroke-linecap:round] [stroke-width:3.5]" />
+      <path d="M18 40 L20.5 46.5 L27 49 L20.5 51.5 L18 58 L15.5 51.5 L9 49 L15.5 46.5 Z" className="nb-twinkle fill-[#39ff88] stroke-black [stroke-linejoin:round] [stroke-width:2]" />
+      <path d="M142 14 L144 19 L149 21 L144 23 L142 28 L140 23 L135 21 L140 19 Z" className="nb-twinkle fill-[#fbbf24] stroke-black [stroke-linejoin:round] [stroke-width:1.5]" />
     </svg>
-  );
-});
-
-const Sparkle = ({ x, y, s = 1, fill, className }) => (
-  <path
-    className={className}
-    transform={`translate(${x} ${y}) scale(${s})`}
-    d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z"
-    fill={fill}
-  />
-);
-
-const EmptyArt = memo(({ kind, darkMode }) => {
-  const p = useId().replace(/:/g, '');
-  const accent = darkMode ? '#39FF88' : '#10B981';
-  const accentDeep = darkMode ? '#17C964' : '#047857';
-  const accentSoft = darkMode ? '#39FF88' : '#6EE7B7';
-  const surface = darkMode ? '#2E2E2E' : '#FFFFFF';
-  const surfaceLow = darkMode ? '#1E1E1E' : '#ECFDF5';
-  const stroke = darkMode ? '#4B4B4B' : '#A7F3D0';
-  const ink = '#022C22';
-  const orange = darkMode ? '#FB923C' : '#F97316';
-  return (
-    <svg viewBox="0 0 240 180" className="h-40 w-auto sm:h-48" role="img" aria-hidden="true" focusable="false">
-      <defs>
-        <radialGradient id={`${p}glow`} cx="50%" cy="50%" r="50%">
-          <stop offset="0" stopColor={accent} stopOpacity={darkMode ? 0.28 : 0.3} />
-          <stop offset="1" stopColor={accent} stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={`${p}body`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={surface} />
-          <stop offset="1" stopColor={surfaceLow} />
-        </linearGradient>
-        <linearGradient id={`${p}acc`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={accentSoft} />
-          <stop offset="1" stopColor={accentDeep} />
-        </linearGradient>
-      </defs>
-
-      <circle cx="120" cy="88" r="86" fill={`url(#${p}glow)`} />
-      <circle cx="120" cy="88" r="70" fill="none" stroke={stroke} strokeWidth="1.5" strokeDasharray="2 7" strokeLinecap="round" />
-      <ellipse cx="120" cy="156" rx="64" ry="7" fill={darkMode ? '#000' : '#064E3B'} opacity={darkMode ? 0.45 : 0.14} />
-
-      {kind === 'shops' ? (
-        <g>
-          <g className="hp-float">
-            <rect x="58" y="42" width="124" height="14" rx="7" fill={`url(#${p}acc)`} />
-            <rect x="62" y="54" width="116" height="26" fill={accent} />
-            <rect x="91" y="54" width="29" height="26" fill={surface} />
-            <rect x="149" y="54" width="29" height="26" fill={surface} />
-            <circle cx="76.5" cy="80" r="14.5" fill={accent} />
-            <circle cx="105.5" cy="80" r="14.5" fill={surface} />
-            <circle cx="134.5" cy="80" r="14.5" fill={accent} />
-            <circle cx="163.5" cy="80" r="14.5" fill={surface} />
-            <rect x="66" y="82" width="108" height="64" rx="8" fill={`url(#${p}body)`} stroke={stroke} strokeWidth="2" />
-            <path d="M66 94h108" stroke={stroke} strokeWidth="2" />
-            <rect x="108" y="102" width="24" height="44" rx="5" fill={`url(#${p}acc)`} />
-            <circle cx="127" cy="125" r="1.8" fill={ink} />
-            <rect x="76" y="102" width="24" height="22" rx="5" fill={accentSoft} opacity={darkMode ? 0.25 : 0.55} stroke={stroke} strokeWidth="1.5" />
-            <rect x="140" y="102" width="24" height="22" rx="5" fill={accentSoft} opacity={darkMode ? 0.25 : 0.55} stroke={stroke} strokeWidth="1.5" />
-            <path d="M81 110l9-3M81 117l12-4" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
-          </g>
-          <g className="hp-float-slow">
-            <rect x="150" y="14" width="46" height="26" rx="13" fill={surface} stroke={stroke} strokeWidth="2" />
-            <path d="M166 40l-2 8 9-8z" fill={surface} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
-            <path d="M169 27.5c0-2.2-1.7-3.5-3.4-3.5-1.4 0-2.4.8-2.8 1.6-.4-.8-1.4-1.6-2.8-1.6-1.7 0-3.4 1.3-3.4 3.5 0 3 6.2 6.5 6.2 6.5s6.2-3.5 6.2-6.5z" transform="translate(7 0)" fill={orange} />
-          </g>
-          <g className="hp-float-slow">
-            <rect x="34" y="104" width="22" height="42" rx="6" fill="none" />
-            <path d="M44 146v-18" stroke={accentDeep} strokeWidth="3" strokeLinecap="round" />
-            <path d="M44 132c-10-1-14-8-13-16 9 0 14 6 13 16z" fill={accent} />
-            <path d="M44 128c8-1 13-7 12-14-8 0-13 5-12 14z" fill={accentDeep} />
-            <path d="M36 146h16l-2 10H38z" fill={orange} />
-          </g>
-        </g>
-      ) : (
-        <g>
-          <g className="hp-float-slow">
-            <g transform="rotate(-9 78 100)">
-              <rect x="48" y="70" width="64" height="62" rx="10" fill={`url(#${p}body)`} stroke={stroke} strokeWidth="2" />
-              <rect x="56" y="78" width="48" height="26" rx="6" fill={accentSoft} opacity={darkMode ? 0.22 : 0.6} />
-              <circle cx="70" cy="91" r="6" fill={accent} />
-              <path d="M62 102l10-8 8 6 9-9 7 11z" fill={accentDeep} opacity="0.55" />
-              <rect x="56" y="110" width="34" height="5" rx="2.5" fill={stroke} />
-              <rect x="56" y="119" width="22" height="5" rx="2.5" fill={stroke} />
-            </g>
-          </g>
-          <g className="hp-float">
-            <rect x="92" y="22" width="64" height="116" rx="15" fill={`url(#${p}acc)`} />
-            <rect x="89" y="18" width="64" height="116" rx="15" fill={`url(#${p}body)`} stroke={ink} strokeWidth="2.5" />
-            <rect x="95" y="25" width="52" height="102" rx="10" fill={darkMode ? '#141414' : '#F0FDF4'} />
-            <rect x="109" y="29" width="24" height="5" rx="2.5" fill={ink} />
-            <rect x="101" y="42" width="40" height="8" rx="4" fill={accent} />
-            <rect x="101" y="56" width="26" height="5" rx="2.5" fill={stroke} />
-            <rect x="101" y="70" width="18" height="18" rx="5" fill={accentSoft} opacity={darkMode ? 0.4 : 0.7} />
-            <rect x="123" y="70" width="18" height="18" rx="5" fill={accent} opacity="0.85" />
-            <rect x="101" y="94" width="40" height="22" rx="7" fill={accent} opacity={darkMode ? 0.18 : 0.14} stroke={accent} strokeWidth="1.5" strokeDasharray="3 4" />
-            <path d="M121 99v12M115 105h12" stroke={accentDeep} strokeWidth="2.5" strokeLinecap="round" />
-          </g>
-          <g className="hp-float">
-            <circle cx="168" cy="112" r="17" fill={surface} fillOpacity={darkMode ? 0.92 : 0.85} stroke={ink} strokeWidth="2.5" />
-            <circle cx="168" cy="112" r="11" fill="none" stroke={accent} strokeWidth="2" opacity="0.6" />
-            <path d="M180 124l12 12" stroke={ink} strokeWidth="5" strokeLinecap="round" />
-            <path d="M180 124l12 12" stroke={accent} strokeWidth="2" strokeLinecap="round" />
-            <path d="M163 112h10" stroke={accentDeep} strokeWidth="2.5" strokeLinecap="round" />
-          </g>
-        </g>
-      )}
-
-      <Sparkle x={36} y={52} s={0.9} fill={accent} className="hp-twinkle" />
-      <Sparkle x={204} y={78} s={0.7} fill={orange} className="hp-twinkle-b" />
-      <Sparkle x={196} y={142} s={0.55} fill={accent} className="hp-twinkle" />
-      <Sparkle x={52} y={156} s={0.5} fill={orange} className="hp-twinkle-b" />
-      <circle cx="212" cy="40" r="3" fill={accentSoft} className="hp-twinkle" />
-      <circle cx="26" cy="96" r="2.5" fill={accent} className="hp-twinkle-b" />
-    </svg>
-  );
-});
-
-const EmptyState = memo(({ kind, title, text, ctaLabel, to, darkMode }) => (
-  <div className="nb-dot hp-fade-in flex flex-col items-center gap-3 px-5 py-10 text-center sm:py-14">
-    <EmptyArt kind={kind} darkMode={darkMode} />
-    <h3 className="max-w-md text-lg font-bold [text-wrap:balance] sm:text-2xl">{title}</h3>
-    <p className="nb-muted max-w-md text-sm leading-relaxed sm:text-base">{text}</p>
-    {to && (
-      <Link to={to} className={`${btnCls(true)} mt-2`}>
-        {ctaLabel}
-        <FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-      </Link>
+    {!compact && (
+      <span aria-hidden="true" className="relative max-w-[90%] truncate text-[10px] font-bold uppercase tracking-wider text-[var(--hs-muted)] rtl:tracking-normal">
+        {label}
+      </span>
     )}
   </div>
 ));
 
-const RankBadge = memo(({ rank, language }) => (
-  <span
-    aria-hidden="true"
-    className="nb-chip absolute start-2.5 top-2.5 z-[2] h-8 min-w-[2rem] px-2 text-sm font-bold leading-none tabular-nums"
-  >
-    <span dir="ltr">#{num(language, rank)}</span>
-  </span>
-));
+const ProductImage = memo(({ raw, alt, label, eager = false, grayscale = false }) => {
+  const { src, failed, onError } = useResolvedImage(raw);
+  const imgRef = useRef(null);
+  const [loaded, setLoaded] = useState(false);
+  const handleLoad = useCallback(() => setLoaded(true), []);
+  useEffect(() => {
+    setLoaded(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
+  }, [src]);
+  if (!src || failed) return <ImageFallback label={label} />;
+  return (
+    <>
+      {!loaded && <span aria-hidden="true" className="nb-sk absolute inset-0" />}
+      <img
+        key={src}
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        width={CARD_IMG_SIZE}
+        height={CARD_IMG_SIZE}
+        decoding="async"
+        referrerPolicy="no-referrer"
+        draggable={false}
+        loading={eager ? 'eager' : 'lazy'}
+        fetchPriority={eager ? 'high' : 'low'}
+        onLoad={handleLoad}
+        onError={onError}
+        className={`absolute inset-0 m-auto block h-full w-full select-none object-contain object-center p-3 transition-[opacity,transform] duration-500 motion-reduce:transition-none sm:p-4 [@media(hover:hover)]:group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'} ${grayscale ? 'grayscale' : ''}`}
+      />
+    </>
+  );
+});
 
-const BENEFITS = [
-  [FiShield, 'trustShops'],
-  [FiTool, 'trustRepair'],
-  [FiTag, 'trustOffers'],
-  [FiMapPin, 'trustNearby'],
-];
-
-const BenefitsBar = memo(({ language }) => (
-  <section className={`nb-sec pt-8 sm:pt-12 ${LAZY_SECTION}`}>
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <Reveal>
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-          {BENEFITS.map(([Icon, key]) => (
-            <li key={key} className="nb-card flex items-center gap-3 p-4">
-              <span aria-hidden="true" className="nb-chip h-11 w-11">
-                <Icon className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <h3 className="truncate text-sm font-bold">{tr(language, `${key}Title`)}</h3>
-                <p className="nb-muted line-clamp-2 text-xs">{tr(language, `${key}Text`)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Reveal>
-    </div>
-  </section>
+const EmptyState = memo(({ icon: Icon, illustration: Art, title, text, ctaLabel, to }) => (
+  <div className="nb-in flex flex-col items-center gap-3 rounded-2xl border-[3px] border-dashed border-[var(--hs-line)] px-5 py-8 text-center sm:py-12">
+    {Art ? (
+      <Art className="h-44 w-auto max-w-full sm:h-56" />
+    ) : (
+      <span aria-hidden="true" className={`${CHIP} h-20 w-20 rounded-3xl`}><Icon className="h-10 w-10" /></span>
+    )}
+    <h3 className="max-w-md text-lg font-bold [text-wrap:balance] sm:text-2xl">{title}</h3>
+    <p className="max-w-md text-sm leading-relaxed text-[var(--hs-muted)] sm:text-base">{text}</p>
+    {to && (
+      <Link to={to} className={`${btnCls(true)} mt-2`}>
+        {ctaLabel}<FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+      </Link>
+    )}
+  </div>
 ));
 
 const CookieSwitch = memo(({ checked, onChange, disabled, label }) => (
@@ -1304,15 +1184,11 @@ const CookieSwitch = memo(({ checked, onChange, disabled, label }) => (
     aria-label={label}
     disabled={disabled}
     onClick={onChange}
-    className={`nb-bd nb-focus relative h-7 w-12 flex-shrink-0 cursor-pointer border-2 transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
-      checked ? 'bg-[color:var(--nb-btn)]' : 'bg-[color:var(--nb-gray)]'
-    }`}
+    className={`relative h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border-2 border-black transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS} ${checked ? 'bg-[#39ff88]' : 'bg-gray-200'}`}
   >
     <span
       aria-hidden="true"
-      className={`nb-bd absolute start-0.5 top-0.5 h-5 w-5 border-2 bg-[color:var(--nb-card)] transition-transform duration-200 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${
-        checked ? 'ltr:translate-x-5 rtl:-translate-x-5' : ''
-      }`}
+      className={`absolute start-0.5 top-0.5 h-5 w-5 rounded-full border-2 border-black bg-white transition-transform duration-200 motion-reduce:transition-none ${checked ? 'ltr:translate-x-5 rtl:-translate-x-5' : ''}`}
     />
   </button>
 ));
@@ -1354,7 +1230,7 @@ const CookieConsent = memo(({ language }) => {
     const prevFocus = document.activeElement;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    setScrollLock(true);
+    lenisInstance?.stop();
     primaryRef.current?.focus();
     const onKey = (e) => {
       if (e.key !== 'Tab') return;
@@ -1369,7 +1245,7 @@ const CookieConsent = memo(({ language }) => {
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
-      setScrollLock(false);
+      lenisInstance?.start();
       if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
     };
   }, [open]);
@@ -1388,31 +1264,32 @@ const CookieConsent = memo(({ language }) => {
   if (!open) return null;
 
   return (
-    <div className="hp-fade-in fixed inset-0 z-[1100] flex items-end justify-center bg-[color:var(--nb-scrim)] p-4 sm:items-center">
+    <div className="nb-in fixed inset-0 z-[1100] flex items-end justify-center bg-black/60 p-4 sm:items-center">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="nb-card nb-big hp-consent-in hp-sb max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain p-5 sm:p-6"
+        data-lenis-prevent
+        className={`${CARD} max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain p-5 sm:p-6`}
       >
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="nb-chip h-11 w-11">
+          <span aria-hidden="true" className={`${CHIP} h-11 w-11 rounded-xl`}>
             <RiCookieLine className="h-6 w-6" />
           </span>
-          <h2 id={titleId} className="text-xl font-bold uppercase sm:text-2xl"><span className="nb-hl nb-hl-on">{ctr(language, 'title')}</span></h2>
+          <h2 id={titleId} className="text-xl font-extrabold sm:text-2xl">{ctr(language, 'title')}</h2>
         </div>
 
-        <p id={descId} className="nb-muted mt-4 text-sm leading-relaxed sm:text-base">{ctr(language, 'text')}</p>
+        <p id={descId} className="mt-4 text-sm leading-relaxed text-[var(--hs-muted)] sm:text-base">{ctr(language, 'text')}</p>
 
         {custom && (
           <ul className="mt-5 space-y-3">
             {COOKIE_OPTIONS.map(([key, labelKey, descKey, locked]) => (
-              <li key={key} className="nb-gray nb-line hp-fade-in flex items-start justify-between gap-4 border-2 p-3">
+              <li key={key} className="nb-in flex items-start justify-between gap-4 rounded-xl border-2 border-[var(--hs-line)] bg-[var(--hs-soft)] p-3">
                 <div className="min-w-0">
                   <p className="text-sm font-bold">{ctr(language, labelKey)}</p>
-                  <p className="nb-muted mt-1 text-xs leading-relaxed">{ctr(language, descKey)}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--hs-muted)]">{ctr(language, descKey)}</p>
                 </div>
                 <CookieSwitch
                   label={ctr(language, labelKey)}
@@ -1445,305 +1322,47 @@ const CookieConsent = memo(({ language }) => {
   );
 });
 
-const dots = (base, dot) => ({
-  backgroundColor: base,
-  backgroundImage: `radial-gradient(${dot} 2px, transparent 2.5px)`,
-  backgroundSize: '18px 18px',
-});
-const grid = (base, line) => ({
-  backgroundColor: base,
-  backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px)`,
-  backgroundSize: '22px 22px',
-});
-const stripes = (base, line) => ({
-  backgroundColor: base,
-  backgroundImage: `repeating-linear-gradient(135deg, ${line} 0 2px, transparent 2px 14px)`,
-});
-
-const HERO_TONES = Object.freeze({
-  neon: {
-    style: dots('var(--nb-btn)', 'rgba(2,44,34,.16)'),
-    ink: 'text-emerald-950', soft: 'text-emerald-950/80', chip: 'bg-emerald-950 text-white',
-  },
-  deep: {
-    style: grid('#0b4a35', 'rgba(57,255,136,.16)'),
-    ink: 'text-white', soft: 'text-white/80', chip: 'bg-[#39ff88] text-emerald-950',
-  },
-  sun: {
-    style: stripes('#fbbf24', 'rgba(120,53,15,.16)'),
-    ink: 'text-amber-950', soft: 'text-amber-950/80', chip: 'bg-amber-950 text-white',
-  },
-});
-
-const HERO_WIDE = Object.freeze({
-  shops: {
-    to: '/shops', title: 'topShops', sub: 'shopsSubtitle', cta: 'viewAllShops',
-    light: { style: dots('#d1fae5', 'rgba(5,150,105,.28)'), ink: 'text-emerald-950', soft: 'text-emerald-900/80', chip: 'bg-emerald-950 text-white' },
-    dark: { style: dots('#0f2a20', 'rgba(57,255,136,.16)'), ink: 'text-white', soft: 'text-white/70', chip: 'bg-[#39ff88] text-emerald-950' },
-  },
-  track: {
-    to: '/track', title: 'trackTitle', sub: 'trackSub', cta: 'trackCta',
-    light: { style: stripes('#ecfccb', 'rgba(77,124,15,.16)'), ink: 'text-lime-950', soft: 'text-lime-900/80', chip: 'bg-lime-900 text-white' },
-    dark: { style: stripes('#1a2410', 'rgba(190,242,100,.12)'), ink: 'text-white', soft: 'text-white/70', chip: 'bg-lime-300 text-lime-950' },
-  },
-});
-
-const HERO_TILES = Object.freeze([
-  { key: 'deals', to: '/offers', Icon: FiZap, label: 'dealsTitle' },
-  { key: 'new', to: '/devices', Icon: FiStar, label: 'tabsTitle' },
-  { key: 'shops', to: '/shops', Icon: FiMapPin, label: 'viewAllShops' },
-  { key: 'repair', to: '/repair', Icon: FiTool, label: 'repairDevice' },
-  { key: 'track', to: '/track', Icon: FiTruck, label: 'trackTitle' },
-]);
-
-const hideBroken = (e) => { e.currentTarget.style.visibility = 'hidden'; };
-
-const TrackArt = memo(({ className }) => (
-  <svg className={className} viewBox="0 0 160 140" fill="none" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" focusable="false">
-    <rect x="14" y="28" width="132" height="98" rx="10" fill="#fff" stroke="#000" strokeWidth="3" />
-    <path d="M14 60h132M14 92h132M56 28v98M102 28v98" stroke="#e5e7eb" strokeWidth="3" />
-    <path d="M30 108C46 58 84 126 124 68" stroke="#0b4a35" strokeWidth="4" strokeDasharray="1 9" />
-    <circle cx="30" cy="108" r="7" fill="#fbbf24" stroke="#000" strokeWidth="3" />
-    <rect x="62" y="74" width="32" height="28" rx="3" fill="#fbbf24" stroke="#000" strokeWidth="3" />
-    <path d="M78 74v28M62 86h32" stroke="#000" strokeWidth="3" />
-    <path d="M126 10a16 16 0 0 1 16 16c0 14-16 40-16 40S110 40 110 26a16 16 0 0 1 16-16z" fill="#10b981" stroke="#000" strokeWidth="3" />
-    <circle cx="126" cy="26" r="5.5" fill="#fff" stroke="#000" strokeWidth="3" />
-  </svg>
-));
-
-const HeroTall = memo(({ to, tone, title, sub, cta, badge, image, art, eager }) => {
-  const v = HERO_TONES[tone];
-  return (
-    <Link
-      to={to}
-      draggable={false}
-      style={v.style}
-      className="nb-card nb-lift nb-focus group relative flex h-full w-[15.5rem] flex-none snap-start flex-col overflow-hidden p-4 sm:w-[22rem] sm:p-6"
-    >
-      <div className="relative z-10 flex flex-col items-start gap-1.5 sm:gap-2">
-        {badge && (
-          <span className="rounded-md bg-black px-2 py-1 text-[11px] font-bold leading-none text-[#39ff88] sm:text-xs">{badge}</span>
-        )}
-        <h3 className={`text-2xl font-bold uppercase leading-[1.15] [text-wrap:balance] sm:text-4xl ${v.ink}`}>{title}</h3>
-        <p className={`line-clamp-3 text-xs font-semibold leading-snug sm:text-base ${v.soft}`}>{sub}</p>
-        <span className={`mt-1 inline-flex w-fit items-center gap-1.5 rounded-lg border-2 border-black px-3 py-1.5 text-xs font-bold sm:rounded-xl sm:border-[3px] sm:px-4 sm:py-2 sm:text-sm ${v.chip}`}>
-          {cta}
-          <FiArrowRight className="h-3.5 w-3.5 flex-shrink-0 rtl:rotate-180" aria-hidden="true" />
-        </span>
-      </div>
-      <div className="relative mt-3 min-h-0 flex-1 sm:mt-5">
-        {image ? (
-          <div className="absolute inset-0 grid place-items-center p-1 sm:p-3">
-            <img
-              src={image}
-              alt=""
-              width={320}
-              height={320}
-              loading={eager ? 'eager' : 'lazy'}
-              fetchPriority={eager ? 'high' : 'auto'}
-              decoding="async"
-              draggable={false}
-              referrerPolicy="no-referrer"
-              onError={hideBroken}
-              className="h-full w-full object-contain"
-            />
-          </div>
-        ) : (
-          <div aria-hidden="true" className="absolute inset-0">{art}</div>
-        )}
-      </div>
-    </Link>
-  );
-});
-
-const HeroWide = memo(({ cfg, art, language, darkMode }) => {
-  const v = darkMode ? cfg.dark : cfg.light;
-  return (
-    <Link
-      to={cfg.to}
-      draggable={false}
-      style={v.style}
-      className="nb-card nb-lift nb-focus group relative flex min-h-0 flex-1 flex-row items-center justify-between gap-3 overflow-hidden p-4 sm:p-6"
-    >
-      <div className="relative z-10 flex min-w-0 flex-col items-start gap-1 sm:gap-2">
-        <h3 className={`line-clamp-2 text-lg font-bold uppercase leading-tight sm:text-3xl ${v.ink}`}>{tr(language, cfg.title)}</h3>
-        <p className={`line-clamp-2 text-[11px] font-semibold leading-snug sm:text-base ${v.soft}`}>{tr(language, cfg.sub)}</p>
-        <span className={`mt-1 inline-flex w-fit items-center gap-1.5 rounded-lg border-2 border-black px-2.5 py-1 text-xs font-bold sm:rounded-xl sm:border-[3px] sm:px-4 sm:py-2 sm:text-sm ${v.chip}`}>
-          {tr(language, cfg.cta)}
-          <FiArrowRight className="h-3.5 w-3.5 flex-shrink-0 rtl:rotate-180" aria-hidden="true" />
-        </span>
-      </div>
-      <div aria-hidden="true" className="flex h-20 w-20 flex-none items-center justify-center sm:h-36 sm:w-36">{art}</div>
-    </Link>
-  );
-});
-
-const HeroRail = memo(({ children, label, prevLabel, nextLabel, isAr }) => {
-  const ref = useRef(null);
-  const scrollBy = useCallback((dir) => {
-    const el = ref.current;
-    if (!el) return;
-    el.scrollBy({ left: dir * (isAr ? -1 : 1) * el.clientWidth * 0.7, behavior: prefersReduced() ? 'auto' : 'smooth' });
-  }, [isAr]);
-  const arrow = 'nb-btn nb-btn-a nb-focus absolute top-[calc(50%-1.25rem)] z-10 hidden h-10 w-10 !rounded-full !p-0 sm:inline-flex';
-  return (
-    <div className="relative">
-      <div
-        ref={ref}
-        role="group"
-        aria-roledescription="carousel"
-        aria-label={label}
-        className="hp-hs flex h-[27rem] snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 pb-3 pt-1 sm:h-[35rem] sm:gap-5 sm:px-6"
-      >
-        {children}
-      </div>
-      <button type="button" aria-label={prevLabel} onClick={() => scrollBy(-1)} className={`${arrow} start-3`}>
-        <FiChevronLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
-      </button>
-      <button type="button" aria-label={nextLabel} onClick={() => scrollBy(1)} className={`${arrow} end-3`}>
-        <FiChevronRight className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
-      </button>
-    </div>
-  );
-});
-
-const HeroTiles = memo(({ language }) => (
-  <ul className="hp-hs flex gap-3 overflow-x-auto px-4 pb-4 pt-4 sm:grid sm:grid-cols-5 sm:gap-5 sm:overflow-visible sm:px-6 sm:pt-6">
-    {HERO_TILES.map(({ key, to, Icon, label }) => (
-      <li key={key} className="w-24 flex-none sm:w-auto">
-        <Link
-          to={to}
-          draggable={false}
-          style={{ backgroundColor: 'var(--nb-btn)', color: 'var(--nb-on)' }}
-          className="nb-card nb-lift nb-focus flex h-full flex-col items-center gap-2 px-2 pb-3 pt-4 text-center sm:flex-row sm:justify-center sm:gap-3 sm:px-4 sm:py-5 sm:text-start"
-        >
-          <span className="grid h-12 w-12 flex-none place-items-center rounded-full border-[3px] border-black bg-white text-emerald-950 sm:h-14 sm:w-14">
-            <Icon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
-          </span>
-          <span className="line-clamp-2 text-xs font-bold leading-tight sm:text-base">{tr(language, label)}</span>
-        </Link>
-      </li>
-    ))}
-  </ul>
-));
-
-const HomeHero = memo(({ language, darkMode, dealImage, newImage, topPercent }) => {
-  const isAr = language === 'ar';
-  const label = tr(language, 'heroLabel');
-  return (
-    <section aria-label={label} className="nb-sec relative">
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-32 border-b-[3px] border-[color:var(--nb-bd)] bg-[color:var(--nb-btn)] sm:h-48" />
-      <div className="relative mx-auto w-full max-w-[120rem] pt-4 sm:pt-6">
-        <HeroRail label={label} prevLabel={tr(language, 'prev')} nextLabel={tr(language, 'next')} isAr={isAr}>
-          <HeroTall
-            to="/offers"
-            tone="neon"
-            badge={tr(language, 'heroBadge')}
-            title={topPercent > 0 ? tr(language, 'heroUpTo', { p: num(language, topPercent) }) : tr(language, 'heroDealsTitle')}
-            sub={tr(language, 'heroDealsSub')}
-            cta={tr(language, 'heroDealsCta')}
-            image={dealImage}
-            art={<IsoIllustration type="offersCard" onGreen={false} darkMode={darkMode} className="h-full w-full" />}
-            eager
-          />
-          <HeroTall
-            to="/repair"
-            tone="deep"
-            title={tr(language, 'repairDevice')}
-            sub={tr(language, 'repairDescription')}
-            cta={tr(language, 'bookRepair')}
-            art={<IsoIllustration type="repairCard" onGreen={false} darkMode={darkMode} className="h-full w-full" />}
-          />
-          <HeroTall
-            to="/devices"
-            tone="sun"
-            title={tr(language, 'heroNewTitle')}
-            sub={tr(language, 'heroNewSub')}
-            cta={tr(language, 'heroNewCta')}
-            image={newImage}
-            art={<ProductFallbackArt name="" categoryName="" label={tr(language, 'deviceLabel')} darkMode={darkMode} />}
-          />
-          <div className="flex h-full w-[19rem] flex-none snap-start flex-col gap-3 sm:w-[34rem] sm:gap-5">
-            <HeroWide
-              cfg={HERO_WIDE.shops}
-              language={language}
-              darkMode={darkMode}
-              art={<StorefrontIllustration className="h-full w-auto max-w-full" />}
-            />
-            <HeroWide
-              cfg={HERO_WIDE.track}
-              language={language}
-              darkMode={darkMode}
-              art={<TrackArt className="h-full w-full" />}
-            />
-          </div>
-        </HeroRail>
-        <HeroTiles language={language} />
-      </div>
-    </section>
-  );
-});
-
-const CategoryTile = memo(({ category, count, showCount, index, language, darkMode }) => {
+const CategoryTile = memo(({ category, count, showCount, language }) => {
   const id = safeId(category.id);
   const Icon = useMemo(() => categoryIconFor(category.name), [category.name]);
-  const tone = CAT_TONES[darkMode ? 'dark' : 'light'][index % CAT_TONES.light.length];
   if (!id) return null;
   return (
-    <div
-      style={{ '--i': Math.min(index, 8) }}
-      className="hp-tile w-28 shrink-0 snap-start sm:w-36 lg:w-auto lg:min-w-0 lg:flex-1"
+    <Link
+      to={`/products/category/${id}`}
+      aria-label={category.name}
+      className={`group flex w-24 shrink-0 snap-start flex-col items-center gap-2.5 rounded-2xl text-center outline-none sm:w-28 ${FOCUS}`}
     >
-      <Link
-        to={`/products/category/${id}`}
-        aria-label={category.name}
-        className="nb-focus group flex w-full flex-col items-center gap-3 p-1 text-center"
-      >
-        <span
-          style={{ backgroundColor: tone.bg, color: tone.fg }}
-          className="nb-card nb-lift relative grid h-24 w-24 place-items-center overflow-hidden sm:h-28 sm:w-28"
-        >
-          <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
-            <circle cx="82" cy="18" r="28" fill="currentColor" opacity="0.14" />
-            <circle cx="14" cy="88" r="22" fill="currentColor" opacity="0.1" />
-            <path d="M20 22l2.2 5.2 5.3.4-4 3.6 1.3 5.3-4.8-3-4.8 3 1.3-5.3-4-3.6 5.3-.4z" fill="currentColor" opacity="0.5" />
-            <circle cx="84" cy="80" r="3" fill="currentColor" opacity="0.5" />
-            <circle cx="70" cy="90" r="2" fill="currentColor" opacity="0.35" />
-          </svg>
-          <span
-            className="nb-bd relative grid h-14 w-14 place-items-center rounded-2xl border-2 bg-[color:var(--nb-card)] [box-shadow:var(--nb-sh2)] transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none sm:h-16 sm:w-16 [@media(hover:hover)]:group-hover:-rotate-6 [@media(hover:hover)]:group-hover:scale-110"
-          >
-            <Icon aria-hidden="true" strokeWidth={2.2} className="h-8 w-8 sm:h-9 sm:w-9" />
-          </span>
+      <span className={`${RING} text-[var(--hs-accent)]`}>
+        <Icon aria-hidden="true" className="h-9 w-9 transition-transform duration-300 motion-reduce:transition-none sm:h-10 sm:w-10 [@media(hover:hover)]:group-hover:scale-110" />
+      </span>
+      <span className="line-clamp-1 w-full text-xs font-bold sm:text-sm">{category.name}</span>
+      {showCount && (
+        <span className="-mt-1.5 text-[10px] font-semibold text-[var(--hs-muted)]">
+          <span dir="ltr" className="tabular-nums">{count}</span> {tr(language, count === 1 ? 'homeItemSingular' : 'homeItemPlural')}
         </span>
-        <span className="line-clamp-1 w-full text-sm font-bold">{category.name}</span>
-        {showCount && (
-          <span className="nb-muted text-xs font-semibold">
-            <span dir="ltr" className="tabular-nums">{count}</span> {tr(language, count === 1 ? 'homeItemSingular' : 'homeItemPlural')}
-          </span>
-        )}
-      </Link>
-    </div>
+      )}
+    </Link>
   );
 });
 
-const CategorySection = memo(({ categories, counts, showCount, loading, failed, onRetry, retrying, language, darkMode }) => {
+const CategorySection = memo(({ categories, counts, showCount, loading, failed, onRetry, retrying, language }) => {
   const top = useMemo(
     () => [...categories].sort((a, b) => (counts[String(b.id)] || 0) - (counts[String(a.id)] || 0)).slice(0, CATEGORY_LIMIT),
     [categories, counts],
   );
+  const rowRef = useStagger(`${loading}:${failed}:${top.length}`);
   if (!loading && !failed && top.length === 0) return null;
   return (
-    <Band label={tr(language, 'homeCategoriesTitle')}>
+    <Band label={tr(language, 'homeCategoriesTitle')} className="!py-8 sm:!py-12">
       <StoreHead title={tr(language, 'homeCategoriesTitle')} subtitle={tr(language, 'homeCategoriesSub')} />
       {loading ? (
         <TileRowSkeleton />
       ) : failed && top.length === 0 ? (
         <ErrorState language={language} onRetry={onRetry} retrying={retrying} compact />
       ) : (
-        <div className="hp-sb -mx-4 flex snap-x gap-2 overflow-x-auto px-4 py-2 pb-5 sm:-mx-6 sm:px-6 lg:mx-0 lg:overflow-visible lg:px-0">
-          {top.map((c, i) => (
-            <CategoryTile key={c.id} category={c} index={i} count={counts[String(c.id)] || 0} showCount={showCount} language={language} darkMode={darkMode} />
+        <div ref={rowRef} className={TILE_ROW}>
+          {top.map((c) => (
+            <CategoryTile key={c.id} category={c} count={counts[String(c.id)] || 0} showCount={showCount} language={language} />
           ))}
         </div>
       )}
@@ -1751,75 +1370,158 @@ const CategorySection = memo(({ categories, counts, showCount, loading, failed, 
   );
 });
 
-const PromoBanner = memo(({ to, title, text, cta, scene, hot, variant, delay, darkMode }) => (
-  <Reveal variant={variant} delay={delay} className="h-full">
-    <Link
-      to={to}
-      className="nb-card nb-big nb-lift nb-focus group relative flex h-full min-h-[220px] items-center justify-between gap-4 overflow-hidden p-6 sm:min-h-[260px] sm:p-8"
-    >
-      <div className="relative z-[1] min-w-0 max-w-[62%]">
-        <h3 className="text-2xl font-bold uppercase leading-tight [text-wrap:balance] sm:text-3xl">
-          <span className="nb-hl nb-hl-on">{title}</span>
-        </h3>
-        <p className="nb-muted mt-3 line-clamp-3 text-sm sm:text-base">{text}</p>
-        <span className={`nb-btn ${hot ? 'nb-btn-hot' : 'nb-btn-a'} mt-5 min-h-11 px-5 text-sm [@media(hover:hover)]:group-hover:translate-x-1 rtl:[@media(hover:hover)]:group-hover:-translate-x-1`}>
-          {cta}<FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-        </span>
-      </div>
-      <div data-par aria-hidden="true" className="relative z-[1] w-[38%] max-w-[220px] shrink-0">
-        <div className="transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-105">
-          <IsoIllustration type={scene} onGreen={false} darkMode={darkMode} className="h-full w-full" />
-        </div>
-      </div>
-    </Link>
-  </Reveal>
-));
-
-const BannerSection = memo(({ darkMode, language }) => (
-  <Band label={tr(language, 'todayPrompt')} className="!py-8 sm:!py-12">
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:gap-8">
-      <PromoBanner
-        to="/repair" scene="repairCard" variant="start" delay={0} darkMode={darkMode}
-        title={tr(language, 'repairDevice')} text={tr(language, 'repairDescription')} cta={tr(language, 'bookRepair')}
-      />
-      <PromoBanner
-        to="/offers" scene="offersCard" hot variant="end" delay={120} darkMode={darkMode}
-        title={tr(language, 'latestOffers')} text={tr(language, 'offersDescription')} cta={tr(language, 'viewOffers')}
-      />
+const PromoBanner = memo(({ to, title, text, cta, tone, btnTone, Icon, BigIcon }) => (
+  <Link
+    to={to}
+    className={`${CARD} ${LIFT} group relative flex h-full min-h-[240px] items-center justify-between gap-4 overflow-hidden !rounded-3xl p-6 outline-none sm:min-h-[280px] sm:p-9 ${tone} ${FOCUS}`}
+  >
+    <div className="relative z-[1] min-w-0 max-w-[64%]">
+      <span aria-hidden="true" className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border-[3px] border-black bg-white text-emerald-950 [box-shadow:calc(var(--dx)*3px)_3px_0_0_#000]">
+        <Icon className="h-5 w-5" />
+      </span>
+      <h3 className="text-2xl font-black leading-tight text-emerald-950 [text-wrap:balance] sm:text-4xl">{title}</h3>
+      <p className="mt-3 line-clamp-3 text-sm font-semibold leading-relaxed text-emerald-950/80 sm:text-base">{text}</p>
+      <span className={`${BTN} mt-5 px-5 ${btnTone}`}>
+        {cta}<FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+      </span>
     </div>
-  </Band>
+    <div aria-hidden="true" className="relative z-[1] grid w-[34%] max-w-[180px] shrink-0 place-items-center">
+      <span className="grid aspect-square w-full -rotate-6 place-items-center rounded-[2rem] border-[3px] border-black bg-white text-emerald-950 transition-transform duration-300 [box-shadow:calc(var(--dx)*6px)_6px_0_0_#000] motion-reduce:transition-none rtl:rotate-6 [@media(hover:hover)]:group-hover:rotate-0">
+        <BigIcon className="h-1/2 w-1/2" />
+      </span>
+    </div>
+  </Link>
 ));
 
-const ProductCard = memo(({ product, darkMode, language, isSaved, onSave, onAddToCart }) => {
-  const imgRef = useRef(null);
-  const [failed, setFailed] = useState(() => isImgBad(product.imageUrl));
-  const [loaded, setLoaded] = useState(() => isImgOk(product.imageUrl));
+const BannerSection = memo(({ language }) => {
+  const ref = useStagger('banners');
+  return (
+    <Band label={tr(language, 'todayPrompt')} className="!py-8 sm:!py-12">
+      <div ref={ref} className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:gap-8">
+        <PromoBanner
+          to="/repair" tone="nb-dots-g" btnTone="bg-white" Icon={FiTool} BigIcon={FiTool}
+          title={tr(language, 'repairDevice')} text={tr(language, 'repairDescription')} cta={tr(language, 'bookRepair')}
+        />
+        <PromoBanner
+          to="/offers" tone="nb-stripes-a" btnTone="bg-white" Icon={FiTag} BigIcon={FiTag}
+          title={tr(language, 'latestOffers')} text={tr(language, 'offersDescription')} cta={tr(language, 'viewOffers')}
+        />
+      </div>
+    </Band>
+  );
+});
+
+const CardDots = memo(({ count, active, lifted, onSelect, language }) => (
+  <div className={`pointer-events-none absolute inset-x-0 z-10 flex justify-center ${lifted ? 'bottom-9' : 'bottom-2'}`}>
+    <div role="group" className="pointer-events-auto flex items-center rounded-full bg-black/40 px-1">
+      {Array.from({ length: count }, (_, i) => (
+        <button
+          key={i}
+          type="button"
+          aria-label={tr(language, 'imageOf', { i: i + 1, n: count })}
+          aria-current={i === active ? 'true' : undefined}
+          onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSelect(i); }}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onSelect(i); }}
+          onKeyDown={(e) => e.stopPropagation()}
+          className={`flex h-6 cursor-pointer items-center px-[3px] outline-none ${FOCUS}`}
+        >
+          <span className={`block h-2 rounded-full border border-black transition-[width,background-color] duration-300 motion-reduce:transition-none ${i === active ? 'w-5 bg-[#39ff88]' : 'w-2 bg-white/90'}`} />
+        </button>
+      ))}
+    </div>
+  </div>
+));
+
+const ProductCard = memo(({ product, language, isSaved, onSave, onAddToCart, priority = false }) => {
+  const [cardRef, near] = useInView(observeOnce);
+  const [warm, setWarm] = useState(false);
+  const [active, setActive] = useState(0);
   const [btn, setBtn] = useState('idle');
   const timer = useRef();
   const mounted = useRef(true);
+  const touch = useRef(null);
+  const swiped = useRef(false);
+
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearTimeout(timer.current); }; }, []);
+
+  const { data: fetched, isLoading: detailLoading } = useQuery({
+    queryKey: homeImagesKey(product.id),
+    queryFn: ({ signal }) => fetchProductImages(product.id, signal),
+    enabled: product.id != null && ((near && product._images.length === 0) || (warm && product._images.length < 2)),
+    staleTime: IMAGES_STALE,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
+  const gallery = fetched && fetched.length > product._images.length ? fetched : product._images;
+  const count = gallery.length;
+  const idx = Math.min(active, Math.max(0, count - 1));
+  const raw = gallery[idx] || '';
+  const multi = count > 1;
+  const isRTL = languageDirection(language) === 'rtl';
+
+  const warmList = useMemo(
+    () => (warm && count > 1 ? gallery.slice(1).map((g) => resolveImageSrc(g)).filter(Boolean) : EMPTY_LIST),
+    [warm, gallery, count],
+  );
   useEffect(() => {
-    setFailed(isImgBad(product.imageUrl));
-    setLoaded(isImgOk(product.imageUrl));
-  }, [product.imageUrl]);
-  useEffect(() => {
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      markImg(product.imageUrl, 'ok');
-      setLoaded(true);
-    }
-  }, [product.imageUrl, failed]);
+    if (!warmList.length) return undefined;
+    return warmImages(warmList);
+  }, [warmList]);
 
   const id = safeId(product.id);
   const name = clean(product.name, 120) || tr(language, 'product');
+  const category = clean(product.categoryName, 40);
+  const shopName = clean(product.shopName, 40);
+  const condKey = COND_KEYS[product._cond];
   const out = typeof product.stock === 'number' && product.stock <= 0;
   const low = typeof product.stock === 'number' && product.stock > 0 && product.stock <= LOW_STOCK_LIMIT;
   const hasDiscount = product.saving > 0;
+  const percent = Math.round(product.discount);
   const hasRating = product.rating > 0;
-  const showImage = !!product.imageUrl && !failed;
 
-  const handleError = useCallback(() => { markImg(product.imageUrl, 'bad'); setFailed(true); }, [product.imageUrl]);
-  const handleLoad = useCallback(() => { markImg(product.imageUrl, 'ok'); setLoaded(true); }, [product.imageUrl]);
+  const arm = useCallback(() => setWarm(true), []);
+
+  const go = useCallback((d) => {
+    if (count > 1) setActive((idx + d + count) % count);
+  }, [idx, count]);
+
+  const goBack = useCallback(() => go(-1), [go]);
+  const goForward = useCallback(() => go(1), [go]);
+
+  const onTouchStart = useCallback((e) => {
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY };
+    swiped.current = false;
+    setWarm(true);
+  }, []);
+
+  const onTouchEnd = useCallback((e) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || count < 2) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy)) {
+      swiped.current = true;
+      go((dx < 0) !== isRTL ? 1 : -1);
+    }
+  }, [count, go, isRTL]);
+
+  const onKeyDown = useCallback((e) => {
+    if (count < 2) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(isRTL ? -1 : 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(isRTL ? 1 : -1); }
+  }, [count, go, isRTL]);
+
+  const handleLink = useCallback((e) => {
+    if (swiped.current) {
+      e.preventDefault();
+      swiped.current = false;
+    }
+  }, []);
+
   const handleSave = useCallback(() => onSave(product.id), [onSave, product.id]);
   const handleCart = useCallback(async () => {
     if (out || btn === 'adding') return;
@@ -1834,25 +1536,54 @@ const ProductCard = memo(({ product, darkMode, language, isSaved, onSave, onAddT
   }, [out, btn, onAddToCart, product]);
 
   const saveLabel = tr(language, isSaved ? 'saved' : 'save');
+  const carouselProps = multi ? { role: 'group', 'aria-roledescription': 'carousel', 'aria-label': name } : undefined;
 
   return (
-    <article aria-label={name} className="nb-card nb-lift group relative flex h-full min-w-0 flex-col overflow-hidden">
-      <div className={`nb-bd relative aspect-[5/4] w-full flex-shrink-0 overflow-hidden border-b-[3px] [contain:layout_paint] ${showImage ? 'bg-white' : 'nb-media'}`}>
-        {showImage ? (
-          <>
-            {!loaded && <div aria-hidden="true" className="nb-sk absolute inset-0" />}
-            <img
-              ref={imgRef}
-              src={product.imageUrl} alt={name} width={PRODUCT_IMG_W} height={PRODUCT_IMG_H}
-              loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer"
-              onLoad={handleLoad}
-              onError={handleError}
-              className={`absolute inset-0 h-full w-full object-contain p-4 transition-[opacity,transform] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'} ${out ? 'grayscale' : ''}`}
-            />
-          </>
+    <article ref={cardRef} aria-label={name} className={`${CARD} ${LIFT} group relative flex h-full min-w-0 flex-col overflow-hidden`}>
+      <div
+        {...carouselProps}
+        onPointerEnter={arm}
+        onFocus={arm}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        onKeyDown={onKeyDown}
+        className="relative z-[2] aspect-square w-full flex-shrink-0 touch-pan-y overflow-hidden border-b-[3px] border-[var(--hs-line)] bg-white [contain:layout_paint]"
+      >
+        {!raw && detailLoading ? (
+          <span aria-hidden="true" className="nb-sk absolute inset-0" />
         ) : (
-          <div className="absolute inset-0">
-            <ProductFallbackArt name={name} categoryName={product.categoryName} label={tr(language, 'deviceLabel')} darkMode={darkMode} />
+          <ProductImage
+            key={raw || 'none'}
+            raw={raw}
+            alt={name}
+            label={tr(language, 'imageUnavailable')}
+            eager={priority}
+            grayscale={out}
+          />
+        )}
+        {id && (
+          <Link
+            to={`/device/${id}`}
+            tabIndex={-1}
+            aria-hidden="true"
+            draggable={false}
+            onClick={handleLink}
+            className="absolute inset-0 z-[1]"
+          />
+        )}
+
+        {((hasDiscount && percent >= 1) || condKey) && (
+          <div className="pointer-events-none absolute start-2 top-2 z-10 flex flex-col items-start gap-1.5" dir="ltr">
+            {hasDiscount && percent >= 1 && (
+              <span className="inline-flex h-6 items-center rounded-md border-2 border-black bg-[#fbbf24] px-2 text-[11px] font-extrabold leading-none tabular-nums text-amber-950">
+                -{percent}%
+              </span>
+            )}
+            {condKey && (
+              <span className="inline-flex h-6 items-center rounded-md border-2 border-black bg-[#39ff88] px-2 text-[11px] font-extrabold leading-none text-emerald-950">
+                {tr(language, condKey)}
+              </span>
+            )}
           </div>
         )}
 
@@ -1862,66 +1593,92 @@ const ProductCard = memo(({ product, darkMode, language, isSaved, onSave, onAddT
           aria-pressed={isSaved}
           aria-label={saveLabel}
           title={saveLabel}
-          className="nb-btn nb-focus absolute end-2.5 top-2.5 z-10 h-9 w-9 !text-[color:var(--nb-ink)]"
+          className={`absolute end-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full border-2 border-black bg-white text-emerald-950 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#000] active:scale-95 ${FOCUS}`}
         >
-          <FiHeart key={String(isSaved)} aria-hidden="true" className={`h-4 w-4 ${isSaved ? 'hp-heart text-rose-500' : ''}`} fill={isSaved ? 'currentColor' : 'none'} />
+          <FiHeart key={String(isSaved)} aria-hidden="true" className={`h-4 w-4 ${isSaved ? 'nb-pop text-rose-500' : ''}`} fill={isSaved ? 'currentColor' : 'none'} />
         </button>
+
+        {multi && (
+          <>
+            <button type="button" onClick={goBack} aria-label={tr(language, 'prevImage')} className={`${ARROW} start-2`}>
+              <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+            </button>
+            <button type="button" onClick={goForward} aria-label={tr(language, 'nextImage')} className={`${ARROW} end-2`}>
+              <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+            </button>
+            <CardDots count={count} active={idx} lifted={out} onSelect={setActive} language={language} />
+            <span className="sr-only" aria-live="polite">{tr(language, 'imageOf', { i: idx + 1, n: count })}</span>
+          </>
+        )}
+
+        {out && (
+          <span className="absolute inset-x-0 bottom-0 z-10 bg-black/75 py-1.5 text-center text-xs font-bold text-white">
+            {tr(language, 'outOfStock')}
+          </span>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-3.5">
+        {(category || shopName) && (
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--hs-muted)]">
+            {category && <span className="line-clamp-1 font-bold text-emerald-700">{category}</span>}
+            {category && shopName && <span aria-hidden="true">•</span>}
+            {shopName && <span className="line-clamp-1">{shopName}</span>}
+          </p>
+        )}
+
+        <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-bold leading-snug" title={name}>
+          {id ? <Link to={`/device/${id}`} className={`outline-none after:absolute after:inset-0 after:z-[1] ${FOCUS}`}>{name}</Link> : name}
+        </h3>
+
+        {hasRating ? (
+          <p className="flex items-center gap-1 text-xs font-bold">
+            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-white" dir="ltr">
+              <span className="tabular-nums">{product.rating.toFixed(1)}</span>
+              <RiStarFill className="h-3 w-3" aria-hidden="true" />
+            </span>
+            {product.reviews > 0 && <span dir="ltr" className="font-medium tabular-nums text-[var(--hs-muted)]">({COUNT_FORMAT.format(product.reviews)})</span>}
+          </p>
+        ) : (
+          <p className="line-clamp-1 text-xs text-[var(--hs-muted)]">{product._snippet || tr(language, 'noProductDescription')}</p>
+        )}
+
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5" dir="ltr">
+          <p className="text-lg font-extrabold leading-tight tabular-nums">
+            <span className="sr-only">{hasDiscount ? `${tr(language, 'discountedPrice')}: ` : ''}</span>{money(product.finalPrice)}
+          </p>
+          {hasDiscount && (
+            <>
+              <p className="text-xs tabular-nums text-[var(--hs-muted)] line-through">
+                <span className="sr-only">{tr(language, 'originalPrice')}: </span>{money(product.price)}
+              </p>
+              {percent >= 1 && <p className="text-xs font-extrabold tabular-nums text-emerald-600">{percent}% {tr(language, 'off')}</p>}
+            </>
+          )}
+        </div>
+
+        {hasDiscount && (
+          <p className="text-xs font-semibold text-emerald-700">{tr(language, 'youSave', { value: money(product.saving) })}</p>
+        )}
+
+        {low && (
+          <p className="flex items-center gap-1.5 text-xs font-bold text-orange-600">
+            <FiAlertCircle className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+            <span>{tr(language, 'onlyLeft', { count: product.stock })}</span>
+          </p>
+        )}
 
         <button
           type="button"
           onClick={handleCart}
           disabled={out || btn === 'adding'}
           aria-label={tr(language, 'addToCart')}
-          title={tr(language, 'addToCart')}
-          className="nb-btn nb-btn-a nb-focus absolute bottom-2.5 end-2.5 z-10 h-10 w-10"
+          className={`${btnCls(true)} relative z-[2] mt-auto w-full !min-h-10 !py-2`}
         >
           {btn === 'adding' ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
-            : btn === 'added' ? <FiCheck aria-hidden="true" className="hp-pop h-5 w-5" strokeWidth={3} /> : <FiPlus aria-hidden="true" className="h-5 w-5" strokeWidth={3} />}
+            : btn === 'added' ? <FiCheck aria-hidden="true" className="nb-pop h-4 w-4" strokeWidth={3} /> : <FiPlus aria-hidden="true" className="h-4 w-4" strokeWidth={3} />}
+          <span className="truncate">{tr(language, 'addToCart')}</span>
         </button>
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3.5 sm:p-4">
-        <div className="min-w-0" dir="ltr">
-          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className={`truncate text-lg font-bold leading-tight tabular-nums sm:text-xl ${hasDiscount ? 'text-[color:var(--nb-warn)]' : ''}`}>
-              <span className="sr-only">{hasDiscount ? `${tr(language, 'discountedPrice')}: ` : ''}</span>{money(product.finalPrice)}
-            </span>
-            {hasDiscount && product.discount >= 1 && (
-              <span className="text-xs font-bold tabular-nums text-[color:var(--nb-warn)]">-{Math.round(product.discount)}%</span>
-            )}
-          </p>
-          {hasDiscount && (
-            <p className="nb-muted text-xs tabular-nums line-through">
-              <span className="sr-only">{tr(language, 'originalPrice')}: </span>{money(product.price)}
-            </p>
-          )}
-        </div>
-
-        <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-bold leading-snug" title={name}>
-          {id ? <Link to={`/device/${id}`} className={PRODUCT_LINK}>{name}</Link> : name}
-        </h3>
-
-        <p className="nb-muted line-clamp-1 text-xs leading-5">{product._snippet || tr(language, 'noProductDescription')}</p>
-
-        {hasRating && (
-          <p className="flex items-center gap-1 text-xs font-bold" dir="ltr">
-            <RiStarFill className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-            <span className="tabular-nums">{product.rating.toFixed(1)}</span>
-            {product.reviews > 0 && <span className="nb-muted font-medium tabular-nums">({COUNT_FORMAT.format(product.reviews)})</span>}
-          </p>
-        )}
-
-        {out ? (
-          <p className="flex items-center gap-1.5 text-xs font-bold text-[color:var(--nb-rose)]">
-            <FiAlertCircle className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-            <span>{tr(language, 'outOfStock')}</span>
-          </p>
-        ) : low ? (
-          <p className="flex items-center gap-1.5 text-xs font-semibold">
-            <FiAlertCircle className="h-3.5 w-3.5 flex-shrink-0 text-[color:var(--nb-warn)]" aria-hidden="true" />
-            <span>{tr(language, 'onlyLeft', { count: product.stock })}</span>
-          </p>
-        ) : null}
       </div>
     </article>
   );
@@ -1929,49 +1686,41 @@ const ProductCard = memo(({ product, darkMode, language, isSaved, onSave, onAddT
 
 const ShopMedia = memo(({ shop }) => {
   const imgRef = useRef(null);
-  const [mediaRef, logo] = useShopLogo(shop);
-  const [failed, setFailed] = useState(() => isImgBad(logo));
-  const [loaded, setLoaded] = useState(() => isImgOk(logo));
+  const [mediaRef, logo, onError, onLoad] = useShopLogo(shop);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    setFailed(isImgBad(logo));
-    setLoaded(isImgOk(logo));
+    setLoaded(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
   }, [logo]);
 
-  useEffect(() => {
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      markImg(logo, 'ok');
-      setLoaded(true);
-    }
-  }, [logo, failed]);
+  const handleLoad = useCallback((e) => { setLoaded(true); onLoad(e); }, [onLoad]);
 
-  const handleError = useCallback(() => { markImg(logo, 'bad'); setFailed(true); }, [logo]);
-  const handleLoad = useCallback(() => { markImg(logo, 'ok'); setLoaded(true); }, [logo]);
-  const showLogo = !!logo && !failed;
   return (
-    <div ref={mediaRef} className={`nb-bd relative h-40 w-full flex-shrink-0 overflow-hidden border-b-[3px] [contain:layout_paint] sm:h-44 ${showLogo ? 'bg-white' : 'nb-gray'}`}>
-      {showLogo ? (
+    <div ref={mediaRef} className="nb-grid-w relative flex aspect-[16/10] w-full flex-shrink-0 items-center justify-center overflow-hidden border-b-[3px] border-[var(--hs-line)] [contain:layout_paint]">
+      {logo ? (
         <>
-          {!loaded && <div aria-hidden="true" className="nb-sk absolute inset-0" />}
+          {!loaded && <span aria-hidden="true" className="nb-sk absolute inset-0" />}
           <img
+            key={logo}
             ref={imgRef}
             src={logo}
             alt={shop.name || ''}
-            width={400}
+            width={480}
             height={300}
             loading="lazy"
             decoding="async"
             fetchPriority="low"
             referrerPolicy="no-referrer"
             onLoad={handleLoad}
-            onError={handleError}
-            className={`absolute inset-0 h-full w-full object-contain p-4 transition-[opacity,transform] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+            onError={onError}
+            className={`absolute inset-0 m-auto h-full w-full bg-white object-contain object-center p-2 transition-[opacity,transform] duration-500 motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-105 ${loaded ? 'opacity-100' : 'opacity-0'}`}
           />
         </>
       ) : (
         <div className="flex h-full w-full items-end justify-center px-4 pt-4">
-          <StorefrontIllustration className="pointer-events-none h-full w-auto max-w-full transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none group-hover:scale-105" />
+          <StorefrontIllustration className="pointer-events-none h-full w-auto max-w-full" />
         </div>
       )}
     </div>
@@ -1988,17 +1737,17 @@ const formatStat = (value) => (value > 0 ? `${COUNT_FORMAT.format(value)}+` : CO
 const ShopStats = memo(({ orders, repairs, loading, language }) => {
   const values = { orders, repairs };
   return (
-    <dl className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-1 lg:grid-cols-2">
+    <dl className="grid grid-cols-2 gap-2">
       {STAT_ITEMS.map(([Icon, key, field]) => {
         const value = values[field];
         return (
-          <div key={key} className="nb-gray nb-line flex min-w-0 items-center gap-1.5 border-2 px-2 py-1.5">
-            <Icon className="nb-ic h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+          <div key={key} className="flex min-w-0 items-center gap-1.5 rounded-lg border-2 border-[var(--hs-line)] bg-[var(--hs-soft)] px-2 py-1.5">
+            <Icon className="h-3.5 w-3.5 flex-shrink-0 text-emerald-700" aria-hidden="true" />
             <dt className="min-w-0 flex-1 truncate text-[11px] font-semibold">{tr(language, key)}</dt>
-            <dd dir="ltr" className="flex-shrink-0 text-sm font-bold leading-none tabular-nums">
+            <dd dir="ltr" className="flex-shrink-0 text-sm font-extrabold leading-none tabular-nums">
               {value == null && loading
                 ? <span className="nb-sk inline-block h-3.5 w-6" />
-                : value == null ? '—' : <span className="hp-fade-in">{formatStat(value)}</span>}
+                : value == null ? '—' : formatStat(value)}
             </dd>
           </div>
         );
@@ -2025,83 +1774,96 @@ const ShopCard = memo(({ shop, rank, stats, statsLoading, language, onOpen }) =>
       onKeyDown={handleKey}
       tabIndex={0}
       aria-label={rank ? `${tr(language, 'rankLabel', { n: rank })}: ${shop.name || ''}` : shop.name}
-      className="nb-card nb-lift nb-focus group relative flex h-full min-w-0 cursor-pointer flex-col overflow-hidden"
+      className={`${CARD} ${LIFT} group relative flex h-full min-w-0 cursor-pointer flex-col overflow-hidden outline-none ${FOCUS}`}
     >
-      {rank ? <RankBadge rank={rank} language={language} /> : null}
+      {rank ? (
+        <span aria-hidden="true" className={`${CHIP} absolute start-2.5 top-2.5 z-[2] h-8 min-w-[2rem] rounded-lg px-2 text-sm font-extrabold leading-none tabular-nums`}>
+          <span dir="ltr">#{num(language, rank)}</span>
+        </span>
+      ) : null}
       <ShopMedia shop={shop} />
 
-      <div className="flex min-w-0 flex-1 flex-col p-4">
-        <div className="flex flex-1 flex-col gap-2.5 pb-3">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="min-w-0 text-base font-bold leading-snug">
-              <span className="line-clamp-1">{shop.name || tr(language, 'unnamedShop')}</span>
-            </h3>
-            {hasRating && (
-              <span className="flex flex-shrink-0 items-center gap-1 text-sm font-bold">
-                <RiStarFill className="h-4 w-4 text-amber-500" aria-hidden="true" /><span dir="ltr" className="tabular-nums">{shop.rating.toFixed(1)}</span>
-                {shop.reviews > 0 && <span dir="ltr" className="nb-muted text-xs font-medium tabular-nums">({COUNT_FORMAT.format(shop.reviews)})</span>}
-              </span>
-            )}
-          </div>
-          {shop._address ? (
-            <p className="nb-muted flex items-center gap-1.5 text-xs font-semibold">
-              <FiMapPin className="nb-ic h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-              <span className="line-clamp-1">{shop._address}</span>
-            </p>
-          ) : (
-            <p className="flex items-center gap-1.5 text-xs font-bold text-[color:var(--nb-warn)]">
-              <FiMapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />{tr(language, 'noAddress')}
-            </p>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 text-base font-extrabold leading-snug">
+            <span className="line-clamp-1">{shop.name || tr(language, 'unnamedShop')}</span>
+          </h3>
+          {hasRating && (
+            <span className="flex flex-shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-xs font-bold text-white" dir="ltr">
+              <span className="tabular-nums">{shop.rating.toFixed(1)}</span>
+              <RiStarFill className="h-3 w-3" aria-hidden="true" />
+              {shop.reviews > 0 && <span className="font-medium tabular-nums opacity-90">({COUNT_FORMAT.format(shop.reviews)})</span>}
+            </span>
           )}
-          {tel && (
-            <a href={tel} onClick={(e) => e.stopPropagation()} className="nb-focus flex min-h-6 min-w-0 items-center gap-1.5 text-xs font-bold transition-colors duration-200 hover:text-[color:var(--nb-accent)]">
-              <FiPhone className="nb-ic h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" /><span className="truncate" dir="ltr">{shop.phone}</span>
-            </a>
-          )}
-          <p className="nb-muted line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed">{shop._snippet || tr(language, 'shopDescription')}</p>
         </div>
+        {shop._address ? (
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--hs-muted)]">
+            <FiMapPin className="h-3.5 w-3.5 flex-shrink-0 text-emerald-700" aria-hidden="true" />
+            <span className="line-clamp-1">{shop._address}</span>
+          </p>
+        ) : (
+          <p className="flex items-center gap-1.5 text-xs font-bold text-orange-600">
+            <FiMapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />{tr(language, 'noAddress')}
+          </p>
+        )}
+        {tel && (
+          <a href={tel} onClick={(e) => e.stopPropagation()} className={`relative z-[2] flex min-h-6 min-w-0 items-center gap-1.5 text-xs font-bold outline-none hover:text-emerald-700 ${FOCUS}`}>
+            <FiPhone className="h-3.5 w-3.5 flex-shrink-0 text-emerald-700" aria-hidden="true" /><span className="truncate" dir="ltr">{shop.phone}</span>
+          </a>
+        )}
+        <p className="line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed text-[var(--hs-muted)]">{shop._snippet || tr(language, 'shopDescription')}</p>
         <ShopStats
           orders={statOf(shop, stats, 'orders')} repairs={statOf(shop, stats, 'repairs')}
           loading={statsLoading} language={language}
         />
-        <CardFooter label={tr(language, 'visitShop')} />
+        <span className={`${btnCls(true)} mt-auto w-full`}>
+          <FiShoppingBag className="h-4 w-4" aria-hidden="true" />
+          <span className="truncate">{tr(language, 'visitShop')}</span>
+          <FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+        </span>
       </div>
     </article>
   );
 });
 
-const ShopBadge = memo(({ shop, index }) => {
-  const [ref, logo] = useShopLogo(shop);
-  const [bad, setBad] = useState(false);
-  useEffect(() => { setBad(false); }, [logo]);
+const ShopBadge = memo(({ shop }) => {
+  const [ref, logo, onError, onLoad] = useShopLogo(shop);
   const id = safeId(shop.id);
   if (!id) return null;
   const initial = String(shop.name || '?').trim().charAt(0).toUpperCase();
   return (
-    <div
-      style={{ '--i': Math.min(index, 8) }}
-      className="hp-tile w-28 shrink-0 snap-start sm:w-32 lg:w-auto lg:min-w-0 lg:flex-1"
+    <Link
+      ref={ref}
+      to={`/shops/${id}`}
+      aria-label={shop.name}
+      className={`group flex w-24 shrink-0 snap-start flex-col items-center gap-2.5 rounded-2xl text-center outline-none sm:w-28 ${FOCUS}`}
     >
-      <Link
-        ref={ref}
-        to={`/shops/${id}`}
-        aria-label={shop.name}
-        className="nb-focus group flex w-full flex-col items-center gap-3 p-1 text-center"
-      >
-        <span className="nb-card nb-lift grid h-20 w-20 place-items-center overflow-hidden bg-white sm:h-24 sm:w-24">
-          {logo && !bad ? (
-            <img src={logo} alt="" width={96} height={96} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full bg-white object-contain p-2" />
-          ) : (
-            <span aria-hidden="true" className="text-3xl font-bold text-emerald-700">{initial}</span>
-          )}
-        </span>
-        <span className="line-clamp-1 w-full text-xs font-bold sm:text-sm">{shop.name}</span>
-      </Link>
-    </div>
+      <span className={RING}>
+        {logo ? (
+          <img
+            key={logo}
+            src={logo}
+            alt=""
+            width={96}
+            height={96}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={onError}
+            onLoad={onLoad}
+            className="h-full w-full rounded-full object-cover object-center"
+          />
+        ) : (
+          <span aria-hidden="true" className="text-3xl font-extrabold text-[var(--hs-accent)]">{initial}</span>
+        )}
+      </span>
+      <span className="line-clamp-1 w-full text-xs font-bold sm:text-sm">{shop.name}</span>
+    </Link>
   );
 });
 
 const ShopsTrustSection = memo(({ shops, loading, failed, language }) => {
+  const rowRef = useStagger(`${loading}:${shops.length}`);
   if (failed || (!loading && shops.length === 0)) return null;
   return (
     <Band label={tr(language, 'shopsTrustTitle')}>
@@ -2112,8 +1874,8 @@ const ShopsTrustSection = memo(({ shops, loading, failed, language }) => {
       {loading ? (
         <TileRowSkeleton />
       ) : (
-        <div className="hp-sb -mx-4 flex snap-x gap-2 overflow-x-auto px-4 py-2 pb-5 sm:-mx-6 sm:px-6 lg:mx-0 lg:overflow-visible lg:px-0">
-          {shops.map((s, i) => <ShopBadge key={s.id} shop={s} index={i} />)}
+        <div ref={rowRef} className={TILE_ROW}>
+          {shops.map((s) => <ShopBadge key={s.id} shop={s} />)}
         </div>
       )}
     </Band>
@@ -2121,20 +1883,17 @@ const ShopsTrustSection = memo(({ shops, loading, failed, language }) => {
 });
 
 const TopRatedSection = memo(({ shops, stats, statsLoading, loading, failed, language, onOpen }) => {
-  const [sectionRef, visible] = useOnScreen();
+  const listRef = useStagger(`${loading}:${shops.length}`);
   if (failed || (!loading && shops.length === 0)) return null;
   return (
-    <Band sectionRef={sectionRef} visible={visible} label={tr(language, 'topRatedTitle')}>
+    <Band label={tr(language, 'topRatedTitle')} className="nb-grid-w border-y-[3px] border-[var(--hs-line)]">
       <StoreHead title={tr(language, 'topRatedTitle')} subtitle={tr(language, 'topRatedSub')} />
       {loading ? <SkeletonGrid count={TOP_LIMIT} variant="shop" grid={SHOP_GRID} /> : (
-        <ol className={SHOP_GRID}>
+        <ol ref={listRef} className={SHOP_GRID}>
           {shops.map((s, i) => (
-            <Reveal as="li" key={s.id} delay={stagger(i, 60)} className="h-full min-w-0">
-              <ShopCard
-                shop={s} rank={i + 1} stats={stats} statsLoading={statsLoading}
-                language={language} onOpen={onOpen}
-              />
-            </Reveal>
+            <li key={s.id} className="h-full min-w-0">
+              <ShopCard shop={s} rank={i + 1} stats={stats} statsLoading={statsLoading} language={language} onOpen={onOpen} />
+            </li>
           ))}
         </ol>
       )}
@@ -2142,10 +1901,10 @@ const TopRatedSection = memo(({ shops, stats, statsLoading, loading, failed, lan
   );
 });
 
-const ShopsSection = memo(({ shops, stats, statsLoading, loading, failed, onRetry, retrying, darkMode, language, onOpen }) => {
-  const [sectionRef, visible] = useOnScreen();
+const ShopsSection = memo(({ shops, stats, statsLoading, loading, failed, onRetry, retrying, language, onOpen }) => {
+  const listRef = useStagger(`${loading}:${failed}:${shops.length}`);
   return (
-    <Band sectionRef={sectionRef} visible={visible} label={tr(language, 'topShops')}>
+    <Band label={tr(language, 'topShops')}>
       <StoreHead
         title={tr(language, 'topShops')} subtitle={tr(language, 'shopsSubtitle')}
         to="/shops" ctaLabel={tr(language, 'viewAllShops')}
@@ -2154,33 +1913,33 @@ const ShopsSection = memo(({ shops, stats, statsLoading, loading, failed, onRetr
         : failed ? <ErrorState language={language} onRetry={onRetry} retrying={retrying} />
         : shops.length === 0 ? (
           <EmptyState
-            kind="shops" darkMode={darkMode}
+            icon={RiStore2Line}
             title={tr(language, 'noShops')} text={tr(language, 'emptyShopsText')}
             to="/shops" ctaLabel={tr(language, 'exploreShops')}
           />
         )
         : (
-          <div className={SHOP_GRID}>
-            {shops.map((s, i) => (
-              <Reveal key={s.id} delay={stagger(i % 4, 50)} className="h-full min-w-0">
+          <ul ref={listRef} className={SHOP_GRID}>
+            {shops.map((s) => (
+              <li key={s.id} className="h-full min-w-0">
                 <ShopCard shop={s} stats={stats} statsLoading={statsLoading} language={language} onOpen={onOpen} />
-              </Reveal>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
     </Band>
   );
 });
 
 const ProductSection = memo(({
-  title, subtitle, products, loading, failed, errorHost, onRetry, retrying, cta, emptyLabel, skeletonCount = 4,
-  darkMode, language, saved, onSave, onAddToCart,
+  title, subtitle, products, loading, failed, errorHost, onRetry, retrying, cta, emptyLabel, skeletonCount = 5,
+  language, saved, onSave, onAddToCart, className = '', priority = false,
 }) => {
-  const [secRef, visible] = useOnScreen();
+  const listRef = useStagger(`${loading}:${failed}:${products.length}:${products[0]?.id ?? ''}`);
   if (failed && products.length === 0) {
     if (!errorHost) return null;
     return (
-      <Band sectionRef={secRef} visible={visible} label={title}>
+      <Band label={title} className={className}>
         <StoreHead title={title} subtitle={subtitle} to={cta?.to} ctaLabel={cta?.label} />
         <ErrorState language={language} onRetry={onRetry} retrying={retrying} />
       </Band>
@@ -2188,25 +1947,24 @@ const ProductSection = memo(({
   }
   if (!loading && products.length === 0 && !emptyLabel) return null;
   return (
-    <Band sectionRef={secRef} visible={visible} label={title}>
+    <Band label={title} className={className}>
       <StoreHead title={title} subtitle={subtitle} to={cta?.to} ctaLabel={cta?.label} />
       {loading ? <SkeletonGrid count={skeletonCount} />
         : products.length === 0 ? (
           <EmptyState
-            kind="products" darkMode={darkMode}
+            illustration={NoProductsIllustration}
             title={emptyLabel} text={tr(language, 'emptyProductsText')}
-            to="/devices" ctaLabel={tr(language, 'exploreDevices')}
           />
         )
         : (
-          <ul className={GRID}>
+          <ul ref={listRef} className={PRODUCT_GRID}>
             {products.map((p, i) => (
-              <Reveal as="li" key={p.id} delay={stagger(i % 4, 50)} className="h-full min-w-0">
+              <li key={p.id} className="h-full min-w-0">
                 <ProductCard
-                  product={p} darkMode={darkMode} language={language}
-                  isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart}
+                  product={p} language={language} isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart}
+                  priority={priority && i < 5}
                 />
-              </Reveal>
+              </li>
             ))}
           </ul>
         )}
@@ -2219,11 +1977,9 @@ const OffersLoader = memo(({ darkMode, language }) => {
   const Offers = useMemo(() => makeOffersSlider(), [attempt]);
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
   return (
-    <SectionBoundary key={attempt} darkMode={darkMode} language={language} onRetry={retry}>
+    <SectionBoundary key={attempt} language={language} onRetry={retry}>
       <Suspense fallback={<div aria-hidden="true" className="nb-sk h-64 w-full" />}>
-        <Reveal variant="fade">
-          <Offers darkMode={darkMode} />
-        </Reveal>
+        <Offers darkMode={darkMode} />
       </Suspense>
     </SectionBoundary>
   );
@@ -2232,15 +1988,14 @@ const OffersLoader = memo(({ darkMode, language }) => {
 const HomepageContent = memo(({ darkMode }) => {
   const language = useAppLanguage();
   const navigate = useNavigate();
-  const rootRef = useRef(null);
+
+  useLenis();
 
   const accessToken = useAuthStore((s) => s.accessToken);
   const userId = useAuthStore((s) => s.userId);
   const [saved, toggleSaved] = useSavedProducts();
   const [lowerSeen, setLowerSeen] = useState(false);
   const markLowerSeen = useCallback(() => setLowerSeen(true), []);
-
-  useSmoothMotion(rootRef);
 
   useEffect(() => { document.title = tr(language, 'pageTitle'); }, [language]);
 
@@ -2335,20 +2090,22 @@ const HomepageContent = memo(({ darkMode }) => {
   const productsFailed = homeError || !!data?.productsFailed;
   const shopsFailed = homeError || !!data?.shopsFailed;
 
-  const heroMedia = useMemo(() => {
-    const dealImage = deals.find((d) => d.imageUrl)?.imageUrl || '';
-    const newImage = products.find((p) => p.imageUrl && p.imageUrl !== dealImage)?.imageUrl || '';
-    const topPercent = deals.length ? Math.round(deals[0].discount) : 0;
-    return { dealImage, newImage, topPercent };
-  }, [deals, products]);
+  useEffect(() => {
+    const urls = new Set();
+    for (const p of deals) if (p.imageUrl) urls.add(resolveImageSrc(p.imageUrl));
+    for (const p of products) if (p.imageUrl) urls.add(resolveImageSrc(p.imageUrl));
+    urls.delete('');
+    urls.delete(undefined);
+    urls.delete(null);
+    if (!urls.size) return undefined;
+    return warmImages([...urls].slice(0, WARM_LIMIT));
+  }, [products, deals]);
 
   useEffect(() => {
-    const urls = [];
-    for (const p of deals) if (p.imageUrl) urls.push(p.imageUrl);
-    for (const p of products) if (p.imageUrl) urls.push(p.imageUrl);
-    if (!urls.length) return undefined;
-    return warmImages([...new Set(urls)].slice(0, WARM_LIMIT));
-  }, [products, deals]);
+    if (!data) return undefined;
+    const id = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => cancelAnimationFrame(id);
+  }, [data, categories]);
 
   const needsStats = useMemo(
     () => topShops.some((s) => s._orders == null || s._repairs == null) || latestShops.some((s) => s._orders == null || s._repairs == null),
@@ -2402,58 +2159,48 @@ const HomepageContent = memo(({ darkMode }) => {
     if (id) navigate(`/shops/${id}`);
   }, [navigate]);
 
-  const guard = { darkMode, language };
+  const rootStyle = useMemo(
+    () => ({ ...(darkMode ? THEMES.dark : THEMES.light), backgroundColor: 'var(--hs-bg)', color: 'var(--hs-ink)', fontFamily: FONT_STACK }),
+    [darkMode],
+  );
+
+  const guard = useMemo(() => ({ language }), [language]);
 
   return (
     <div
-      ref={rootRef}
       dir={languageDirection(language)}
       lang={language}
+      style={rootStyle}
       className={`nb ${darkMode ? 'nb-dark' : ''} min-h-screen overflow-x-clip`}
     >
-      <Device3DStyles />
       <style>{EXTRAS_CSS}</style>
-      <Defs3D />
       <Toaster darkMode={darkMode} />
       <ConnectionBanner language={language} />
 
-      <div aria-hidden="true" className="hp-progress" />
-
-      <div className="hp-hero-in">
-        <SectionBoundary silent {...guard}>
-          <HeroShowcase
-            language={language}
-            darkMode={darkMode}
-            dealImage={heroMedia.dealImage}
-            newImage={heroMedia.newImage}
-            topPercent={heroMedia.topPercent}
-          />
-        </SectionBoundary>
-      </div>
-
-      <SectionBoundary {...guard}>
-        <BenefitsBar language={language} />
+      <SectionBoundary silent {...guard}>
+        <HeroShowcase darkMode={darkMode} />
       </SectionBoundary>
 
       <SectionBoundary {...guard}>
         <CategorySection
           categories={categories} counts={categoryCounts} showCount={!!data}
           loading={categoriesLoading} failed={categoriesError} onRetry={retryCategories} retrying={categoriesFetching}
-          language={language} darkMode={darkMode}
+          language={language}
         />
       </SectionBoundary>
 
       <SectionBoundary {...guard}>
-        <BannerSection darkMode={darkMode} language={language} />
+        <BannerSection language={language} />
       </SectionBoundary>
 
       <SectionBoundary {...guard}>
         <ProductSection
+          priority
           skeletonCount={DEAL_LIMIT}
           title={tr(language, 'dealsTitle')} subtitle={tr(language, 'dealsSub')}
           products={deals} loading={isLoading} failed={productsFailed} errorHost onRetry={retryHome} retrying={homeFetching}
           cta={{ to: '/offers', label: tr(language, 'viewOffers') }}
-          darkMode={darkMode} language={language} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart}
+          language={language} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart}
         />
       </SectionBoundary>
 
@@ -2462,7 +2209,7 @@ const HomepageContent = memo(({ darkMode }) => {
           skeletonCount={RAIL_LIMIT}
           title={tr(language, 'tabsTitle')} subtitle={tr(language, 'tabsSub')}
           products={products} loading={isLoading} failed={productsFailed} emptyLabel={tr(language, 'noProducts')}
-          darkMode={darkMode} language={language} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart}
+          language={language} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart}
         />
       </SectionBoundary>
 
@@ -2486,7 +2233,7 @@ const HomepageContent = memo(({ darkMode }) => {
           <ShopsSection
             shops={latestShops} stats={shopStats} statsLoading={statsLoading}
             loading={isLoading} failed={shopsFailed} onRetry={retryHome} retrying={homeFetching}
-            darkMode={darkMode} language={language} onOpen={openShop}
+            language={language} onOpen={openShop}
           />
         </SectionBoundary>
       </LazyMount>
@@ -2496,11 +2243,11 @@ const HomepageContent = memo(({ darkMode }) => {
       </LazyMount>
 
       <div
-        className={`fixed bottom-5 end-5 z-40 transition-[opacity,transform,visibility] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${
+        className={`fixed bottom-5 end-5 z-40 transition-[opacity,transform,visibility] duration-300 motion-reduce:transition-none ${
           showTop ? 'visible translate-y-0 scale-100 opacity-100' : 'invisible translate-y-4 scale-90 opacity-0'
         }`}
       >
-        <button type="button" onClick={scrollToTop} aria-label={tr(language, 'backToTop')} className="nb-btn nb-btn-a nb-focus h-12 w-12">
+        <button type="button" onClick={scrollToTop} aria-label={tr(language, 'backToTop')} className={`${btnCls(true)} !h-12 !w-12 !rounded-full !p-0`}>
           <FiArrowUp aria-hidden="true" className="h-5 w-5" strokeWidth={3} />
         </button>
       </div>

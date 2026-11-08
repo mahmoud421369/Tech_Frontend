@@ -1,16 +1,19 @@
 import React, {
-  useState, useEffect, useCallback, useMemo, useRef, useId, useTransition, useDeferredValue, memo, Suspense, lazy,
+  useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, useTransition, useDeferredValue, memo, Suspense, lazy,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiUser, FiMapPin, FiBox, FiTool, FiEdit2, FiTrash2, FiMail, FiPhone, FiPlus, FiInfo, FiCalendar,
+  FiUser, FiMapPin, FiBox, FiTool, FiEdit2, FiTrash2, FiPlus, FiInfo, FiCalendar,
   FiDollarSign, FiHome, FiXCircle, FiZap, FiCheckCircle, FiCreditCard, FiTruck, FiCheck, FiShield,
-  FiNavigation, FiList, FiBell, FiSearch, FiClock, FiExternalLink, FiPieChart, FiTrendingUp,
+  FiNavigation, FiBell, FiSearch, FiClock, FiExternalLink, FiPieChart, FiTrendingUp,
   FiSend, FiAward, FiCompass, FiGlobe, FiX, FiShoppingBag, FiChevronDown, FiChevronLeft, FiChevronRight,
 } from 'react-icons/fi';
+import { FaWhatsapp } from 'react-icons/fa';
 import { RiLogoutBoxRLine } from 'react-icons/ri';
 import { jwtDecode } from 'jwt-decode';
+import { gsap } from 'gsap';
+import Lenis from 'lenis';
 import api from '../common/api/api';
 import useAuthStore from '../common/store/Auth';
 import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
@@ -27,34 +30,50 @@ const IsoIllustration = lazy(() => import('../components/user/IsoIllustrations')
 const MapPicker = lazy(() => import('./AccountMap'));
 const prefetchMap = () => import('./AccountMap');
 
+const MODAL_MS = 110;
+
 const NB_EXTRA_CSS = `
 .nb-btn-d{background:#fb7185;color:#000;border:3px solid #000;box-shadow:var(--nb-sh4,4px 4px 0 0 #000)}
 .nb-btn-o{background:#fb923c;color:#000;border:3px solid #000;box-shadow:var(--nb-sh4,4px 4px 0 0 #000)}
 @media (hover:hover){.nb-btn-d:hover:not(:disabled){background:#fda4af;color:#000;border-color:#000}.nb-btn-o:hover:not(:disabled){background:#fdba74;color:#000;border-color:#000}}
-.nb-menu{background:var(--nb-band,var(--nb-card));color:var(--nb-band-tx,var(--nb-ink));border:3px solid var(--nb-bd,#000);border-radius:16px;box-shadow:var(--nb-sh4,4px 4px 0 0 #000)}
+.nb-menu{background:var(--nb-card,#fff);color:var(--nb-ink,#052e1e);border:3px solid var(--nb-bd,#000);border-radius:16px;box-shadow:var(--nb-sh4,4px 4px 0 0 #000)}
 .nb-opt{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;font-size:12px;font-weight:600;text-align:start;cursor:pointer}
-.nb-opt-active{background:var(--nb-band-hi,var(--nb-gray))}
-.nb-opt[aria-selected=true]{background:var(--nb-btn);color:var(--nb-on)}
-.nb-chip{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid #000;border-radius:8px;background:var(--nb-btn);color:var(--nb-on)}
+.nb-opt-active{background:var(--nb-band-hi,rgba(0,0,0,.08))}
+.nb-opt[aria-selected=true]{background:var(--nb-gray,#f3f4f6);font-weight:800}
+.nb-chip{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid var(--nb-bd,#000);border-radius:8px;background:var(--nb-card,#fff);color:var(--nb-accent,#059669)}
+.nb-head{background:var(--nb-band,var(--nb-gray,#f3f4f6));color:var(--nb-band-tx,var(--nb-ink,#052e1e));border:2px solid var(--nb-bd,#000);border-radius:12px}
+.nb-head .nb-muted{color:var(--nb-band-mu,var(--nb-muted))}
 .nb-row{content-visibility:auto;contain-intrinsic-size:auto 420px}
 .nb-row-s{content-visibility:auto;contain-intrinsic-size:auto 280px}
 .nb-sk{background:linear-gradient(90deg,var(--nb-gray) 25%,color-mix(in srgb,var(--nb-gray) 45%,var(--nb-card)) 50%,var(--nb-gray) 75%);background-size:220% 100%;border-radius:8px;animation:nbShimmer 1.5s linear infinite}
 @keyframes nbShimmer{from{background-position:120% 0}to{background-position:-120% 0}}
 @keyframes nbPop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
-.nb-pop{animation:nbPop .14s ease-out both;transform-origin:top}
+.nb-pop{animation:nbPop .12s ease-out both;transform-origin:top}
+@keyframes nbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.nb-float{animation:nbFloat 4s ease-in-out infinite}
+.nb-float-2{animation:nbFloat 5s ease-in-out .6s infinite}
+@keyframes nbTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
+.nb-twinkle{animation:nbTwinkle 2.2s ease-in-out infinite}
 .nb-swal{background:#fff!important;color:#052e1e!important;border:3px solid #000!important;border-radius:14px!important;box-shadow:4px 4px 0 0 #000!important;font-family:'Poppins',ui-sans-serif,system-ui,sans-serif!important}
-@media (prefers-reduced-motion:reduce){.nb-pop,.nb-sk{animation:none}}
+@media (prefers-reduced-motion:reduce){.nb-pop,.nb-sk,.nb-float,.nb-float-2,.nb-twinkle{animation:none}}
 `;
 
 const NB_CSS = `
-.nb{--dx:1;--nb-bg:#ffffff;--nb-pgtx:#052e1e;--nb-pgmu:rgba(5,46,30,.68);--nb-card:#ffffff;--nb-ink:#052e1e;--nb-muted:rgba(5,46,30,.68);--nb-line:#e5e7eb;--nb-line2:#000000;--nb-bd:#000000;--nb-shd:#000000;--nb-gray:#f3f4f6;--nb-accent:#059669;--nb-btn:#39ff88;--nb-btn2:#7dffb0;--nb-on:#022c22;--nb-ring:#059669;--nb-scrim:rgba(0,0,0,.6);--nb-band:#047857;--nb-band-tx:#ffffff;--nb-band-mu:rgba(255,255,255,.78);--nb-band-hi:rgba(255,255,255,.16);
+.nb{--dx:1;--nb-bg:#ffffff;--nb-pgtx:#052e1e;--nb-pgmu:rgba(5,46,30,.68);--nb-card:#ffffff;--nb-ink:#052e1e;--nb-muted:rgba(5,46,30,.68);--nb-line:#e5e7eb;--nb-line2:#000000;--nb-bd:#000000;--nb-shd:#000000;--nb-gray:#f3f4f6;--nb-accent:#059669;--nb-btn:#39ff88;--nb-btn2:#7dffb0;--nb-on:#022c22;--nb-ring:#059669;--nb-scrim:rgba(0,0,0,.6);--nb-band:#f3f4f6;--nb-band-tx:#052e1e;--nb-band-mu:rgba(5,46,30,.68);--nb-band-hi:rgba(0,0,0,.08);--nb-pat:rgba(5,46,30,.14);
 --nb-sh2:calc(var(--dx)*2px) 2px 0 0 var(--nb-shd);--nb-sh3:calc(var(--dx)*3px) 3px 0 0 var(--nb-shd);--nb-sh4:calc(var(--dx)*4px) 4px 0 0 var(--nb-shd);--nb-sh8:calc(var(--dx)*8px) 8px 0 0 var(--nb-shd);
 background:var(--nb-bg);color:var(--nb-pgtx);color-scheme:light;font-family:'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .nb[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
 .nb[dir=rtl]{--dx:-1}
-.nb-dark{--nb-bg:#022c22;--nb-pgtx:#39ff88;--nb-pgmu:rgba(57,255,136,.78);--nb-card:#1c1c1e;--nb-ink:#ffffff;--nb-muted:rgba(255,255,255,.66);--nb-line:rgba(255,255,255,.16);--nb-line2:rgba(255,255,255,.16);--nb-bd:rgba(255,255,255,.16);--nb-shd:#0b4a35;--nb-gray:#2a2a2e;--nb-accent:#39ff88;--nb-ring:#39ff88;--nb-scrim:rgba(0,0,0,.72);--nb-band:#022c22;--nb-band-tx:#39ff88;--nb-band-mu:rgba(57,255,136,.78);--nb-band-hi:rgba(57,255,136,.14);color-scheme:dark}
+.nb-dark{--nb-bg:#111113;--nb-pgtx:#f4f4f5;--nb-pgmu:rgba(244,244,245,.72);--nb-card:#1c1c1e;--nb-ink:#ffffff;--nb-muted:rgba(255,255,255,.66);--nb-line:rgba(255,255,255,.16);--nb-line2:rgba(255,255,255,.16);--nb-bd:rgba(255,255,255,.16);--nb-shd:#000000;--nb-gray:#2a2a2e;--nb-accent:#39ff88;--nb-ring:#39ff88;--nb-scrim:rgba(0,0,0,.72);--nb-band:#2a2a2e;--nb-band-tx:#ffffff;--nb-band-mu:rgba(255,255,255,.66);--nb-band-hi:rgba(255,255,255,.1);--nb-pat:rgba(255,255,255,.1);color-scheme:dark}
 .nb[lang=ar] *{letter-spacing:0!important}
 .nb button,.nb input,.nb textarea{font-family:inherit}
+:where(.nb) *{scrollbar-width:thin;scrollbar-color:var(--nb-accent) transparent}
+:where(.nb) ::-webkit-scrollbar{width:4px;height:4px;background:transparent}
+:where(.nb) ::-webkit-scrollbar-button{display:none;width:0;height:0}
+:where(.nb) ::-webkit-scrollbar-corner{background:transparent}
+:where(.nb) ::-webkit-scrollbar-track{background:transparent}
+:where(.nb) ::-webkit-scrollbar-thumb{background:var(--nb-accent);border-radius:9999px}
+.nb-aside{scrollbar-gutter:stable}
 .nb-gray{background:var(--nb-gray)}
 .nb-muted{color:var(--nb-muted)}
 .nb-pgmu{color:var(--nb-pgmu)}
@@ -65,63 +84,155 @@ background:var(--nb-bg);color:var(--nb-pgtx);color-scheme:light;font-family:'Pop
 .nb-panel{background:var(--nb-card);color:var(--nb-ink);border:3px solid var(--nb-bd);border-radius:16px;box-shadow:var(--nb-sh4)}
 .nb-dot{background:var(--nb-card);color:var(--nb-ink);border:3px dashed var(--nb-line2);border-radius:16px}
 .nb-big{box-shadow:var(--nb-sh8)}
-.nb-band{background:var(--nb-band);color:var(--nb-band-tx);border-bottom:3px solid #000}
+.nb-band{background:var(--nb-band);color:var(--nb-band-tx);border-bottom:3px solid var(--nb-bd)}
 .nb-band .nb-muted{color:var(--nb-band-mu)}
-.nb-head{background:var(--nb-band);color:var(--nb-band-tx);border:2px solid #000;border-radius:12px}
-.nb-head .nb-muted{color:var(--nb-band-mu)}
 .nb-chip-bad{background:#fb7185;color:#000}
 .nb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-bd);border-radius:12px;box-shadow:var(--nb-sh3);font-weight:700;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease,color .15s ease}
-@media (hover:hover){.nb-btn:hover:not(:disabled){background:var(--nb-btn);color:var(--nb-on);border-color:#000;box-shadow:var(--nb-sh4);transform:translate3d(0,-1px,0)}}
+@media (hover:hover){.nb-btn:hover:not(:disabled){background:var(--nb-gray);color:var(--nb-ink);box-shadow:var(--nb-sh4);transform:translate3d(0,-1px,0)}}
 .nb-btn:active:not(:disabled){transform:translate3d(0,2px,0);box-shadow:none}
 .nb-btn:disabled{opacity:.45;cursor:not-allowed}
 .nb-btn-a,.nb-btn-on{background:var(--nb-btn);color:var(--nb-on);border:3px solid #000;box-shadow:var(--nb-sh4)}
-@media (hover:hover){.nb-btn-a:hover:not(:disabled),.nb-btn-on:hover:not(:disabled){background:var(--nb-btn2)}}
+@media (hover:hover){.nb-btn-a:hover:not(:disabled),.nb-btn-on:hover:not(:disabled){background:var(--nb-btn2);color:var(--nb-on)}}
+.nb-tab-on{background:var(--nb-gray);border-color:var(--nb-bd);box-shadow:var(--nb-sh2),inset 0 -3px 0 var(--nb-accent)}
+@media (hover:hover){.nb-btn.nb-tab-on:hover:not(:disabled){background:var(--nb-band-hi);box-shadow:var(--nb-sh3),inset 0 -3px 0 var(--nb-accent)}}
 .nb-btn:focus-visible,.nb-focus:focus-visible,.nb-navitem:focus-visible{outline:3px solid var(--nb-ring);outline-offset:2px}
 .nb-pgfocus:focus-visible{outline:3px solid var(--nb-pgtx);outline-offset:2px}
 .nb-field{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-bd);border-radius:12px;box-shadow:var(--nb-sh3);transition:box-shadow .15s ease}
 @media (hover:hover){.nb-field:hover{box-shadow:var(--nb-sh4)}}
 .nb-field:focus-within{outline:3px solid var(--nb-ring);outline-offset:2px}
+.nb-fi::placeholder{color:transparent}
+.nb-fl{position:absolute;inset-inline-start:0;top:-17px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10.5px;line-height:1rem;font-weight:700;color:var(--nb-muted);pointer-events:none;transition:top .14s ease,font-size .14s ease,color .14s ease}
+.nb-fi:placeholder-shown:not(:focus)~.nb-fl{top:0;font-size:.9375rem;line-height:1.5rem;font-weight:500}
+.nb-fi:focus~.nb-fl{color:var(--nb-accent)}
 .nb-flip{display:inline-block}
 .nb[dir=rtl] .nb-flip{transform:scaleX(-1)}
-.nb-navitem{display:flex;width:100%;align-items:center;gap:14px;padding:11px 14px;border:2px solid transparent;border-radius:12px;font-size:14px;font-weight:700;text-align:start;cursor:pointer;color:var(--nb-ink);transition:background-color .15s ease}
+.nb-avatar{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:3rem;height:3rem;border-radius:9999px;border:3px solid var(--nb-bd);background:var(--nb-gray);color:var(--nb-ink);font-size:15px;font-weight:800;box-shadow:var(--nb-sh3)}
+.nb-navitem{position:relative;display:flex;width:100%;align-items:center;gap:12px;padding:8px 10px;border:2px solid transparent;border-radius:12px;font-size:14px;font-weight:700;text-align:start;cursor:pointer;color:var(--nb-ink);transition:background-color .15s ease,box-shadow .15s ease}
 .nb-navitem:hover{background:var(--nb-gray)}
-.nb-navitem[aria-current=page]{background:var(--nb-btn);color:var(--nb-on);border-color:#000;font-weight:800}
-.nb-navitem[aria-current=page] .nb-ic{color:var(--nb-on)}
+.nb-navitem[aria-current=page]{background:var(--nb-gray);border-color:var(--nb-bd);box-shadow:var(--nb-sh2);font-weight:800}
+.nb-navitem[aria-current=page]::before{content:'';position:absolute;inset-block:8px;inset-inline-start:-9px;width:4px;border-radius:4px;background:var(--nb-accent)}
+.nb-pat{position:relative;isolation:isolate;overflow:hidden}
+.nb-pat::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;-webkit-mask-image:linear-gradient(135deg,transparent 20%,#000);mask-image:linear-gradient(135deg,transparent 20%,#000)}
+.nb-pat-dots::before{background-image:radial-gradient(var(--nb-pat) 1.4px,transparent 1.5px);background-size:12px 12px}
+.nb-pat-grid::before{background-image:linear-gradient(var(--nb-pat) 1px,transparent 1px),linear-gradient(90deg,var(--nb-pat) 1px,transparent 1px);background-size:14px 14px}
+.nb-pat-diag::before{background-image:repeating-linear-gradient(45deg,var(--nb-pat) 0 2px,transparent 2px 10px)}
+.nb-pat-rings::before{background-image:repeating-radial-gradient(circle at 100% 0,transparent 0 9px,var(--nb-pat) 9px 11px)}
 ${NB_EXTRA_CSS}
-@media (prefers-reduced-motion:reduce){.nb-btn,.nb-field,.nb-navitem{transition:none}.nb-btn:hover:not(:disabled){transform:none}}
+@media (prefers-reduced-motion:reduce){.nb-btn,.nb-field,.nb-navitem,.nb-fl{transition:none}.nb-btn:hover:not(:disabled){transform:none}}
 `;
 
-const MODAL_MS = 150;
 const MODAL_CSS = `
-@keyframes nbIn{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:none}}
-.nb-in{animation:nbIn .28s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*40ms)}
+@keyframes nbIn{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+.nb-in{animation:nbIn .22s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0)*30ms)}
 @keyframes mdlFadeIn{from{opacity:0}to{opacity:1}}
 @keyframes mdlFadeOut{from{opacity:1}to{opacity:0}}
-@keyframes mdlPopIn{from{opacity:0;transform:translate3d(0,14px,0) scale(.97)}to{opacity:1;transform:none}}
-@keyframes mdlPopOut{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,8px,0) scale(.98)}}
-.mdl-overlay{animation:mdlFadeIn 140ms ease-out both}
-.mdl-overlay.is-closing{animation:mdlFadeOut ${MODAL_MS}ms ease-in both}
-.mdl-panel{animation:mdlPopIn 180ms cubic-bezier(.16,1,.3,1) both}
-.mdl-panel.is-closing{animation:mdlPopOut ${MODAL_MS}ms ease-in both}
+@keyframes mdlPopIn{from{opacity:0;transform:translate3d(0,16px,0) scale(.98)}to{opacity:1;transform:none}}
+@keyframes mdlPopOut{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,10px,0) scale(.985)}}
+@keyframes mdlSheetIn{from{transform:translate3d(0,100%,0)}to{transform:none}}
+@keyframes mdlSheetOut{from{transform:none}to{transform:translate3d(0,100%,0)}}
+.mdl-overlay{animation:mdlFadeIn 120ms linear both;will-change:opacity}
+.mdl-overlay.is-closing{animation:mdlFadeOut ${MODAL_MS}ms linear both}
+.mdl-panel{animation:mdlPopIn 170ms cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity;backface-visibility:hidden}
+.mdl-panel.is-closing{animation:mdlPopOut ${MODAL_MS}ms cubic-bezier(.4,0,1,1) both}
+@media (max-width:639px){.mdl-panel{animation:mdlSheetIn 220ms cubic-bezier(.22,1,.36,1) both}.mdl-panel.is-closing{animation:mdlSheetOut ${MODAL_MS}ms cubic-bezier(.4,0,1,1) both}}
 @media (prefers-reduced-motion: reduce){.mdl-overlay,.mdl-panel,.nb-in{animation:none!important}}
 `;
-const STYLE_EL = <style>{`${UI3D_CSS}${LISTING_CSS}${NB_CSS}${MODAL_CSS}`}</style>;
-const REPAIRS_STYLE_EL = <style>{`${NB_EXTRA_CSS}${MODAL_CSS}`}</style>;
+
+const GLOBAL_CSS = `
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
+.lenis.lenis-stopped{overflow:clip}
+html[data-acct]{scrollbar-width:thin;scrollbar-color:#059669 transparent}
+html[data-acct][data-acct-dark]{scrollbar-color:#39ff88 transparent}
+html[data-acct]::-webkit-scrollbar{width:5px;height:5px;background:transparent}
+html[data-acct]::-webkit-scrollbar-button{display:none;width:0;height:0}
+html[data-acct]::-webkit-scrollbar-corner{background:transparent}
+html[data-acct]::-webkit-scrollbar-track{background:transparent}
+html[data-acct]::-webkit-scrollbar-thumb{background:#059669;border-radius:9999px}
+html[data-acct][data-acct-dark]::-webkit-scrollbar-thumb{background:#39ff88}
+`;
+
+const PAGE_CSS = `${UI3D_CSS}${LISTING_CSS}${NB_CSS}${MODAL_CSS}`;
+const SHARED_CSS = `${NB_EXTRA_CSS}${MODAL_CSS}`;
+
+const injectedStyles = new Set();
+const ensureStyle = (id, css) => {
+  if (injectedStyles.has(id) || typeof document === 'undefined') return;
+  injectedStyles.add(id);
+  const tag = document.createElement('style');
+  tag.setAttribute('data-acct-style', id);
+  tag.textContent = css;
+  document.head.appendChild(tag);
+};
 
 if (typeof document !== 'undefined' && !document.getElementById('poppins-orders-font')) {
   const font = document.createElement('link');
   font.id = 'poppins-orders-font';
   font.rel = 'stylesheet';
-  font.href = 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap';
+  font.href = 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap';
   font.crossOrigin = 'anonymous';
   font.referrerPolicy = 'no-referrer';
   document.head.appendChild(font);
 }
 
 const STAGGER = Array.from({ length: 9 }, (_, i) => ({ '--i': i }));
-const EMPTY_MAP = {};
-const EMPTY_LIST = [];
-const enc = encodeURIComponent;
+const EMPTY_MAP = Object.freeze({});
+const EMPTY_LIST = Object.freeze([]);
+
+const ID_RE = /^[\w-]{1,64}$/;
+const enc = (v) => {
+  const s = String(v ?? '');
+  if (!ID_RE.test(s)) throw new Error('Invalid identifier');
+  return encodeURIComponent(s);
+};
+
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+let lenisInstance = null;
+let lenisLocks = 0;
+
+const useLenis = () => {
+  useEffect(() => {
+    if (reducedMotion()) return undefined;
+    const lenis = new Lenis({
+      duration: 1.1,
+      easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
+      smoothWheel: true,
+      wheelMultiplier: 1,
+      touchMultiplier: 1.4,
+    });
+    lenisInstance = lenis;
+    if (lenisLocks > 0) lenis.stop();
+    const tick = (time) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+    return () => {
+      gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
+      lenis.destroy();
+      if (lenisInstance === lenis) lenisInstance = null;
+    };
+  }, []);
+};
+
+const lockLenis = () => {
+  lenisLocks += 1;
+  lenisInstance?.stop();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    lenisLocks = Math.max(0, lenisLocks - 1);
+    if (lenisLocks === 0) lenisInstance?.start();
+  };
+};
+
+const scrollTopNow = (immediate = false) => {
+  if (typeof window === 'undefined') return;
+  if (lenisInstance) lenisInstance.scrollTo(0, immediate ? { immediate: true, force: true } : { duration: 0.7, force: true });
+  else window.scrollTo({ top: 0, left: 0, behavior: immediate ? 'instant' : 'smooth' });
+};
 
 const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, refetchIntervalInBackground: false, retry: shouldRetry } } });
@@ -148,21 +259,46 @@ const NAV_GROUPS = [
 const NAV_ICONS = { orders: FiBox, repairs: FiTool, notifications: FiBell, analytics: FiPieChart, profile: FiUser, addresses: FiMapPin, about: FiCompass };
 const AUTH_KEYS = ['authToken', 'refreshToken', 'id', 'deliveryAddressId'];
 
+const WHATSAPP_HREF = 'https://wa.me/201228172702';
+const WHATSAPP_DISPLAY = '+20 122 817 2702';
+
 const ACCOUNT_TRANSLATIONS = { en: enTranslations.account, ar: arTranslations.account, fr: frTranslations.account };
 const tr = (lang, key, fallback) => ACCOUNT_TRANSLATIONS[lang]?.[key] || ACCOUNT_TRANSLATIONS.en?.[key] || fallback || key;
 const LANGUAGES = [['en', 'English'], ['ar', 'العربية'], ['fr', 'Français']];
 const LANG_OPTIONS = LANGUAGES.map(([value, label]) => ({ value, label }));
 const LANGUAGE_NAMES = Object.fromEntries(LANGUAGES);
 
+const MAX_ITEMS = 1000;
+const CTRL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/g;
+const BLOCK_CTRL_RE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/g;
+const LIVE_STRIP = /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const JWT_RE = /^[\w-]{1,4096}\.[\w-]{1,8192}\.[\w-]{0,4096}$/;
+
 const isEmpty = (v) => v == null || (typeof v === 'string' && v.trim() === '') || v === 0;
 const validPrice = (v) => Number.isFinite(Number(v)) && Number(v) > 0 && !(typeof v === 'string' && v.trim() === '');
 const clampCoord = (v, max) => Math.max(-max, Math.min(max, Number(v) || 0));
-const cleanText = (v, max = 80) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+const cleanText = (v, max = 80) => String(v ?? '').normalize('NFKC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, max);
+const cleanBlock = (v, max = 1000) => String(v ?? '').normalize('NFKC').replace(/\r\n?/g, '\n').replace(BLOCK_CTRL_RE, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]);
 const safePaymentUrl = (u) => {
   try {
     const x = new URL(String(u));
-    return x.protocol === 'https:' ? x.href : null;
+    return x.protocol === 'https:' && !x.username && !x.password ? x.href : null;
   } catch { return null; }
+};
+const loadSafePending = () => {
+  try {
+    const p = loadPending('repair');
+    return p && ID_RE.test(String(p.orderId)) ? p : null;
+  } catch { return null; }
+};
+const tokenValid = (tk) => {
+  if (typeof tk !== 'string' || !JWT_RE.test(tk)) return false;
+  try {
+    const d = jwtDecode(tk);
+    return !!(d && d.exp && d.exp > Date.now() / 1000);
+  } catch { return false; }
 };
 
 const phoneValidationError = (v) => {
@@ -198,10 +334,26 @@ const friendlyError = (err, fallback) => {
   if (status >= 500 || /RUNTIME_ERROR|RT_001/i.test(`${raw} ${code}`) || !raw) return fallback || 'Something went wrong. Please try again.';
   return fallback || 'Something went wrong. Please try again.';
 };
+
 const unwrap = (res) => {
   const d = res.data?.content ?? res.data ?? [];
-  return Array.isArray(d) ? d.filter((o) => o && typeof o === 'object') : [];
+  if (!Array.isArray(d)) return EMPTY_LIST;
+  const out = [];
+  for (const o of d) {
+    if (out.length >= MAX_ITEMS) break;
+    if (o && typeof o === 'object' && o.id != null && ID_RE.test(String(o.id))) out.push(o);
+  }
+  return out;
 };
+
+const pickProfile = (d) => (d && typeof d === 'object' ? {
+  first_name: cleanText(d.first_name, 50),
+  last_name: cleanText(d.last_name, 50),
+  phone: cleanText(d.phone, 20),
+  email: cleanText(d.email, 120),
+  activate: !!d.activate,
+} : null);
+
 const dayOf = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10); };
 
 const SHORT_FMT = new Intl.DateTimeFormat('en-EG', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -209,7 +361,7 @@ const FULL_FMT = new Intl.DateTimeFormat('en-EG', { month: 'short', day: 'numeri
 const formatWith = (fmt) => (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? 'Invalid Date' : fmt.format(d); };
 const fmtShort = formatWith(SHORT_FMT);
 const fmtFull = formatWith(FULL_FMT);
-const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${Number(lat)},${Number(lng)}&travelmode=driving`;
+const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${clampCoord(lat, 90)},${clampCoord(lng, 180)}&travelmode=driving`;
 const round2 = (n) => Math.round(n * 100) / 100;
 
 const CACHE_PREFIX = 'acct:';
@@ -225,24 +377,41 @@ const useAcct = (key, path, token, { list = true, ...opts } = {}) => useQuery({
   ...opts,
 });
 
+let swalPromise;
+const loadSwal = () => (swalPromise ||= import('sweetalert2').then((m) => m.default));
+const toast = async ({ icon = 'success', title, text, timer = 2500 }) => {
+  const Swal = await loadSwal();
+  Swal.fire({
+    toast: true, position: 'top-end', icon, title: escapeHtml(title), text: text == null ? undefined : String(text).slice(0, 200),
+    timer, timerProgressBar: true, showConfirmButton: false, customClass: { popup: 'nb-swal' },
+  });
+};
+
 const IMAGE_FIELDS = ['imageUrl', 'productImageUrl', 'productImage', 'image', 'thumbnailUrl', 'imagePath'];
 const ABSOLUTE_HTTP = /^https?:\/\//i;
 const isSafeSrc = (v) => ABSOLUTE_HTTP.test(v) || (v.startsWith('/') && !v.startsWith('//'));
+const validUrl = (s) => {
+  if (typeof window === 'undefined') return true;
+  try {
+    const u = new URL(s, window.location.origin);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password;
+  } catch { return false; }
+};
 
 const toSafeSrc = (value) => {
   const raw = typeof value === 'string' ? value.trim() : '';
-  if (!raw || raw.length > 2048 || raw.includes('..') || /[\u0000-\u001f]/.test(raw)) return null;
+  if (!raw || raw.length > 2048 || raw.includes('..') || raw.includes('\\') || /[\u0000-\u001f\u007f\s<>"'`]/.test(raw)) return null;
   const direct = safeImageUrl(raw);
-  if (direct && isSafeSrc(String(direct))) return String(direct);
+  if (direct && isSafeSrc(String(direct)) && validUrl(String(direct))) return String(direct);
   const path = ABSOLUTE_HTTP.test(raw) || raw.startsWith('/') ? raw : `/${raw}`;
   const resolved = resolveImageSrc(path) || path;
-  return isSafeSrc(String(resolved)) ? String(resolved) : null;
+  return isSafeSrc(String(resolved)) && validUrl(String(resolved)) ? String(resolved) : null;
 };
 
 const pickItemImage = (item) => {
   const nested = item?.product || EMPTY_MAP;
   const arrays = [item?.imageUrls, nested.imageUrls].find(Array.isArray) || EMPTY_LIST;
-  const candidates = [...IMAGE_FIELDS.map((k) => item?.[k]), ...IMAGE_FIELDS.map((k) => nested[k]), ...arrays];
+  const candidates = [...IMAGE_FIELDS.map((k) => item?.[k]), ...IMAGE_FIELDS.map((k) => nested[k]), ...arrays.slice(0, 6)];
   for (const c of candidates) {
     const src = toSafeSrc(c);
     if (src) return src;
@@ -265,12 +434,25 @@ const decorate = (x, q, priceKey) => ({
 
 const buildOrder = (order, imageMap) => {
   const items = Array.isArray(order.orderItems) ? order.orderItems : EMPTY_LIST;
-  const orderItems = items.map((it) => ({ ...it, _img: pickItemImage(it) || imageMap[productIdOf(it)] || null }));
-  const names = orderItems.map((i) => i.productName || '').join(' ');
-  return decorate({ ...order, orderItems }, `${order.id || ''} ${names}`, 'totalPrice');
+  const orderItems = [];
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    orderItems.push({
+      ...it,
+      productName: cleanText(it.productName, 160),
+      shopName: cleanText(it.shopName, 80),
+      _img: pickItemImage(it) || imageMap[productIdOf(it)] || null,
+    });
+  }
+  const names = orderItems.map((i) => i.productName).join(' ');
+  return decorate({ ...order, paymentMethod: cleanText(order.paymentMethod, 30), orderItems }, `${order.id || ''} ${names}`, 'totalPrice');
 };
 
-const buildRepair = (r) => decorate(r, `${r.shopName || ''} ${r.description || ''} ${r.id || ''}`, 'price');
+const buildRepair = (r) => {
+  const shopName = cleanText(r.shopName, 80);
+  const description = cleanBlock(r.description, 1000);
+  return decorate({ ...r, shopName, description }, `${shopName} ${description} ${r.id || ''}`, 'price');
+};
 
 const useDecorated = (list, dep, build) => {
   const cache = useRef({ dep, wm: new WeakMap() });
@@ -291,7 +473,7 @@ const fetchProductImages = (token) => async ({ signal }) => {
   const map = {};
   if (!Array.isArray(list)) return map;
   for (const p of list) {
-    if (!p || p.id == null) continue;
+    if (!p || p.id == null || !ID_RE.test(String(p.id))) continue;
     const src = toSafeSrc(p.imageUrl);
     if (src) map[String(p.id)] = src;
   }
@@ -321,17 +503,9 @@ const progressOf = (steps, bad) => (status) => {
 const orderProgress = progressOf(ORDER_STEPS, ORDER_BAD);
 const repairProgress = progressOf(REPAIR_STEPS, REPAIR_BAD);
 
-let swalPromise;
-const loadSwal = () => (swalPromise ||= import('sweetalert2').then((m) => m.default));
-const toast = async ({ icon = 'success', title, text, timer = 2500 }) => {
-  const Swal = await loadSwal();
-  Swal.fire({ toast: true, position: 'top-end', icon, title, text, timer, timerProgressBar: true, showConfirmButton: false, customClass: { popup: 'nb-swal' } });
-};
-
 const TILE_TONES = {
-  em: '', sky: '!bg-sky-300', vi: '!bg-violet-300', am: '!bg-amber-300', ro: '!bg-rose-400', te: '!bg-teal-300',
+  em: '', sky: '!bg-sky-300 !text-black', vi: '!bg-violet-300 !text-black', am: '!bg-amber-300 !text-black', ro: '!bg-rose-400 !text-black', te: '!bg-teal-300 !text-black',
 };
-const BLOB = { sky: 'bg-sky-400', vi: 'bg-violet-400', am: 'bg-amber-400', ro: 'bg-rose-400', em: 'bg-emerald-400', te: 'bg-teal-400' };
 
 const IconTile = memo(({ Icon, tone = 'em', className = 'h-9 w-9', iconClassName = 'h-4 w-4' }) => (
   <span aria-hidden="true" className={`nb-chip ${TILE_TONES[tone] || ''} ${className}`}>
@@ -367,7 +541,7 @@ const NbDropdown = memo(({ value, onChange, options, ariaLabel, className = '', 
   useEffect(() => {
     if (!isOpen) return undefined;
     const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setIsOpen(false); };
-    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerdown', onDown, { passive: true });
     return () => document.removeEventListener('pointerdown', onDown);
   }, [isOpen]);
 
@@ -408,7 +582,7 @@ const NbDropdown = memo(({ value, onChange, options, ariaLabel, className = '', 
       </button>
       {isOpen && (
         <ul
-          ref={listRef} id={listId} role="listbox" aria-label={ariaLabel} tabIndex={-1}
+          ref={listRef} id={listId} role="listbox" aria-label={ariaLabel} tabIndex={-1} data-lenis-prevent
           className={`nb-menu nb-pop absolute top-full z-30 mt-3 max-h-64 min-w-full overflow-y-auto overscroll-contain py-1 ${align === 'end' ? 'end-0' : 'start-0'}`}
         >
           {options.map((o, i) => (
@@ -431,10 +605,12 @@ const TextField = memo(({ label, icon: Icon, as: Tag = 'input', className = '', 
   const id = useId();
   return (
     <div className={`min-w-0 ${className}`}>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-bold">{label}{rest.required && <span className="text-rose-500"> *</span>}</label>
-      <div className="nb-field flex items-start gap-2 px-3 py-2.5">
-        {Icon && <Icon aria-hidden="true" className="nb-ic mt-0.5 h-4 w-4 flex-shrink-0 sm:mt-0.5" />}
-        <Tag id={id} {...rest} className="min-w-0 flex-1 resize-none bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:opacity-70 sm:text-sm" />
+      <div className="nb-field flex items-start gap-2 px-3 pb-2.5 pt-6">
+        {Icon && <Icon aria-hidden="true" className="nb-ic mt-1 h-4 w-4 flex-shrink-0" />}
+        <div className="relative min-w-0 flex-1">
+          <Tag id={id} placeholder=" " autoComplete="off" {...rest} className="nb-fi block w-full min-w-0 resize-none bg-transparent text-base font-semibold leading-6 outline-none sm:text-sm" />
+          <label htmlFor={id} className="nb-fl">{label}{rest.required && <span className="text-rose-500"> *</span>}</label>
+        </div>
       </div>
     </div>
   );
@@ -487,21 +663,112 @@ const ProgressBar = memo(({ progress, label }) => {
   );
 });
 
-const InfoRow = memo(({ icon: Icon, children }) => (
-  <p className="flex min-w-0 items-start gap-1.5 text-xs leading-snug">
-    <Icon aria-hidden="true" className="nb-ic mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-    <span className="min-w-0 break-words">{children}</span>
-  </p>
+const Sparkle = ({ x, y, s = 1, delay = 0, fill = '#39ff88' }) => (
+  <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <path
+      className="nb-twinkle" style={{ animationDelay: `${delay}s` }}
+      d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z"
+      fill={fill} stroke="var(--nb-ink)" strokeWidth="1.6" strokeLinejoin="round"
+    />
+  </g>
+);
+
+const ArtFrame = ({ children }) => (
+  <svg viewBox="0 0 240 200" className="h-40 w-auto max-w-full sm:h-48" role="img" aria-hidden="true" focusable="false" fill="none">
+    <circle cx="120" cy="96" r="80" fill="var(--nb-gray)" />
+    <circle cx="120" cy="96" r="58" stroke="var(--nb-accent)" strokeOpacity=".5" strokeWidth="2" strokeDasharray="4 7" />
+    <ellipse cx="120" cy="178" rx="58" ry="7" fill="var(--nb-ink)" opacity=".12" />
+    <Sparkle x={44} y={62} />
+    <Sparkle x={198} y={48} s={0.7} delay={0.8} fill="var(--nb-card)" />
+    <Sparkle x={204} y={134} s={0.9} delay={1.4} />
+    <circle cx="38" cy="130" r="5" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="2" />
+    {children}
+  </svg>
+);
+
+const StateArt = memo(({ kind }) => (
+  <ArtFrame>
+    {kind === 'wrench' && (
+      <>
+        <g className="nb-float">
+          <g transform="rotate(-6 113 96)">
+            <rect x="80" y="38" width="66" height="116" rx="14" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="4" />
+            <rect x="88" y="52" width="50" height="76" rx="6" fill="var(--nb-gray)" />
+            <path d="M97 70 H129 M97 82 H119" stroke="var(--nb-ink)" strokeOpacity=".35" strokeWidth="4" strokeLinecap="round" />
+            <circle cx="113" cy="142" r="4" fill="var(--nb-ink)" opacity=".5" />
+          </g>
+        </g>
+        <g className="nb-float-2">
+          <g transform="translate(152 122)">
+            <circle r="25" stroke="var(--nb-ink)" strokeWidth="10" strokeDasharray="8 9.45" />
+            <circle r="20" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="4" />
+            <circle r="7" fill="#39ff88" stroke="var(--nb-ink)" strokeWidth="3" />
+          </g>
+        </g>
+      </>
+    )}
+
+    {kind === 'pin' && (
+      <>
+        <ellipse cx="120" cy="166" rx="38" ry="9" stroke="var(--nb-ink)" strokeWidth="3" strokeDasharray="5 6" opacity=".6" />
+        <g className="nb-float">
+          <path d="M120 38 C92 38 76 60 76 84 C76 116 120 158 120 158 C120 158 164 116 164 84 C164 60 148 38 120 38 Z" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="4" strokeLinejoin="round" />
+          <circle cx="120" cy="82" r="18" fill="#39ff88" stroke="var(--nb-ink)" strokeWidth="4" />
+          <circle cx="120" cy="82" r="6" fill="var(--nb-ink)" />
+        </g>
+      </>
+    )}
+
+    {kind === 'bell' && (
+      <g className="nb-float">
+        <circle cx="120" cy="40" r="6" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="4" />
+        <path d="M120 46 C96 46 84 66 84 90 V112 L72 132 H168 L156 112 V90 C156 66 144 46 120 46 Z" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M96 76 C98 66 106 60 114 58" stroke="var(--nb-ink)" strokeOpacity=".35" strokeWidth="4" strokeLinecap="round" />
+        <path d="M107 142 a13 13 0 0 0 26 0" stroke="var(--nb-ink)" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="154" cy="62" r="11" fill="#fb7185" stroke="var(--nb-ink)" strokeWidth="4" />
+        <path d="M60 96 a22 22 0 0 1 10 -22 M52 106 a34 34 0 0 1 14 -34" stroke="var(--nb-ink)" strokeOpacity=".4" strokeWidth="3" strokeLinecap="round" />
+      </g>
+    )}
+
+    {kind === 'chart' && (
+      <g className="nb-float">
+        <rect x="62" y="44" width="116" height="108" rx="14" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="4" />
+        <rect x="76" y="112" width="18" height="28" rx="4" fill="var(--nb-gray)" stroke="var(--nb-ink)" strokeWidth="3" />
+        <rect x="102" y="92" width="18" height="48" rx="4" fill="var(--nb-gray)" stroke="var(--nb-ink)" strokeWidth="3" />
+        <rect x="128" y="74" width="18" height="66" rx="4" fill="#39ff88" stroke="var(--nb-ink)" strokeWidth="3" />
+        <path d="M72 100 L100 80 L122 90 L156 60" stroke="var(--nb-ink)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 9" />
+        <circle cx="156" cy="60" r="6" fill="var(--nb-card)" stroke="var(--nb-ink)" strokeWidth="3" />
+      </g>
+    )}
+
+    {(kind === 'box' || !kind) && (
+      <>
+        <g className="nb-float">
+          <g transform="rotate(-8 120 44)">
+            <rect x="96" y="22" width="48" height="44" rx="8" stroke="var(--nb-ink)" strokeWidth="3" strokeDasharray="5 5" opacity=".6" />
+            <path d="M106 38 H134 M106 48 H124" stroke="var(--nb-ink)" strokeWidth="3" strokeLinecap="round" opacity=".6" />
+          </g>
+        </g>
+        <g className="nb-float-2" stroke="var(--nb-ink)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M64 100 L120 80 L176 100 L120 120 Z" fill="var(--nb-gray)" />
+          <path d="M64 100 L120 120 V174 L64 154 Z" fill="var(--nb-card)" />
+          <path d="M120 120 L176 100 V154 L120 174 Z" fill="var(--nb-gray)" />
+          <path d="M92 90 L148 110" stroke="#39ff88" strokeWidth="9" strokeLinecap="butt" />
+        </g>
+      </>
+    )}
+  </ArtFrame>
 ));
 
-const EMPTY_ICONS = { box: FiBox, wrench: FiTool, pin: FiMapPin, bell: FiBell, chart: FiPieChart };
 const EmptyState = memo(({ kind, title, subtitle }) => (
-  <div className="nb-dot flex flex-col items-center gap-3 px-4 py-14 text-center">
-    <IconTile Icon={EMPTY_ICONS[kind] || FiInfo} tone="em" className="h-16 w-16 !rounded-full" iconClassName="h-8 w-8" />
+  <div className="nb-dot flex flex-col items-center gap-3 px-4 py-10 text-center">
+    <StateArt kind={kind} />
     <p className="text-lg font-bold">{title}</p>
     {subtitle && <p className="nb-muted max-w-sm text-sm font-normal">{subtitle}</p>}
   </div>
 ));
+
+const InfoGlyph = FiInfo;
 
 const pageWindow = (cur, total) => {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -523,7 +790,7 @@ const Pagination = memo(({ page, total, onChange, t }) => {
       </button>
       {pageWindow(page, total).map((x) => (typeof x === 'number' ? (
         <button key={x} type="button" onClick={() => onChange(x)} aria-label={`${t('page', 'Page')} ${x}`} aria-current={x === page ? 'page' : undefined}
-          className={`nb-btn h-10 min-w-[2.5rem] px-2 text-sm tabular-nums ${x === page ? 'nb-btn-a' : ''}`}>{x}</button>
+          className={`nb-btn h-10 min-w-[2.5rem] px-2 text-sm tabular-nums ${x === page ? 'nb-tab-on' : ''}`}>{x}</button>
       ) : <span key={x} aria-hidden="true" className="nb-pgmu px-1 font-bold">…</span>))}
       <button type="button" className="nb-btn h-10 w-10" disabled={page >= total} onClick={() => onChange(page + 1)} aria-label={t('nextPage', 'Next page')}>
         <FiChevronRight className="nb-flip h-4 w-4" />
@@ -540,7 +807,7 @@ const TONES = {
   repair: { DEVICE_DELIVERED: 'good', CANCELLED: 'bad', FAILED: 'bad', QUOTE_REJECTED: 'bad', QUOTE_APPROVED: 'good', QUOTE_SENT: 'violet', REPAIRING: 'teal', REPAIR_COMPLETED: 'teal', DEVICE_COLLECTED: 'info' },
 };
 const StatusLabel = memo(({ status, type = 'order', t }) => (
-  <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border-2 border-black bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-950">
+  <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border-2 border-[color:var(--nb-bd)] bg-[color:var(--nb-card)] px-2.5 py-1 text-[11px] font-bold text-[color:var(--nb-ink)]">
     <span aria-hidden="true" className={`h-2 w-2 rounded-full ring-1 ring-black/40 ${DOT_TONES[TONES[type][status]] || DOT_TONES.warn}`} />
     {t(`status_${status}`)}
   </span>
@@ -599,7 +866,7 @@ const ItemThumb = memo(({ src, name, ratio = 'aspect-square' }) => {
           {!loaded && <div aria-hidden="true" className="nb-sk absolute inset-0 !rounded-none" />}
           <img
             ref={imgRef} src={src} alt={name || ''} width={400} height={300}
-            loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer"
+            loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer" draggable={false}
             onLoad={handleLoad} onError={handleError}
             className={`absolute inset-0 h-full w-full bg-white object-contain p-1.5 transition-opacity duration-300 motion-reduce:transition-none ${loaded ? 'opacity-100' : 'opacity-0'}`}
           />
@@ -658,7 +925,7 @@ const useListView = (items, { ipp = 6 } = {}) => {
   const reset = useCallback(() => { setStatus(''); setDate(''); setSearch(''); setSort('newest'); }, []);
   const changePage = useCallback((p) => {
     setPage(p);
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+    scrollTopNow(false);
   }, []);
   return { status, setStatus, date, setDate, search, setSearch, sort, setSort, page: current, setPage: changePage, total, filtered, pageItems, active, reset };
 };
@@ -670,12 +937,13 @@ const FilterBar = memo(({ view, statuses, t }) => {
     { value: 'newest', label: t('newestFirst') }, { value: 'oldest', label: t('oldestFirst') },
     { value: 'price_desc', label: t('highestPrice') }, { value: 'price_asc', label: t('lowestPrice') },
   ], [t]);
+  const onSearch = (e) => setSearch(e.target.value.replace(LIVE_STRIP, '').replace(/^\s+/, ''));
   return (
     <div className="nb-card mb-6 flex flex-col gap-3 p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="nb-field flex h-10 min-w-[150px] flex-1 items-center gap-2 px-3">
           <FiSearch aria-hidden="true" className="nb-ic h-4 w-4 flex-shrink-0" />
-          <input type="search" value={search} maxLength={60} autoComplete="off" onChange={(e) => setSearch(e.target.value)} placeholder={t('search')} aria-label={t('search')}
+          <input type="search" value={search} maxLength={60} autoComplete="off" spellCheck={false} onChange={onSearch} placeholder={t('search')} aria-label={t('search')}
             className="min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:opacity-70 sm:text-sm" />
         </div>
         <NbDropdown value={status} onChange={setStatus} options={statusOptions} ariaLabel={t('allStatuses')} className="w-full sm:w-48" />
@@ -759,17 +1027,17 @@ const RepairCard = memo(({ req, t, index, awaitingPayment, onDetails, onEdit, on
   const needsConfirm = req.status === 'QUOTE_APPROVED' && !awaitingPayment;
   return (
     <CardShell index={index}>
-      <div className="flex items-center gap-2.5">
-        <IconTile Icon={FiTool} tone="vi" className="h-11 w-11" iconClassName="h-5 w-5" />
+      <div className="nb-head flex items-center gap-2.5 px-3 py-2.5">
+        <IconTile Icon={FiTool} tone="vi" className="h-10 w-10" iconClassName="h-5 w-5" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-[11px] font-bold tracking-wide">REQ #{String(req.id).slice(0, 6)}</p>
+          <p dir="ltr" className="truncate font-mono text-[11px] font-bold tracking-wide rtl:text-end">REQ #{String(req.id).slice(0, 6)}</p>
           <p className="truncate text-sm font-bold">{req.shopName}</p>
         </div>
         <StatusLabel status={req.status} type="repair" t={t} />
       </div>
       <ProgressBar progress={repairProgress(req.status)} label={t(`status_${req.status}`)} />
       {awaitingPayment && <p className="flex items-center gap-1.5 text-xs font-bold text-amber-600"><FiClock className="h-3.5 w-3.5" /> Awaiting payment</p>}
-      {!isEmpty(req.description) && <p className="line-clamp-2 text-xs leading-relaxed opacity-90">{req.description}</p>}
+      {!isEmpty(req.description) && <p className="line-clamp-2 break-words text-xs leading-relaxed opacity-90">{req.description}</p>}
       {hasPrice && <Price value={req.price} />}
       <div className="nb-line mt-auto grid grid-cols-2 gap-2 border-t-2 pt-3">
         <Btn tone="soft" onClick={() => onDetails(req.id)} className="py-2 text-xs"><FiInfo className="h-3.5 w-3.5" /> {t('details')}</Btn>
@@ -824,8 +1092,6 @@ const RepairsTab = memo(({ repairs, payingId, onDetails, onEdit, onAccept, onCon
   );
 });
 
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
 const ModalFrame = ({ onClose, size = 'sm:max-w-lg', label, role = 'dialog', backdropClose = true, closeRef, children }) => {
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
@@ -847,11 +1113,13 @@ const ModalFrame = ({ onClose, size = 'sm:max-w-lg', label, role = 'dialog', bac
   useEffect(() => {
     const prevFocus = document.activeElement;
     const prevOverflow = document.body.style.overflow;
+    const unlock = lockLenis();
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     panelRef.current?.focus({ preventScroll: true });
     return () => {
+      unlock();
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
       prevFocus?.focus?.({ preventScroll: true });
@@ -859,7 +1127,7 @@ const ModalFrame = ({ onClose, size = 'sm:max-w-lg', label, role = 'dialog', bac
   }, [close]);
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div data-lenis-prevent className="fixed inset-0 z-[1000] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div className={`mdl-overlay ${closing ? 'is-closing' : ''} absolute inset-0 bg-[color:var(--nb-scrim)]`} onClick={backdropClose ? close : undefined} aria-hidden="true" />
       <div ref={panelRef} tabIndex={-1} role={role} aria-modal="true" aria-label={label}
         className={`nb-card nb-big mdl-panel ${closing ? 'is-closing' : ''} relative flex max-h-[92vh] w-full flex-col overflow-hidden !rounded-b-none outline-none sm:!rounded-2xl ${size}`}>
@@ -874,14 +1142,14 @@ const Sheet = ({ onClose, icon: Icon, title, subtitle, size, footer, backdropClo
     {(close) => (
       <>
         <header className="nb-band flex flex-shrink-0 items-center gap-3 px-4 py-3.5 sm:px-5">
-          <span aria-hidden="true" className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border-2 border-black bg-white text-emerald-950"><Icon className="h-5 w-5" /></span>
+          <IconTile Icon={Icon} className="h-10 w-10 !rounded-xl" iconClassName="h-5 w-5" />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-bold">{title}</h2>
             {subtitle && <p className="nb-muted mt-0.5 truncate text-[11px] font-semibold">{subtitle}</p>}
           </div>
-          <button type="button" onClick={close} aria-label="Close" className="nb-btn h-9 w-9 flex-shrink-0 !bg-white !text-emerald-950"><FiX className="h-4 w-4" /></button>
+          <button type="button" onClick={close} aria-label="Close" className="nb-btn h-9 w-9 flex-shrink-0"><FiX className="h-4 w-4" /></button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+        <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
           {typeof children === 'function' ? children(close) : children}
         </div>
         {footer && (
@@ -912,7 +1180,7 @@ const OptionTabs = memo(({ options, value, onChange, label, cols, disabled }) =>
       const Icon = o.icon;
       return (
         <button key={o.value} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onChange(o.value)}
-          className={`nb-btn flex-col gap-1 px-2 py-2.5 text-xs ${on ? 'nb-btn-a' : ''}`}>
+          className={`nb-btn flex-col gap-1 px-2 py-2.5 text-xs ${on ? 'nb-tab-on' : ''}`}>
           <Icon className="h-4 w-4" /> {o.label}
         </button>
       );
@@ -923,7 +1191,7 @@ const OptionTabs = memo(({ options, value, onChange, label, cols, disabled }) =>
 const CONFIRM_TONES = {
   success: { icon: FiCheckCircle, tile: 'em', btn: undefined },
   danger: { icon: FiTrash2, tile: 'ro', btn: 'danger' },
-  warn: { icon: FiInfo, tile: 'am', btn: undefined },
+  warn: { icon: InfoGlyph, tile: 'am', btn: undefined },
 };
 
 const ConfirmDialog = memo(({ dlg, onSettle, onClose }) => {
@@ -958,7 +1226,9 @@ const ProfileTab = memo(({ profile, form, setForm, active, onSave, onDelete, lan
   const dirty = FORM_FIELDS.some((k) => String(form[k] ?? '').trim() !== String(profile?.[k] ?? '').trim());
 
   const upd = (k) => (e) => {
-    const v = e.target.value.slice(0, FIELD_MAX[k]);
+    let v = e.target.value.replace(LIVE_STRIP, '');
+    if (k === 'phone') v = v.replace(/[^\d+\s\-()]/g, '');
+    v = v.slice(0, FIELD_MAX[k]);
     setForm((f) => ({ ...f, [k]: v }));
     setErrors((er) => (er[k] ? { ...er, [k]: VALIDATORS[k](v) } : er));
   };
@@ -1028,11 +1298,13 @@ const MAP_FALLBACK_CLS = 'nb-sk nb-card h-[320px] !rounded-2xl sm:h-[380px]';
 const AddressesTab = memo(({ addresses, inUseIds, onCreate, onUpdate, onDelete, darkMode, t }) => {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_ADDR);
-  const [mode, setMode] = useState('manual');
   const formOpen = editingId !== null;
   const isValid = REQUIRED_ADDR.every((k) => cleanText(form[k]).length > 0);
-  const close = () => { setEditingId(null); setForm(EMPTY_ADDR); setMode('manual'); };
-  const upd = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const close = () => { setEditingId(null); setForm(EMPTY_ADDR); };
+  const upd = (k) => (e) => {
+    const v = e.target.value.replace(LIVE_STRIP, '');
+    setForm((f) => ({ ...f, [k]: v }));
+  };
   const onMap = useCallback((lat, lng) => setForm((f) => ({ ...f, latitude: clampCoord(lat, 90), longitude: clampCoord(lng, 180) })), []);
   const onMapAddress = useCallback((d) => setForm((f) => ({
     ...f,
@@ -1045,7 +1317,6 @@ const AddressesTab = memo(({ addresses, inUseIds, onCreate, onUpdate, onDelete, 
     e.preventDefault();
     if (!isValid) return;
     const payload = {
-      ...form,
       state: cleanText(form.state), city: cleanText(form.city), street: cleanText(form.street), building: cleanText(form.building), notes: cleanText(form.notes, 300),
       isDefault: !!form.isDefault,
       latitude: clampCoord(form.latitude, 90), longitude: clampCoord(form.longitude, 180),
@@ -1054,7 +1325,7 @@ const AddressesTab = memo(({ addresses, inUseIds, onCreate, onUpdate, onDelete, 
     close();
   };
   const startEdit = (a) => {
-    setForm({ state: a.state, city: a.city, street: a.street, building: a.building, notes: a.notes || '', isDefault: !!a.isDefault, latitude: a.latitude || 0, longitude: a.longitude || 0 });
+    setForm({ state: cleanText(a.state), city: cleanText(a.city), street: cleanText(a.street), building: cleanText(a.building), notes: cleanText(a.notes, 300), isDefault: !!a.isDefault, latitude: a.latitude || 0, longitude: a.longitude || 0 });
     setEditingId(a.id);
   };
 
@@ -1071,30 +1342,17 @@ const AddressesTab = memo(({ addresses, inUseIds, onCreate, onUpdate, onDelete, 
     return (
       <form onSubmit={submit} className="nb-panel space-y-5 p-5 sm:p-8">
         <h2 className="text-lg font-bold sm:text-xl">{editingId === 'new' ? t('addAddress') : t('editAddress')}</h2>
-        <div className="grid grid-cols-2 gap-2.5" role="tablist">
-          {[['manual', FiList, t('addressInformation')], ['map', FiNavigation, t('pickOnMap')]].map(([m, Icon, label]) => (
-            <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-              className={`nb-btn px-2 py-2.5 text-xs ${mode === m ? 'nb-btn-a' : ''}`}>
-              <Icon className="h-3.5 w-3.5" /> {label}
-            </button>
+        <Suspense fallback={<div className={MAP_FALLBACK_CLS} />}>
+          <MapPicker latitude={form.latitude} longitude={form.longitude} onChange={onMap} onAddress={onMapAddress} darkMode={darkMode} />
+        </Suspense>
+        <div className="grid grid-cols-2 gap-4">
+          {COORD_FIELDS.map(([k, label, max]) => (
+            <TextField key={k} label={label} icon={FiCompass} type="number" step="any" min={-max} max={max} value={form[k] || ''}
+              onChange={(e) => setForm((f) => ({ ...f, [k]: clampCoord(parseFloat(e.target.value), max) }))} />
           ))}
         </div>
-
-        {mode === 'manual' ? addressFields : (
-          <div className="space-y-4">
-            <Suspense fallback={<div className={MAP_FALLBACK_CLS} />}>
-              <MapPicker latitude={form.latitude} longitude={form.longitude} onChange={onMap} onAddress={onMapAddress} darkMode={darkMode} />
-            </Suspense>
-            <div className="grid grid-cols-2 gap-4">
-              {COORD_FIELDS.map(([k, label, max]) => (
-                <TextField key={k} label={label} icon={FiCompass} type="number" step="any" min={-max} max={max} value={form[k] || ''}
-                  onChange={(e) => setForm((f) => ({ ...f, [k]: clampCoord(parseFloat(e.target.value), max) }))} />
-              ))}
-            </div>
-            <p className="nb-gray nb-line flex items-start gap-2 rounded-xl border-2 border-dotted p-3 text-xs font-semibold"><FiInfo className="nb-ic mt-0.5 h-3.5 w-3.5 flex-shrink-0" />{t('manualAddressHint')}</p>
-            {addressFields}
-          </div>
-        )}
+        <p className="nb-gray nb-line flex items-start gap-2 rounded-xl border-2 border-dotted p-3 text-xs font-semibold"><FiInfo className="nb-ic mt-0.5 h-3.5 w-3.5 flex-shrink-0" />{t('manualAddressHint')}</p>
+        {addressFields}
 
         <label className="flex cursor-pointer items-center gap-2.5">
           <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={form.isDefault} onChange={(e) => setForm((f) => ({ ...f, isDefault: e.target.checked }))} />
@@ -1125,17 +1383,17 @@ const AddressesTab = memo(({ addresses, inUseIds, onCreate, onUpdate, onDelete, 
             const hasCoords = !!a.latitude && !!a.longitude;
             return (
               <CardShell key={a.id} index={i}>
-                <div className="flex items-start gap-2.5">
-                  <IconTile Icon={FiMapPin} tone="sky" className="h-11 w-11 !rounded-full" iconClassName="h-5 w-5" />
+                <div className="nb-head flex items-start gap-2.5 px-3 py-2.5">
+                  <IconTile Icon={FiMapPin} tone="sky" className="h-10 w-10 !rounded-full" iconClassName="h-5 w-5" />
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-sm font-bold">{a.street}, {a.building}</h3>
-                    <p className="nb-muted truncate text-xs font-semibold">{a.city}, {a.state}</p>
+                    <h3 className="truncate text-sm font-bold">{cleanText(a.street)}, {cleanText(a.building)}</h3>
+                    <p className="nb-muted truncate text-xs font-semibold">{cleanText(a.city)}, {cleanText(a.state)}</p>
                     {a.isDefault && <p className="nb-ic mt-1 flex items-center gap-1 text-[11px] font-bold"><FiCheckCircle className="h-3 w-3" /> {t('default')}</p>}
                   </div>
                 </div>
-                {!isEmpty(a.notes) && <p className="nb-gray line-clamp-2 rounded-lg px-2.5 py-1.5 text-xs italic">“{a.notes}”</p>}
+                {!isEmpty(a.notes) && <p className="nb-gray line-clamp-2 break-words rounded-lg px-2.5 py-1.5 text-xs italic">“{cleanText(a.notes, 300)}”</p>}
                 {hasCoords && (
-                  <a href={directionsUrl(a.latitude, a.longitude)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[11px] font-bold underline underline-offset-4">
+                  <a href={directionsUrl(a.latitude, a.longitude)} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" className="flex items-center gap-1.5 text-[11px] font-bold underline underline-offset-4">
                     <FiExternalLink className="nb-ic h-3 w-3" /> {t('getDirections')}
                     <span dir="ltr" className="nb-muted ms-auto font-mono font-normal normal-case">{Number(a.latitude).toFixed(4)}, {Number(a.longitude).toFixed(4)}</span>
                   </a>
@@ -1162,10 +1420,16 @@ const NotificationsTab = memo(({ items, onDelete, t }) => {
   const [page, setPage] = useState(1);
   const total = Math.max(1, Math.ceil(items.length / NOTIF_PER_PAGE));
   const current = Math.min(page, total);
-  const pageItems = useMemo(() => items.slice((current - 1) * NOTIF_PER_PAGE, current * NOTIF_PER_PAGE), [items, current]);
+  const pageItems = useMemo(() => items.slice((current - 1) * NOTIF_PER_PAGE, current * NOTIF_PER_PAGE).map((n) => ({
+    id: n.id,
+    read: !!n.read,
+    createdAt: n.createdAt,
+    title: cleanText(n.title || n.subject, 120) || 'Notification',
+    body: cleanBlock(n.message || n.body, 500),
+  })), [items, current]);
   const changePage = useCallback((p) => {
     setPage(p);
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+    scrollTopNow(false);
   }, []);
 
   return (
@@ -1178,10 +1442,10 @@ const NotificationsTab = memo(({ items, onDelete, t }) => {
                 <IconTile Icon={FiBell} tone="ro" className="h-9 w-9 !rounded-full" iconClassName="h-4 w-4" />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-bold">
-                    <span className="truncate">{n.title || n.subject || 'Notification'}</span>
+                    <span className="truncate">{n.title}</span>
                     {!n.read && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full border-2 border-black bg-[#39ff88]" aria-label="Unread" />}
                   </p>
-                  {!isEmpty(n.message || n.body) && <p className="mt-1 text-xs leading-relaxed opacity-90">{n.message || n.body}</p>}
+                  {!isEmpty(n.body) && <p className="mt-1 whitespace-pre-line break-words text-xs leading-relaxed opacity-90">{n.body}</p>}
                   {!isEmpty(n.createdAt) && <p className="nb-muted mt-1.5 flex items-center gap-1 text-[10px] font-semibold"><FiClock className="h-3 w-3" />{fmtFull(n.createdAt)}</p>}
                 </div>
                 <button type="button" onClick={() => onDelete(n.id)} aria-label={t('delete')} className="nb-btn h-8 w-8 flex-shrink-0"><FiTrash2 className="h-4 w-4 text-rose-500" /></button>
@@ -1247,6 +1511,8 @@ const countBy = (list, label) => {
   return Object.entries(m).map(([k, value], i) => ({ label: label(k), value, color: STATUS_COLORS[k] || FALLBACK_COLORS[i % FALLBACK_COLORS.length] }));
 };
 
+const STAT_PATTERNS = ['nb-pat-dots', 'nb-pat-grid', 'nb-pat-diag', 'nb-pat-rings'];
+
 const AnalyticsTab = memo(({ orders, repairs, addresses, darkMode, t }) => {
   const spent = useMemo(() => orders.reduce((s, o) => s + (Number(o.totalPrice) || 0), 0) + repairs.reduce((s, r) => s + (Number(r.price) || 0), 0), [orders, repairs]);
   const orderData = useMemo(() => countBy(orders, (k) => t(`status_${k}`)), [orders, t]);
@@ -1271,14 +1537,13 @@ const AnalyticsTab = memo(({ orders, repairs, addresses, darkMode, t }) => {
     [t('repairsCancelledFailed'), n.failed, repairs.length, 'bg-amber-400'],
   ];
   const panel = 'nb-card p-4 sm:p-5';
-  const h = 'mb-4 flex items-center gap-2 text-sm font-bold';
+  const h = 'nb-head mb-4 flex items-center gap-2 px-3 py-2 text-sm font-bold';
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map(({ icon, tone, value, label }, i) => (
-          <div key={label} style={STAGGER[i]} className="nb-in nb-card relative overflow-hidden p-3.5">
-            <span aria-hidden="true" className={`pointer-events-none absolute -end-6 -top-6 h-20 w-20 rounded-full opacity-25 ${BLOB[tone]}`} />
+          <div key={label} style={STAGGER[i]} className={`nb-in nb-card nb-pat ${STAT_PATTERNS[i]} p-3.5`}>
             <IconTile Icon={icon} tone={tone} className="mb-2 h-9 w-9" iconClassName="h-4 w-4" />
             <p className="text-xl font-bold tabular-nums">{value}</p>
             <p className="nb-muted text-[11px] font-semibold">{label}</p>
@@ -1342,7 +1607,7 @@ const AboutTab = memo(({ darkMode, t }) => {
         <p className="text-sm font-medium leading-relaxed opacity-90">{t('aboutDescription')}</p>
       </section>
       <section className="nb-panel p-5 sm:p-6">
-        <h3 className="mb-4 flex items-center gap-2 text-sm font-bold"><FiAward className="nb-ic h-4 w-4" /> <span>{t('whyChooseUs')}</span></h3>
+        <h3 className="nb-head mb-4 flex items-center gap-2 px-3 py-2 text-sm font-bold"><FiAward className="nb-ic h-4 w-4" /> <span>{t('whyChooseUs')}</span></h3>
         <div className="grid gap-4 sm:grid-cols-2">
           {values.map(({ icon, tone, title, text }) => (
             <div key={title} className="nb-gray nb-line flex gap-3 rounded-2xl border-2 p-3">
@@ -1353,19 +1618,26 @@ const AboutTab = memo(({ darkMode, t }) => {
         </div>
       </section>
       <section className="nb-panel p-5 sm:p-6">
-        <h3 className="mb-4 flex items-center gap-2 text-sm font-bold"><FiSend className="nb-ic h-4 w-4" /> <span>{t('getInTouch')}</span></h3>
-        <div className="nb-gray nb-line grid gap-3 rounded-2xl border-2 p-3.5 sm:grid-cols-3">
-          <InfoRow icon={FiMail}>support@tech-restore.com</InfoRow>
-          <InfoRow icon={FiPhone}><span dir="ltr">+20 100 000 0000</span></InfoRow>
-          <InfoRow icon={FiMapPin}>Cairo, Egypt</InfoRow>
-        </div>
+        <h3 className="nb-head mb-4 flex items-center gap-2 px-3 py-2 text-sm font-bold"><FiSend className="nb-ic h-4 w-4" /> <span>{t('getInTouch')}</span></h3>
+        <a
+          href={WHATSAPP_HREF} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer"
+          aria-label={`WhatsApp ${WHATSAPP_DISPLAY}`}
+          className="nb-gray nb-line nb-focus flex items-center gap-3 rounded-2xl border-2 p-3.5 transition-colors duration-150 hover:bg-[color:var(--nb-band-hi)] motion-reduce:transition-none"
+        >
+          <IconTile Icon={FaWhatsapp} tone="em" className="h-10 w-10" iconClassName="h-5 w-5" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold">{t('whatsapp', 'WhatsApp')}</span>
+            <span dir="ltr" className="nb-muted block text-xs font-semibold tabular-nums rtl:text-end">{WHATSAPP_DISPLAY}</span>
+          </span>
+          <FiExternalLink aria-hidden="true" className="nb-ic h-4 w-4 flex-shrink-0" />
+        </a>
       </section>
     </div>
   );
 });
 
 const ItemPreview = memo(({ item, onClose, t }) => (
-  <Sheet onClose={onClose} icon={FiBox} tone="am" size="sm:max-w-lg" title={item.productName || '—'}
+  <Sheet onClose={onClose} icon={FiBox} size="sm:max-w-lg" title={item.productName || '—'}
     subtitle={`${item.quantity ?? 1} × EGP ${Number(item.priceAtCheckout || 0).toFixed(2)}`}
     footer={(close) => <div className="flex justify-end"><Btn tone="soft" onClick={close} className="px-6 py-2 text-sm">{t('close')}</Btn></div>}>
     <div className="nb-bd overflow-hidden rounded-2xl border-2">
@@ -1377,7 +1649,7 @@ const ItemPreview = memo(({ item, onClose, t }) => (
 const OrderModal = memo(({ order, onClose, onPreview, t }) => {
   const items = order.orderItems || EMPTY_LIST;
   return (
-    <Sheet onClose={onClose} icon={FiBox} tone="am" size="sm:max-w-2xl"
+    <Sheet onClose={onClose} icon={FiBox} size="sm:max-w-2xl"
       title={`ORD #${String(order.id).slice(0, 8).toUpperCase()}`}
       subtitle={!isEmpty(order.createdAt) ? fmtFull(order.createdAt) : undefined}
       footer={(close) => <div className="flex justify-end"><Btn tone="soft" onClick={close} className="px-6 py-2 text-sm">{t('close')}</Btn></div>}>
@@ -1417,7 +1689,7 @@ const OrderModal = memo(({ order, onClose, onPreview, t }) => {
 });
 
 const RepairModal = memo(({ repair, onClose, t }) => (
-  <Sheet onClose={onClose} icon={FiTool} tone="vi" title={`REQ #${String(repair.id).slice(0, 8).toUpperCase()}`} subtitle={repair.shopName || undefined}
+  <Sheet onClose={onClose} icon={FiTool} title={`REQ #${String(repair.id).slice(0, 8).toUpperCase()}`} subtitle={repair.shopName || undefined}
     footer={(close) => <div className="flex justify-end"><Btn tone="soft" onClick={close} className="px-6 py-2 text-sm">{t('close')}</Btn></div>}>
     <div className="space-y-4">
       <Section icon={FiTruck} tone="sky" title={t('status')} right={<StatusLabel status={repair.status} type="repair" t={t} />}>
@@ -1428,7 +1700,7 @@ const RepairModal = memo(({ repair, onClose, t }) => (
       </Section>
       {!isEmpty(repair.description) && (
         <Section icon={FiEdit2} tone="am" title="Reported problem">
-          <p className="text-sm leading-relaxed">{repair.description}</p>
+          <p className="whitespace-pre-line break-words text-sm leading-relaxed">{repair.description}</p>
         </Section>
       )}
       {!isEmpty(repair.price) && (
@@ -1445,20 +1717,21 @@ const EditRepairModal = memo(({ repair, categories, onClose, onSubmit }) => {
   const [cat, setCat] = useState(repair.deviceCategory?.id || repair.deviceCategory || '');
   const [errors, setErrors] = useState({ desc: '', cat: '' });
   const closeRef = useRef(null);
-  const catOptions = useMemo(() => categories.map((c) => ({ value: c.id, label: c.name })), [categories]);
+  const catOptions = useMemo(() => categories.map((c) => ({ value: c.id, label: cleanText(c.name, 60) })), [categories]);
   const submit = (e) => {
     e?.preventDefault?.();
-    const text = desc.trim();
+    const text = cleanBlock(desc, 1000);
+    const catValid = !!cat && (catOptions.length === 0 || catOptions.some((o) => String(o.value) === String(cat)));
     const next = {
       desc: text ? '' : "Description can't be blank. Please describe what's wrong with your device.",
-      cat: cat ? '' : 'Please select a device category.',
+      cat: catValid ? '' : 'Please select a device category.',
     };
     if (next.desc || next.cat) { setErrors(next); return; }
     onSubmit(repair, text, cat);
     closeRef.current?.();
   };
   return (
-    <Sheet onClose={onClose} closeRef={closeRef} icon={FiEdit2} tone="am" title="Edit repair" subtitle={`REQ #${String(repair.id).slice(0, 8).toUpperCase()}`} size="sm:max-w-md"
+    <Sheet onClose={onClose} closeRef={closeRef} icon={FiEdit2} title="Edit repair" subtitle={`REQ #${String(repair.id).slice(0, 8).toUpperCase()}`} size="sm:max-w-md"
       footer={(close) => (
         <div className="grid grid-cols-2 gap-3">
           <Btn tone="soft" onClick={close} className="py-2.5 text-sm">Cancel</Btn>
@@ -1471,7 +1744,7 @@ const EditRepairModal = memo(({ repair, categories, onClose, onSubmit }) => {
           {errors.cat && <p role="alert" className="mt-2 text-xs font-bold text-rose-500">{errors.cat}</p>}
         </Section>
         <Section icon={FiEdit2} tone="am" title="Description">
-          <TextField as="textarea" rows={5} label="Description" required maxLength={1000} aria-invalid={!!errors.desc} value={desc} onChange={(e) => { setDesc(e.target.value); setErrors((er) => ({ ...er, desc: '' })); }} />
+          <TextField as="textarea" rows={5} label="Description" required maxLength={1000} aria-invalid={!!errors.desc} value={desc} onChange={(e) => { setDesc(e.target.value.replace(LIVE_STRIP, '')); setErrors((er) => ({ ...er, desc: '' })); }} />
           {errors.desc && <p role="alert" className="mt-2 text-xs font-bold text-rose-500">{errors.desc}</p>}
         </Section>
       </form>
@@ -1484,6 +1757,7 @@ const DELIVERY_OPTIONS = [
   { value: 'SHOP_VISIT', label: 'Visit shop', icon: FiShoppingBag },
   { value: 'PICKUP', label: 'Courier', icon: FiTruck },
 ];
+const DELIVERY_VALUES = new Set(DELIVERY_OPTIONS.map((o) => o.value));
 
 const ConfirmRepairModal = memo(({ req, addresses, token, onClose, onSuccess }) => {
   const [addrId, setAddrId] = useState(() => (addresses.find((a) => a.isDefault) || addresses[0])?.id || '');
@@ -1492,11 +1766,12 @@ const ConfirmRepairModal = memo(({ req, addresses, token, onClose, onSuccess }) 
   const submittingRef = useRef(false);
   const closeRef = useRef(null);
   const priceOk = validPrice(req.price);
-  const addrOptions = useMemo(() => addresses.map((a) => ({ value: a.id, label: `${a.street}, ${a.building} — ${a.city}${a.isDefault ? ' (Default)' : ''}` })), [addresses]);
+  const addrOptions = useMemo(() => addresses.map((a) => ({ value: a.id, label: `${cleanText(a.street)}, ${cleanText(a.building)} — ${cleanText(a.city)}${a.isDefault ? ' (Default)' : ''}` })), [addresses]);
 
   const submit = async (e) => {
     e?.preventDefault?.();
     if (!addrId || !priceOk || submittingRef.current) return;
+    if (!addresses.some((a) => String(a.id) === String(addrId)) || !DELIVERY_VALUES.has(delivery)) return;
     submittingRef.current = true;
     setBusy(true);
     try {
@@ -1509,7 +1784,7 @@ const ConfirmRepairModal = memo(({ req, addresses, token, onClose, onSuccess }) 
   };
 
   return (
-    <Sheet onClose={onClose} closeRef={closeRef} icon={FiCheckCircle} tone="em" title="Confirm repair order" subtitle={`REQ #${String(req.id).slice(0, 8).toUpperCase()}`} size="sm:max-w-lg" backdropClose={false}
+    <Sheet onClose={onClose} closeRef={closeRef} icon={FiCheckCircle} title="Confirm repair order" subtitle={`REQ #${String(req.id).slice(0, 8).toUpperCase()}`} size="sm:max-w-lg" backdropClose={false}
       footer={(close) => (
         <div className="grid grid-cols-2 gap-3">
           <Btn tone="soft" onClick={close} disabled={busy} className="py-2.5 text-sm">Cancel</Btn>
@@ -1550,7 +1825,7 @@ const RepairPaymentModal = memo(({ pay, repair, checking, onClose, onOpenPayment
   const failed = !!pay.failed;
   const closeThen = (fn) => () => (closeRef.current ? closeRef.current(fn) : fn());
   return (
-    <Sheet onClose={onClose} closeRef={closeRef} icon={failed ? FiXCircle : FiClock} tone={failed ? 'ro' : 'am'} title={failed ? 'Payment failed' : 'Complete your payment'} size="sm:max-w-md">
+    <Sheet onClose={onClose} closeRef={closeRef} icon={failed ? FiXCircle : FiClock} title={failed ? 'Payment failed' : 'Complete your payment'} size="sm:max-w-md">
       <div className="space-y-4 text-center" role="status" aria-live="polite">
         <p className="nb-muted text-sm font-medium leading-relaxed">
           {failed
@@ -1586,9 +1861,9 @@ const NavItem = memo(({ tab, active, onSelect, onWarm }) => {
   const select = useCallback(() => onSelect(tab.id), [onSelect, tab.id]);
   return (
     <button type="button" onClick={select} onPointerEnter={warm} onFocus={warm} aria-current={active ? 'page' : undefined} className="nb-navitem">
-      <tab.icon aria-hidden="true" className="nb-ic h-5 w-5 flex-shrink-0" />
+      <span aria-hidden="true" className="nb-chip h-9 w-9 !rounded-lg"><tab.icon className="h-[18px] w-[18px]" /></span>
       <span className="min-w-0 flex-1 truncate">{tab.label}</span>
-      {!!tab.badge && <span dir="ltr" className="rounded-full border-2 border-black bg-white px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-950">{tab.badge}</span>}
+      {!!tab.badge && <span dir="ltr" className="rounded-full border-2 border-[color:var(--nb-bd)] bg-[color:var(--nb-card)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[color:var(--nb-ink)]">{tab.badge}</span>}
     </button>
   );
 });
@@ -1598,25 +1873,30 @@ const PillTab = memo(({ tab, active, onSelect, onWarm }) => {
   const select = useCallback(() => onSelect(tab.id), [onSelect, tab.id]);
   return (
     <button type="button" onClick={select} onPointerEnter={warm} onFocus={warm} aria-current={active ? 'page' : undefined}
-      className={`nb-btn flex-shrink-0 whitespace-nowrap !rounded-full px-3.5 py-2 text-xs ${active ? 'nb-btn-a' : ''}`}>
-      <tab.icon aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${active ? '' : 'nb-ic'}`} />
+      className={`nb-btn flex-shrink-0 whitespace-nowrap !rounded-full px-3.5 py-2 text-xs ${active ? 'nb-tab-on' : ''}`}>
+      <tab.icon aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${active ? 'nb-ic' : ''}`} />
       <span>{tab.label}</span>
       {!!tab.badge && <span dir="ltr" className="text-[11px] font-bold tabular-nums opacity-80">{tab.badge}</span>}
     </button>
   );
 });
 
-const GreetingCard = memo(({ name, email, pct, t }) => (
-  <div className="nb-panel p-5">
-    <p className="text-xl font-bold">{t('hello', 'Hello')}{name ? `, ${name}` : ''}</p>
-    {email && <p className="nb-muted mt-1 break-all text-sm font-medium" dir="ltr">{email}</p>}
-    <div className="mt-4 flex items-center justify-between gap-2 text-xs font-bold">
-      <span>{t('personalizeExperience', 'Complete your profile')}</span>
-      <span dir="ltr" className="nb-gray nb-bd rounded-full border-2 px-2.5 py-0.5 tabular-nums">{pct}%</span>
+const firstChar = (s) => Array.from(String(s || '').trim())[0] || '';
+
+const ProfileCard = memo(({ firstName, lastName, email, t }) => {
+  const initials = `${firstChar(firstName)}${firstChar(lastName)}`.toUpperCase() || '?';
+  const full = [firstName, lastName].filter(Boolean).join(' ');
+  return (
+    <div className="nb-panel nb-pat nb-pat-dots flex items-center gap-3.5 p-4">
+      <span aria-hidden="true" className="nb-avatar">{initials}</span>
+      <div className="min-w-0 flex-1">
+        <p className="nb-muted text-[11px] font-bold">{t('hello', 'Hello')}</p>
+        <p className="truncate text-base font-bold leading-tight">{full || '—'}</p>
+        {email && <p dir="ltr" className="nb-muted mt-0.5 truncate text-xs font-medium rtl:text-end">{email}</p>}
+      </div>
     </div>
-    <div className="mt-2"><Meter pct={pct} bad={false} /></div>
-  </div>
-));
+  );
+});
 
 const useMutate = () => {
   const qc = useQueryClient();
@@ -1661,8 +1941,12 @@ const useRepairActions = ({ cfg, ask, mutate }) => {
   const [confirmReq, setConfirmReq] = useState(null);
 
   const viewRepair = useCallback(async (id) => {
-    try { setSelectedRepair((await api.get(`/api/users/repair-request/${enc(id)}`, cfg)).data); }
-    catch { toast({ icon: 'error', title: 'Failed to load repair' }); }
+    if (!ID_RE.test(String(id))) return;
+    try {
+      const d = (await api.get(`/api/users/repair-request/${enc(id)}`, cfg)).data;
+      if (!d || typeof d !== 'object' || !ID_RE.test(String(d.id))) throw new Error('invalid');
+      setSelectedRepair({ ...d, id: String(d.id), shopName: cleanText(d.shopName, 80), description: cleanBlock(d.description, 1000) });
+    } catch { toast({ icon: 'error', title: 'Failed to load repair' }); }
   }, [cfg]);
 
   const submitRepairEdit = useCallback((repair, description, deviceCategory) => {
@@ -1718,6 +2002,7 @@ const LATEST_LIMIT = 3;
 const byNewest = (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
 
 const LatestRepairs = memo(({ token, limit = LATEST_LIMIT }) => {
+  ensureStyle('acct-shared', SHARED_CSS);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const language = useAppLanguage();
@@ -1731,7 +2016,7 @@ const LatestRepairs = memo(({ token, limit = LATEST_LIMIT }) => {
   const { data: addresses = EMPTY_LIST } = useAcct('addresses', '/api/users/addresses', token, { enabled: !!token && !!actions.confirmReq });
 
   const awaitingId = useMemo(() => {
-    const p = loadPending('repair');
+    const p = loadSafePending();
     return p && !p.failed ? p.orderId : null;
   }, []);
   const latest = useMemo(() => [...repairs].sort(byNewest).slice(0, limit), [repairs, limit]);
@@ -1743,7 +2028,6 @@ const LatestRepairs = memo(({ token, limit = LATEST_LIMIT }) => {
 
   return (
     <section aria-label={t('latestRepairs', 'Latest repairs')}>
-      {REPAIRS_STYLE_EL}
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-2xl font-bold leading-tight sm:text-3xl">{t('latestRepairs', 'Latest repairs')}</h2>
@@ -1770,25 +2054,33 @@ const LatestRepairs = memo(({ token, limit = LATEST_LIMIT }) => {
 });
 
 const AccountContent = ({ darkMode = false }) => {
+  ensureStyle('acct-page', PAGE_CSS);
+  ensureStyle('acct-global', GLOBAL_CSS);
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
   const language = useAppLanguage();
   const t = useCallback((k, fallback) => tr(language, k, fallback), [language]);
   const [, startTransition] = useTransition();
+  useLenis();
 
   const storeToken = useAuthStore((s) => s.accessToken);
   const clearAuth = useAuthStore((s) => s.clearAuth);
 
-  const [token, setToken] = useState(() => storeToken || localStorage.getItem('authToken'));
+  const [token, setToken] = useState(() => {
+    const tk = storeToken || localStorage.getItem('authToken');
+    return tokenValid(tk) ? tk : null;
+  });
   const [section, setSection] = useState(() => (VALID_SECTIONS.has(location.state?.section) ? location.state.section : 'profile'));
   const [switching, setSwitching] = useState(false);
   const switchTimer = useRef(null);
   const cancellingRef = useRef(new Set());
+  const asideRef = useRef(null);
+  const contentRef = useRef(null);
   const [profileForm, setProfileForm] = useState({ first_name: '', last_name: '', phone: '' });
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [previewItem, setPreviewItem] = useState(null);
-  const [pendingPay, setPendingPay] = useState(() => loadPending('repair'));
+  const [pendingPay, setPendingPay] = useState(() => loadSafePending());
   const [payModalOpen, setPayModalOpen] = useState(() => !!pendingPay);
   const [payChecking, setPayChecking] = useState(false);
 
@@ -1807,17 +2099,59 @@ const AccountContent = ({ darkMode = false }) => {
   useEffect(() => () => clearTimeout(switchTimer.current), []);
 
   useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-acct', '');
+    return () => { root.removeAttribute('data-acct'); root.removeAttribute('data-acct-dark'); };
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) root.setAttribute('data-acct-dark', '');
+    else root.removeAttribute('data-acct-dark');
+  }, [darkMode]);
+
+  useLayoutEffect(() => {
+    const el = asideRef.current;
+    if (!el || reducedMotion()) return undefined;
+    const items = Array.from(el.children);
+    if (!items.length) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(items, { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.08, ease: 'power3.out', clearProps: 'opacity,visibility,transform' });
+    }, el);
+    return () => ctx.revert();
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el || reducedMotion()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(el, { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.35, ease: 'power3.out', clearProps: 'opacity,visibility,transform' });
+    }, el);
+    return () => ctx.revert();
+  }, [section]);
+
+  useEffect(() => { scrollTopNow(true); }, [section]);
+
+  useEffect(() => {
     const target = location.state?.section;
     if (VALID_SECTIONS.has(target)) setSection(target);
   }, [location.key, location.state]);
 
   useEffect(() => {
     const tk = storeToken || localStorage.getItem('authToken');
-    let ok = false;
-    try { const d = tk && jwtDecode(tk); ok = !!(d && d.exp && d.exp > Date.now() / 1000); } catch { ok = false; }
-    if (!ok) { endSession(); navigate('/login', { replace: true }); }
+    if (!tokenValid(tk)) { endSession(); navigate('/login', { replace: true }); }
     else setToken(tk);
   }, [location.pathname, storeToken, navigate, endSession]);
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === 'authToken' && !e.newValue) {
+        endSession();
+        navigate('/login', { replace: true });
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [endSession, navigate]);
 
   const cfg = useMemo(() => ({ headers: { Authorization: `Bearer ${token}` } }), [token]);
   const repairActions = useRepairActions({ cfg, ask, mutate });
@@ -1825,7 +2159,7 @@ const AccountContent = ({ darkMode = false }) => {
   const pollOrders = ORDER_LIVE_SECTIONS.has(section) ? LIVE_POLL_MS : false;
   const pollRepairs = REPAIR_LIVE_SECTIONS.has(section) ? LIVE_POLL_MS : false;
 
-  const { data: profile, isLoading: profileLoading } = useAcct('profile', '/api/users/profile', token, { list: false });
+  const { data: profile, isLoading: profileLoading } = useAcct('profile', '/api/users/profile', token, { list: false, select: pickProfile });
   const { data: addresses = EMPTY_LIST, isLoading: addressesLoading } = useAcct('addresses', '/api/users/addresses', token);
   const { data: orders = EMPTY_LIST, isLoading: ordersLoading } = useAcct('orders', '/api/users/orders', token, { refetchInterval: pollOrders });
   const { data: repairs = EMPTY_LIST, isLoading: repairsLoading } = useAcct('repairs', '/api/users/repair-request', token, { refetchInterval: pollRepairs, refetchOnMount: 'always' });
@@ -1888,21 +2222,17 @@ const AccountContent = ({ darkMode = false }) => {
     return s;
   }, [orders, repairs]);
 
-  const completeness = useMemo(() => {
-    const filled = [profile?.first_name, profile?.last_name, profile?.phone, profile?.email].filter((v) => !isEmpty(v)).length + (addresses.length > 0 ? 1 : 0);
-    return Math.round((filled / 5) * 100);
-  }, [profile, addresses.length]);
-
   const payingRepair = useMemo(() => (pendingPay ? repairs.find((r) => r.id === pendingPay.orderId) : undefined), [repairs, pendingPay]);
 
   const saveProfile = useCallback(async () => {
     const payload = {
-      first_name: profileForm.first_name.trim(),
-      last_name: profileForm.last_name.trim(),
+      first_name: cleanText(profileForm.first_name, 50),
+      last_name: cleanText(profileForm.last_name, 50),
       phone: profileForm.phone.replace(/[\s\-()]/g, ''),
     };
     const phoneErr = phoneValidationError(payload.phone);
     if (phoneErr) { toast({ icon: 'warning', title: 'Invalid phone number', text: phoneErr }); return false; }
+    if (nameValidationError(payload.first_name) || nameValidationError(payload.last_name)) { toast({ icon: 'warning', title: 'Invalid name', text: 'Please enter at least 2 characters' }); return false; }
     const res = await mutate(['profile'], (o) => ({ ...o, ...payload }), () => api.put('/api/users/profile', payload, cfg),
       { ok: { title: 'Profile updated', text: 'Your changes have been saved.' }, fail: 'Update failed' });
     return !!res;
@@ -2019,7 +2349,6 @@ const AccountContent = ({ darkMode = false }) => {
     notifications: notificationsLoading, analytics: ordersLoading || repairsLoading,
   }[section];
   const go = useCallback((id) => startTransition(() => setSection(id)), []);
-  const name = profile?.first_name;
   const payingId = pendingPay && !pendingPay.failed ? pendingPay.orderId : null;
   const meta = SECTION_META[section];
 
@@ -2035,26 +2364,35 @@ const AccountContent = ({ darkMode = false }) => {
 
   return (
     <div dir={languageDirection(language)} lang={language} className={`nb ${darkMode ? 'nb-dark' : ''} min-h-screen overflow-x-clip`}>
-      {STYLE_EL}
       <Defs3D />
 
       <div className={`mx-auto max-w-[88rem] px-4 pb-28 pt-40 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none sm:px-6 md:pb-14 md:pt-36 lg:px-8 ${switching ? 'translate-y-1 opacity-0' : ''}`}>
         <div className="flex items-start gap-6 lg:gap-8">
 
-          <aside className="sticky top-28 hidden max-h-[calc(100vh-8rem)] w-[17rem] min-w-0 flex-shrink-0 space-y-5 self-start overflow-y-auto overscroll-contain p-1 pb-3 lg:block xl:w-[19rem]">
-            <GreetingCard name={name} email={profile?.email} pct={completeness} t={t} />
-            {groups.map((g) => (
-              <nav key={g.id} className="nb-panel p-2.5" aria-label={g.id === 'activity' ? t('activity', 'Activity') : t('yourAccount', 'Your account')}>
-                {g.id === 'account' && <p className="nb-muted px-3.5 pb-1 pt-2 text-xs font-bold">{t('yourAccount', 'Your account')}</p>}
-                {g.tabs.map((tab) => <NavItem key={tab.id} tab={tab} active={section === tab.id} onSelect={go} onWarm={prefetchMap} />)}
-                {g.id === 'account' && (
-                  <button type="button" onClick={logout} className="nb-navitem !text-rose-500">
-                    <RiLogoutBoxRLine aria-hidden="true" className="h-5 w-5 flex-shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{t('logout')}</span>
-                  </button>
-                )}
-              </nav>
-            ))}
+          <aside
+            ref={asideRef} data-lenis-prevent
+            className="nb-aside sticky top-28 hidden max-h-[calc(100vh-8rem)] w-[18rem] min-w-0 flex-shrink-0 space-y-5 self-start overflow-y-auto overscroll-contain pb-3 ps-1.5 pe-4 pt-1.5 lg:block xl:w-[20rem]"
+          >
+            <ProfileCard firstName={profile?.first_name} lastName={profile?.last_name} email={profile?.email} t={t} />
+            {groups.map((g) => {
+              const title = g.id === 'activity' ? t('activity', 'Activity') : t('yourAccount', 'Your account');
+              return (
+                <nav key={g.id} className="nb-panel p-2.5" aria-label={title}>
+                  <p className="nb-muted px-2.5 pb-2 pt-1 text-xs font-bold">{title}</p>
+                  <div className="space-y-1">
+                    {g.tabs.map((tab) => <NavItem key={tab.id} tab={tab} active={section === tab.id} onSelect={go} onWarm={prefetchMap} />)}
+                  </div>
+                  {g.id === 'account' && (
+                    <div className="nb-line mt-2 border-t-2 pt-2">
+                      <button type="button" onClick={logout} className="nb-navitem !text-rose-500">
+                        <span aria-hidden="true" className="nb-chip h-9 w-9 !rounded-lg !text-rose-500"><RiLogoutBoxRLine className="h-[18px] w-[18px]" /></span>
+                        <span className="min-w-0 flex-1 truncate">{t('logout')}</span>
+                      </button>
+                    </div>
+                  )}
+                </nav>
+              );
+            })}
           </aside>
 
           <main className="min-w-0 flex-1">
@@ -2064,7 +2402,7 @@ const AccountContent = ({ darkMode = false }) => {
               {allTabs.map((tab) => <PillTab key={tab.id} tab={tab} active={section === tab.id} onSelect={go} onWarm={prefetchMap} />)}
             </nav>
 
-            <div key={section} className="nb-in">{content}</div>
+            <div key={section} ref={contentRef}>{content}</div>
           </main>
         </div>
       </div>

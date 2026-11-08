@@ -2,7 +2,7 @@ import React, {
   useState, useEffect, useCallback, useMemo, useRef, memo,
 } from 'react';
 import {
-  FiCheck, FiZap, FiActivity, FiClock, FiShield, FiCreditCard, FiDollarSign, FiRefreshCw,
+  FiCheck, FiZap, FiActivity, FiClock, FiShield, FiDollarSign, FiRefreshCw,
 } from 'react-icons/fi';
 import api from '../common/api/api';
 import { UI3D_CSS, Defs3D } from '../components/user/Ui3D';
@@ -16,42 +16,35 @@ import { ensureShopAssets } from '../common/utils/shopFonts';
 
 ensureShopAssets();
 
-const PRICE_PER_MONTH = { COMMISSION: 1000, RATIO: 800 };
-const PLANS = Object.keys(PRICE_PER_MONTH);
-const DURATIONS = [1, 3, 6, 12];
-const TAB_KEYS = ['all', 'active', 'expired'];
-const SKELETON_ROWS = [0, 1, 2, 3];
-const SKELETON_COLS = [0, 1, 2, 3];
+const PRICE_PER_MONTH = Object.freeze({ COMMISSION: 1000, RATIO: 800 });
+const PLANS = Object.freeze(Object.keys(PRICE_PER_MONTH));
+const DURATIONS = Object.freeze([1, 3, 6, 12]);
+const TAB_KEYS = Object.freeze(['all', 'active', 'expired']);
+const SKELETON_ROWS = Object.freeze([0, 1, 2, 3]);
+const SKELETON_COLS = Object.freeze([0, 1, 2, 3]);
+const MAX_ROWS = 1000;
 
 const PAGE_CSS = UI3D_CSS + EXTRAS_CSS + SCROLL_CSS;
 const INK = '#04261a';
-const ACTIVE_CHIP = { background: '#34d399', color: INK };
-const EXPIRED_CHIP = { background: '#ef4444', color: '#ffffff' };
+const ACTIVE_CHIP = Object.freeze({ background: '#34d399', color: INK });
+const EXPIRED_CHIP = Object.freeze({ background: '#ef4444', color: '#ffffff' });
+const CHECK_STYLE = Object.freeze({ background: '#34d399' });
+const INK_STYLE = Object.freeze({ color: 'var(--nb-ink)' });
+const GRAY_STYLE = Object.freeze({ background: 'var(--nb-gray)' });
 const HEAD_CLS = 'sticky top-0 z-10 nb-gray shadow-[0_2px_0_0_var(--nb-line)]';
-
-const PAYMENT_HOSTS = [];
-
-const safePaymentUrl = (raw) => {
-  try {
-    const u = new URL(String(raw));
-    if (u.protocol !== 'https:') return null;
-    if (PAYMENT_HOSTS.length && !PAYMENT_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`))) return null;
-    return u.href;
-  } catch { return null; }
-};
 
 const payError = (err, e) => {
   const status = err?.response?.status;
   const data = err?.response?.data || {};
-  const raw = String(data.message || '');
-  const code = String(data.error_code || data.code || '');
+  const raw = String(data.message || '').slice(0, 500);
+  const code = String(data.error_code || data.code || '').slice(0, 50);
   if (/amount_cents|amount must|price must/i.test(raw)) return e.amount;
   if (/payment not found/i.test(raw)) return e.paymentNotFound;
   if (/not a cash payment/i.test(raw)) return e.notCash;
   if (/no enum constant|paymentstatus|cannot be converted|invalid status/i.test(raw)) return e.badStatus;
   if (/not found/i.test(raw) || status === 404) return e.notFound;
   if (/already completed/i.test(raw)) return e.alreadyCompleted;
-  if (/duplicate|paymob|unprocessable/i.test(raw) || status === 422) return e.duplicate;
+  if (/duplicate|unprocessable/i.test(raw) || status === 422) return e.duplicate;
   if (status === 401) return e.session;
   if (status === 403) return e.forbidden;
   if (status >= 500 || /RUNTIME_ERROR|RT_001/i.test(`${raw} ${code}`)) return e.unexpected;
@@ -59,8 +52,6 @@ const payError = (err, e) => {
 };
 
 const isActiveSub = (end) => toTs(end) > Date.now();
-
-
 
 const TabBtn = memo(({ k, active, label, count, onSelect }) => {
   const click = useCallback(() => onSelect(k), [onSelect, k]);
@@ -73,7 +64,7 @@ const TabBtn = memo(({ k, active, label, count, onSelect }) => {
       className={`${BTN} flex-shrink-0 px-3 py-2 text-xs uppercase rtl:tracking-normal ${active ? 'nb-btn-on' : ''}`}
     >
       {label}
-      <span className="nb-chip !px-1.5" style={active ? undefined : { background: 'var(--nb-gray)' }}>{count}</span>
+      <span className="nb-chip !px-1.5" style={active ? undefined : GRAY_STYLE}>{count}</span>
     </button>
   );
 });
@@ -93,30 +84,24 @@ const ChoiceCard = memo(({ value, on, onSelect, className = '', children }) => {
   );
 });
 
-const SubRow = memo(({ sub, loc }) => {
-  const { L, fm } = loc;
-  const t = L.subs;
-  return (
-    <tr>
-      <td className="whitespace-nowrap px-3 py-3">
-        <p className="text-xs font-extrabold">{t.plans[sub.type]?.label || sub.type || '—'}</p>
-        <p dir="ltr" className="nb-muted text-start text-[10px] font-bold tabular-nums">#{shortId(sub.id)}</p>
-      </td>
-      <td className="whitespace-nowrap px-3 py-3 text-[13px] font-extrabold tabular-nums">{formatPrice(sub.totalAmount, L.table.price, fm.number)}</td>
-      <td className="whitespace-nowrap px-3 py-3">
-        <p className="text-xs font-extrabold">{fmt(fm.date, sub.startDate)}</p>
-        <p className="nb-muted text-[10px] font-semibold">{tpl(t.history.to, { d: fmt(fm.date, sub.endDate) })}</p>
-      </td>
-      <td className="whitespace-nowrap px-3 py-3">
-        <span className="nb-chip !normal-case" style={sub.active ? ACTIVE_CHIP : EXPIRED_CHIP}>
-          {sub.active ? t.status.active : t.status.expired}
-        </span>
-      </td>
-    </tr>
-  );
-});
-
-
+const SubRow = memo(({ sub, t, priceLabel, fm }) => (
+  <tr>
+    <td className="whitespace-nowrap px-3 py-3">
+      <p className="text-xs font-extrabold">{t.plans[sub.type]?.label || sub.type || '—'}</p>
+      <p dir="ltr" className="nb-muted text-start text-[10px] font-bold tabular-nums">#{shortId(sub.id)}</p>
+    </td>
+    <td className="whitespace-nowrap px-3 py-3 text-[13px] font-extrabold tabular-nums">{formatPrice(sub.totalAmount, priceLabel, fm.number)}</td>
+    <td className="whitespace-nowrap px-3 py-3">
+      <p className="text-xs font-extrabold">{fmt(fm.date, sub.startDate)}</p>
+      <p className="nb-muted text-[10px] font-semibold">{tpl(t.history.to, { d: fmt(fm.date, sub.endDate) })}</p>
+    </td>
+    <td className="whitespace-nowrap px-3 py-3">
+      <span className="nb-chip !normal-case" style={sub.active ? ACTIVE_CHIP : EXPIRED_CHIP}>
+        {sub.active ? t.status.active : t.status.expired}
+      </span>
+    </td>
+  </tr>
+));
 
 const Subscriptions = () => {
   const darkMode = useDarkMode();
@@ -138,14 +123,14 @@ const Subscriptions = () => {
 
   const submittingRef = useRef(false);
   const abortRef = useRef(null);
+  const mountedRef = useRef(true);
   const locRef = useRef(loc);
+
   useEffect(() => { locRef.current = loc; }, [loc]);
   useEffect(() => { document.title = t.docTitle; }, [t.docTitle]);
-
   useEffect(() => {
-    const onShow = (e) => { if (e.persisted) { submittingRef.current = false; setSubmitting(false); } };
-    window.addEventListener('pageshow', onShow);
-    return () => window.removeEventListener('pageshow', onShow);
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -161,11 +146,18 @@ const Subscriptions = () => {
     if (signal.aborted) return;
     if (cur.status === 'fulfilled') {
       const d = cur.value.data;
-      setCurrentSub((Array.isArray(d) ? d[0] : d) || null);
+      const first = Array.isArray(d) ? d[0] : d;
+      setCurrentSub(first && typeof first === 'object' ? first : null);
     }
     if (all.status === 'fulfilled') {
       const d = all.value.data;
-      setAllSubs((Array.isArray(d) ? d : d?.content || []).map((s) => ({ ...s, active: isActiveSub(s.endDate) })));
+      const list = Array.isArray(d) ? d : Array.isArray(d?.content) ? d.content : [];
+      setAllSubs(
+        list
+          .slice(0, MAX_ROWS)
+          .filter((s) => s && typeof s === 'object')
+          .map((s) => ({ ...s, active: isActiveSub(s.endDate) })),
+      );
     }
     if (cur.status === 'rejected' && all.status === 'rejected') {
       const x = locRef.current.L.subs;
@@ -174,9 +166,12 @@ const Subscriptions = () => {
     setLoading(false);
   }, []);
 
-  useEffect(() => { fetchData(); return () => abortRef.current?.abort(); }, [fetchData]);
+  useEffect(() => {
+    fetchData();
+    return () => abortRef.current?.abort();
+  }, [fetchData]);
 
-  const handleSubscribe = useCallback(async (method) => {
+  const handleCash = useCallback(async () => {
     if (submittingRef.current) return;
     const { L: LL, fm: ff } = locRef.current;
     const x = LL.subs;
@@ -184,68 +179,57 @@ const Subscriptions = () => {
       toast({ icon: 'error', title: x.toasts.invalidChoice, text: x.toasts.invalidChoiceText });
       return;
     }
-    const card = method === 'card';
-    let isConfirmed = false;
-    try {
-      ({ isConfirmed } = await confirmDialog({
-        title: card ? x.confirm.cardTitle : x.confirm.cashTitle,
-        text: `${x.plans[type].label} · ${x.durations[duration]} · ${formatPrice(PRICE_PER_MONTH[type] * duration, LL.table.price, ff.number)}`,
-        icon: 'question',
-        confirmButtonText: card ? x.confirm.cardBtn : x.confirm.cashBtn,
-        cancelButtonText: LL.table.cancel,
-        confirmButtonColor: '#10b981',
-      }));
-    } catch {
-      toast({ icon: 'error', title: x.toasts.confirmFail, text: x.toasts.confirmFailText });
-      return;
-    }
-    if (!isConfirmed) return;
-
     submittingRef.current = true;
     setSubmitting(true);
-    let leaving = false;
     try {
-      const res = await api.post(card ? '/api/subscriptions/card' : '/api/subscriptions/cash', { months: duration, type });
-      if (card) {
-        const url = safePaymentUrl(res.data?.paymentURL);
-        if (!url) {
-          toast({ icon: 'error', title: res.data?.paymentURL ? x.toasts.unsafeLink : x.toasts.noLink, text: x.toasts.noLinkText });
-          fetchData();
-          return;
-        }
-        leaving = true;
-        window.location.assign(url);
+      let isConfirmed = false;
+      try {
+        ({ isConfirmed } = await confirmDialog({
+          title: x.confirm.cashTitle,
+          text: `${x.plans[type].label} · ${x.durations[duration]} · ${formatPrice(PRICE_PER_MONTH[type] * duration, LL.table.price, ff.number)}`,
+          icon: 'question',
+          confirmButtonText: x.confirm.cashBtn,
+          cancelButtonText: LL.table.cancel,
+          confirmButtonColor: '#10b981',
+        }));
+      } catch {
+        toast({ icon: 'error', title: x.toasts.confirmFail, text: x.toasts.confirmFailText });
         return;
       }
+      if (!isConfirmed || !mountedRef.current) return;
+      await api.post('/api/subscriptions/cash', { months: duration, type });
+      if (!mountedRef.current) return;
       toast({ icon: 'success', title: x.toasts.cashSent });
       fetchData();
     } catch (err) {
       const y = locRef.current.L.subs;
       toast({ icon: 'error', title: y.toasts.failed, text: payError(err, y.errors) });
     } finally {
-      if (!leaving) {
-        submittingRef.current = false;
-        setSubmitting(false);
-      }
+      submittingRef.current = false;
+      if (mountedRef.current) setSubmitting(false);
     }
   }, [duration, type, fetchData]);
 
-  const payByCard = useCallback(() => handleSubscribe('card'), [handleSubscribe]);
-  const payByCash = useCallback(() => handleSubscribe('cash'), [handleSubscribe]);
-  const refresh = useCallback(() => fetchData(), [fetchData]);
+  const refresh = useCallback(() => { fetchData(); }, [fetchData]);
 
   const sorted = useMemo(() => [...allSubs].sort((a, b) => toTs(b.startDate) - toTs(a.startDate)), [allSubs]);
   const counts = useMemo(() => {
-    const active = allSubs.filter((s) => s.active).length;
+    const active = allSubs.reduce((n, s) => n + (s.active ? 1 : 0), 0);
     return { all: allSubs.length, active, expired: allSubs.length - active };
   }, [allSubs]);
-  const filtered = useMemo(() => (tab === 'all' ? sorted : sorted.filter((s) => s.active === (tab === 'active'))), [sorted, tab]);
+  const filtered = useMemo(
+    () => (tab === 'all' ? sorted : sorted.filter((s) => s.active === (tab === 'active'))),
+    [sorted, tab],
+  );
 
   useEffect(() => { setCurrentPage(1); }, [tab, rowsPerPage]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
   const page = Math.min(currentPage, totalPages);
-  const paginated = useMemo(() => filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage), [filtered, page, rowsPerPage]);
+  const paginated = useMemo(
+    () => filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage),
+    [filtered, page, rowsPerPage],
+  );
   const from = filtered.length ? (page - 1) * rowsPerPage + 1 : 0;
   const to = Math.min(page * rowsPerPage, filtered.length);
 
@@ -275,7 +259,7 @@ const Subscriptions = () => {
           <div className="min-w-0">
             <span className="nb-bar" aria-hidden="true" />
             <h1 className="mt-2 text-2xl font-extrabold leading-[1.15] tracking-tight rtl:tracking-normal sm:text-3xl">
-              <span className="nb-ul">{t.title[0]}{t.title[1]}</span>
+              {t.title[0]}{t.title[1]}
             </h1>
             <p className="nb-muted mt-2 text-xs font-semibold">{t.subtitle}</p>
           </div>
@@ -284,7 +268,7 @@ const Subscriptions = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
           {statCards.map((s) => <StatCard key={s.label} {...s} />)}
         </div>
 
@@ -303,7 +287,7 @@ const Subscriptions = () => {
                       </span>
                     </span>
                     {type === p && (
-                      <span className="nb-ico h-5 w-5 flex-shrink-0" style={{ background: '#34d399' }}><FiCheck size={12} aria-hidden="true" /></span>
+                      <span className="nb-ico h-5 w-5 flex-shrink-0" style={CHECK_STYLE}><FiCheck size={12} aria-hidden="true" /></span>
                     )}
                   </ChoiceCard>
                 ))}
@@ -326,14 +310,15 @@ const Subscriptions = () => {
                 <span className="nb-muted text-[10px] font-bold uppercase rtl:tracking-normal">{t.totalDue}</span>
                 <span className="text-xl font-extrabold tabular-nums">{formatPrice(total, tt.price, nf)}</span>
               </div>
-              <div className="flex gap-2.5">
-                <button type="button" disabled={submitting} onClick={payByCard} className={`${BTN_PRIMARY} h-10 flex-1 uppercase rtl:tracking-normal`}>
-                  <FiCreditCard size={13} aria-hidden="true" /> {t.payCard}
-                </button>
-                <button type="button" disabled={submitting} onClick={payByCash} className={`${BTN_MD} h-10 flex-1 uppercase rtl:tracking-normal`}>
-                  <FiDollarSign size={13} aria-hidden="true" /> {t.payCash}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                aria-busy={submitting}
+                onClick={handleCash}
+                className={`${BTN_PRIMARY} h-10 w-full uppercase rtl:tracking-normal`}
+              >
+                <FiDollarSign size={13} aria-hidden="true" /> {t.payCash}
+              </button>
               <p className="nb-muted text-[10px] font-semibold leading-relaxed">{t.note}</p>
             </div>
           </section>
@@ -376,7 +361,9 @@ const Subscriptions = () => {
                       </td>
                     </tr>
                   ) : (
-                    paginated.map((s) => <SubRow key={s.id ?? `${s.startDate}-${s.type}`} sub={s} loc={loc} />)
+                    paginated.map((s) => (
+                      <SubRow key={s.id ?? `${s.startDate}-${s.type}`} sub={s} t={t} priceLabel={tt.price} fm={fm} />
+                    ))
                   )}
                 </tbody>
               </table>
@@ -386,8 +373,8 @@ const Subscriptions = () => {
               <div className="nb-gray nb-line flex flex-col items-center justify-between gap-3 border-t-2 px-4 py-3 sm:flex-row">
                 <p className="nb-muted text-xs font-semibold">
                   {renderTpl(t.history.showing, {
-                    range: <b className="tabular-nums" style={{ color: 'var(--nb-ink)' }}>{nf.format(from)}–{nf.format(to)}</b>,
-                    total: <b className="tabular-nums" style={{ color: 'var(--nb-ink)' }}>{nf.format(filtered.length)}</b>,
+                    range: <b className="tabular-nums" style={INK_STYLE}>{nf.format(from)}–{nf.format(to)}</b>,
+                    total: <b className="tabular-nums" style={INK_STYLE}>{nf.format(filtered.length)}</b>,
                   })}
                 </p>
                 {totalPages > 1 && <Pagination page={page} total={totalPages} onChange={setCurrentPage} labels={tt} formatNumber={nf.format} />}

@@ -3,22 +3,24 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useNavigationType, Link } from 'react-router-dom';
 import {
   FiChevronLeft, FiChevronRight, FiChevronDown, FiShoppingCart, FiCheck, FiTag, FiTruck, FiHome,
-  FiMinus, FiPlus, FiAlertCircle, FiDollarSign, FiAward, FiShield, FiHeart, FiStar, FiRotateCcw, FiCpu,
-  FiMaximize2, FiX,
+  FiMinus, FiPlus, FiAlertCircle, FiDollarSign, FiAward, FiShield, FiHeart, FiStar, FiCpu,
+  FiMaximize2, FiX, FiImage,
 } from 'react-icons/fi';
 import { RiStoreLine } from 'react-icons/ri';
 import { useQuery, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '../common/api/api';
+import { resolveImageSrc, useResolvedImage } from '../common/utils/productutils';
 import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
+import { warmImages } from '../common/utils/imageCache';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 import { UI3D_CSS, Defs3D } from '../components/user/Ui3D';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
 import {
-  LISTING_CSS, readStorage, safeImageUrl, kindOfCategory, clamp, clean, loadSwal, useHScroll,
+  LISTING_CSS, readStorage, clamp, clean, loadSwal, useHScroll,
 } from '../components/user/ListingKit';
-import { IsoIllustration, isoCatKey } from '../components/user/IsoIllustrations';
+import { IsoIllustration } from '../components/user/IsoIllustrations';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false, gcTime: 10 * 60 * 1000 } } });
 
@@ -36,6 +38,8 @@ const SWIPE_MIN = 40;
 const ZOOM = 1.8;
 const ZOOM_EASE = 0.055;
 const GALLERY_MAX = 9;
+const DOTS_MAX = 6;
+const MAX_PRECONNECT = 3;
 const TAB_IDS = ['overview', 'specs'];
 const TAB_KEYS = { overview: 'tabDescription', specs: 'techSpecs' };
 const EMPTY_LIST = [];
@@ -44,8 +48,9 @@ const INFO_SK = [0, 1, 2, 3, 4];
 const THUMB_SK = [0, 1, 2, 3];
 const ALL_KEY = ['productsAll'];
 const PRODUCT_STALE = 5 * 60 * 1000;
+const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--g-ring)]';
+const SLIDE_W = 'w-44 sm:w-[calc((100%_-_2rem)/3)] md:w-[calc((100%_-_3rem)/4)] lg:w-[calc((100%_-_4rem)/5)]';
 const TRUST_ITEMS = [
-  [FiRotateCcw, 'returnsEasy'],
   [FiShield, 'securePayments'],
   [FiDollarSign, 'cashOnDelivery'],
   [FiAward, 'authentic'],
@@ -89,22 +94,22 @@ const ensureFont = (key) => {
 ensureFont('en');
 
 const GX_CSS = `
-.gx{--dx:1;--g-bg:#ffffff;--g-card:#ffffff;--g-ink:#052e1e;--g-muted:rgba(5,46,30,.68);--g-line:#e5e7eb;--g-soft:#f3f4f6;--g-accent:#059669;--g-btn:#39ff88;--g-btn2:#7dffb0;--g-on:#022c22;--g-sale:#dc2626;--g-pos:#15803d;--g-media:#ffffff;--g-bd:#000000;--g-sd:#000000;--g-ring:#059669;--g-glow:rgba(57,255,136,.18);--g-shadow:calc(var(--dx)*4px) 4px 0 0 var(--g-sd);--g-shadow-up:calc(var(--dx)*6px) 6px 0 0 var(--g-sd);--g-shadow-sm:calc(var(--dx)*2px) 2px 0 0 var(--g-sd);--g-r:20px;--g-ease:cubic-bezier(.22,.8,.2,1);background-color:var(--g-bg);color:var(--g-ink);color-scheme:light;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.gx{--dx:1;--g-bg:#ffffff;--g-card:#ffffff;--g-ink:#052e1e;--g-muted:rgba(5,46,30,.68);--g-line:#e5e7eb;--g-soft:#f3f4f6;--g-img:#f3f4f6;--g-accent:#059669;--g-btn:#39ff88;--g-btn2:#7dffb0;--g-on:#022c22;--g-sale:#dc2626;--g-pos:#15803d;--g-media:#ffffff;--g-bd:#000000;--g-sd:#000000;--g-ring:#059669;--g-glow:rgba(57,255,136,.18);--g-shadow:calc(var(--dx)*4px) 4px 0 0 var(--g-sd);--g-shadow-up:calc(var(--dx)*6px) 6px 0 0 var(--g-sd);--g-shadow-sm:calc(var(--dx)*2px) 2px 0 0 var(--g-sd);--g-r:20px;--g-ease:cubic-bezier(.22,.8,.2,1);background-color:var(--g-bg);color:var(--g-ink);color-scheme:light;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .gx[dir=rtl]{--dx:-1}
-.gx-dark{--g-bg:#121212;--g-card:#1c1c1e;--g-ink:#ffffff;--g-muted:rgba(255,255,255,.66);--g-line:rgba(255,255,255,.12);--g-soft:#2a2a2e;--g-accent:#39ff88;--g-btn:#39ff88;--g-btn2:#7dffb0;--g-on:#022c22;--g-sale:#fb7185;--g-pos:#4ade80;--g-media:#161618;--g-bd:rgba(255,255,255,.16);--g-sd:#0b4a35;--g-ring:#39ff88;--g-glow:rgba(57,255,136,.14);color-scheme:dark}
+.gx-dark{--g-bg:#121212;--g-card:#1c1c1e;--g-ink:#ffffff;--g-muted:rgba(255,255,255,.66);--g-line:rgba(255,255,255,.12);--g-soft:#2a2a2e;--g-img:#232327;--g-accent:#39ff88;--g-btn:#39ff88;--g-btn2:#7dffb0;--g-on:#022c22;--g-sale:#fb7185;--g-pos:#4ade80;--g-media:#161618;--g-bd:rgba(255,255,255,.16);--g-sd:#0b4a35;--g-ring:#39ff88;--g-glow:rgba(57,255,136,.14);color-scheme:dark}
 .gx button,.gx input,.gx select,.gx textarea{font-family:inherit}
 .gx[lang=ar] *{letter-spacing:0!important}
 .gx-card{background:var(--g-card);border:3px solid var(--g-bd);border-radius:var(--g-r);box-shadow:var(--g-shadow)}
+.gx-dotted{border:3px dotted var(--g-bd)}
 .gx-pcard{background:var(--g-card);border:2px solid var(--g-bd);border-radius:18px;overflow:hidden;box-shadow:var(--g-shadow);contain:layout style;transition:transform .35s var(--g-ease),box-shadow .35s var(--g-ease)}
-.gx-pcard:hover{transform:translate3d(0,-3px,0);box-shadow:var(--g-shadow-up)}
-.gx-pcard img{transition:transform 1.1s var(--g-ease),opacity .3s ease}
-.gx-pcard:hover img{transform:scale3d(1.04,1.04,1)}
+@media (hover:hover){.gx-pcard:hover{transform:translate3d(0,-3px,0);box-shadow:var(--g-shadow-up)}}
+.gx-pcard img{transition:opacity .3s ease}
 .gx-panel{background:var(--g-bg)}
 .gx .gx-panel{border-top-width:3px;border-color:var(--g-bd)}
-.gx-glass{background:color-mix(in srgb,var(--g-card) 94%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px)}
+.gx-glass{background:color-mix(in srgb,var(--g-card) 97%,transparent)}
 .gx .gx-glass{border-top-width:3px;border-color:var(--g-bd)}
 .gx-media{background:var(--g-media)}
-.gx-frame{background:var(--g-media);border:2px solid var(--g-line)}
+.gx-frame{background:var(--g-img);border:2px solid var(--g-line)}
 .gx-muted{color:var(--g-muted)}
 .gx-pos{color:var(--g-pos)}
 .gx-sale{color:var(--g-sale)}
@@ -146,7 +151,7 @@ const GX_CSS = `
 .gx-step:disabled{opacity:.4;cursor:not-allowed}
 .gx-box{display:flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;border:2px solid var(--g-bd);border-radius:6px;background:var(--g-card);color:var(--g-on)}
 .gx-box-on{background:var(--g-btn)}
-.gx-thumb{border:2px solid var(--g-line);border-radius:16px;background:var(--g-media);padding:3px;overflow:hidden;cursor:pointer;transition:border-color .2s ease,transform .25s var(--g-ease),box-shadow .25s ease}
+.gx-thumb{border:2px solid var(--g-line);border-radius:16px;background:var(--g-img);padding:3px;overflow:hidden;cursor:pointer;transition:border-color .2s ease,transform .25s var(--g-ease),box-shadow .25s ease}
 .gx-thumb:hover{border-color:var(--g-bd);transform:translate3d(0,-2px,0)}
 .gx-thumb:active{transform:scale(.96)}
 .gx-thumb-on,.gx-thumb-on:hover{border-color:var(--g-bd);box-shadow:0 0 0 3px var(--g-btn)}
@@ -163,22 +168,20 @@ const GX_CSS = `
 .gx-tabbar{position:sticky;top:var(--gx-nav,64px);z-index:30;background:var(--g-bg);transition:top .2s cubic-bezier(.2,.8,.2,1)}
 .gx .gx-tabbar{border-bottom-width:3px;border-color:var(--g-bd)}
 body:has(.nv-root[data-hide=true]) .gx-tabbar{top:0}
-.gx-anchor{scroll-margin-top:calc(var(--gx-nav,64px) + 72px)}
 @media (min-width:1024px){
 .gx-stick{position:sticky;top:calc(var(--gx-nav,64px) + 12px);align-self:start;transition:top .2s cubic-bezier(.2,.8,.2,1)}
 body:has(.nv-root[data-hide=true]) .gx-stick{top:12px}
 }
-.gx-defer{content-visibility:auto;contain-intrinsic-size:auto 560px}
 .gx-gal{border-radius:28px;background:var(--g-bg)}
 .gx-zoom{overflow:hidden;isolation:isolate;touch-action:pan-y}
 .gx-zoomlayer{position:absolute;inset:0;transform-origin:0 0;will-change:transform;backface-visibility:hidden}
 .gx-slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .4s ease,visibility 0s linear .4s}
 .gx-slide-on{opacity:1;visibility:visible;transition:opacity .4s ease}
 @media (hover:hover) and (pointer:fine){.gx-zoom{cursor:zoom-in}}
-.gx-count{display:inline-flex;align-items:center;background:rgba(0,0,0,.6);color:#ffffff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:600;line-height:1.4;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.gx-count{display:inline-flex;align-items:center;background:rgba(0,0,0,.6);color:#ffffff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:600;line-height:1.4}
 .gx-center>li:first-child{margin-inline-start:auto}
 .gx-center>li:last-child{margin-inline-end:auto}
-.gx-lb{animation:gxFade .2s ease both;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.gx-lb{animation:gxFade .2s ease both}
 .gx-lb-img{animation:gxLbImg .28s cubic-bezier(.2,.8,.2,1) both}
 @keyframes gxLbImg{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .gx-lb-thumb{display:block;border:2px solid transparent;border-radius:14px;overflow:hidden;opacity:.6;background:rgba(255,255,255,.08);cursor:pointer;transition:opacity .2s ease,border-color .2s ease,transform .2s ease}
@@ -199,6 +202,16 @@ body:has(.nv-root[data-hide=true]) .gx-stick{top:12px}
 @keyframes gxPop{0%{transform:scale(.6)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
 .gx-hide-sb{scrollbar-width:none;-ms-overflow-style:none}
 .gx-hide-sb::-webkit-scrollbar{display:none}
+.gx-dots{background-image:radial-gradient(var(--g-line) 1.2px,transparent 1.5px);background-size:14px 14px;opacity:.8}
+.gp-ground{fill:var(--g-bd);opacity:.14}
+.gp-shadow{fill:var(--g-bd)}
+.gp-card{fill:var(--g-card);stroke:var(--g-bd);stroke-width:3}
+.gp-bar{fill:var(--g-line)}
+.gp-acc{fill:var(--g-btn);stroke:var(--g-bd);stroke-width:3}
+.gp-hill{fill:color-mix(in srgb,var(--g-btn) 45%,var(--g-card));stroke:var(--g-bd);stroke-width:3;stroke-linejoin:round}
+.gp-slash{fill:none;stroke:var(--g-bd);stroke-width:3.5;stroke-linecap:round}
+.gp-spark{fill:var(--g-accent)}
+.gp-spark2{fill:#fbbf24}
 .ga-soft{fill:var(--g-soft)}
 .ga-card{fill:var(--g-card);stroke:var(--g-line);stroke-width:2;stroke-linejoin:round}
 .ga-line{fill:none;stroke:var(--g-line);stroke-width:4;stroke-linecap:round}
@@ -210,7 +223,7 @@ body:has(.nv-root[data-hide=true]) .gx-stick{top:12px}
 .ga-spark{transform-box:fill-box;transform-origin:center;animation:gaSpark 2.4s ease-in-out infinite}
 @keyframes gaFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-5px,0)}}
 @keyframes gaSpark{0%,100%{transform:scale(.8);opacity:.6}50%{transform:scale(1.15);opacity:1}}
-@media (prefers-reduced-motion:reduce){.gx-pcard,.gx-pcard img,.gx-btn,.gx-fab,.gx-thumb,.gx-crumb,.gx-tab,.gx-tabbar,.gx-stick,.gx-slide,.gx-step,.gx-tile,.gx-spec,.gx-spec::before,.gx-lb-thumb{transition:none}.gx-pcard:hover,.gx-pcard:hover img,.gx-btn:hover:not(:disabled),.gx-thumb:hover,.gx-tile:hover{transform:none}.gx-fade,.gx-in,.gx-rise,.gx-up,.gx-sk,.gx-pop,.ga-float,.ga-spark,.gx-lb,.gx-lb-img{animation:none}}
+@media (prefers-reduced-motion:reduce){.gx-pcard,.gx-pcard img,.gx-btn,.gx-fab,.gx-thumb,.gx-crumb,.gx-tab,.gx-tabbar,.gx-stick,.gx-slide,.gx-step,.gx-tile,.gx-spec,.gx-spec::before,.gx-lb-thumb{transition:none}.gx-pcard:hover,.gx-btn:hover:not(:disabled),.gx-thumb:hover,.gx-tile:hover{transform:none}.gx-fade,.gx-in,.gx-rise,.gx-up,.gx-sk,.gx-pop,.ga-float,.ga-spark,.gx-lb,.gx-lb-img{animation:none}}
 `;
 
 const injectStyles = () => {
@@ -292,9 +305,41 @@ const useNavOffset = () => {
   }, []);
 };
 
+const ABSOLUTE_SRC = /^https?:\/\//i;
+const UNSAFE_SCHEME = /^\s*(javascript|data|blob|vbscript|file):/i;
+
+const originsOf = (srcs) => {
+  const out = new Set();
+  if (typeof window === 'undefined') return [];
+  for (const s of srcs) {
+    if (out.size >= MAX_PRECONNECT) break;
+    if (typeof s !== 'string' || !ABSOLUTE_SRC.test(s)) continue;
+    try {
+      const o = new URL(s).origin;
+      if (o !== window.location.origin) out.add(o);
+    } catch { }
+  }
+  return [...out];
+};
+
+const usePreconnect = (srcs) => {
+  const key = useMemo(() => originsOf(srcs).join('|'), [srcs]);
+  useEffect(() => {
+    if (!key) return undefined;
+    const links = key.split('|').map((href) => {
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.href = href;
+      document.head.appendChild(link);
+      return link;
+    });
+    return () => links.forEach((l) => l.remove());
+  }, [key]);
+};
+
 const useImageZoom = () => {
   const layer = useRef(null);
-  const z = useRef({ s: 1, x: 0, y: 0, ts: 1, tx: 0, ty: 0, raf: 0, last: 0 });
+  const z = useRef({ s: 1, x: 0, y: 0, ts: 1, tx: 0, ty: 0, raf: 0, last: 0, rect: null });
 
   const tick = useCallback((now) => {
     const st = z.current;
@@ -324,24 +369,26 @@ const useImageZoom = () => {
     if (!z.current.raf) z.current.raf = requestAnimationFrame(tick);
   }, [tick]);
 
-  const aim = useCallback((e) => {
-    const r = e.currentTarget.getBoundingClientRect();
+  const aim = useCallback((e, fresh) => {
+    const st = z.current;
+    if (fresh || !st.rect) st.rect = e.currentTarget.getBoundingClientRect();
+    const r = st.rect;
     const nx = clamp((e.clientX - r.left) / r.width, 0, 1);
     const ny = clamp((e.clientY - r.top) / r.height, 0, 1);
-    z.current.tx = -(ZOOM - 1) * nx * r.width;
-    z.current.ty = -(ZOOM - 1) * ny * r.height;
+    st.tx = -(ZOOM - 1) * nx * r.width;
+    st.ty = -(ZOOM - 1) * ny * r.height;
   }, []);
 
   const onEnter = useCallback((e) => {
     if (e.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     z.current.ts = ZOOM;
-    aim(e);
+    aim(e, true);
     kick();
   }, [aim, kick]);
 
   const onMove = useCallback((e) => {
     if (e.pointerType !== 'mouse' || z.current.ts === 1) return;
-    aim(e);
+    aim(e, false);
     kick();
   }, [aim, kick]);
 
@@ -350,6 +397,7 @@ const useImageZoom = () => {
     st.ts = 1;
     st.tx = 0;
     st.ty = 0;
+    st.rect = null;
     kick();
   }, [kick]);
 
@@ -397,6 +445,7 @@ const DEFAULT_TEXT = {
     noSpecs: 'No specifications yet', noSpecsText: 'The seller has not added technical details for this product.',
     noDescription: 'No description has been added yet',
     noRelated: 'Nothing similar yet', noRelatedText: 'Check back soon, new products are added every day.',
+    imageDot: 'Show image {{n}}',
   },
   ar: {
     save: 'حفظ', saved: 'تم الحفظ',
@@ -415,6 +464,7 @@ const DEFAULT_TEXT = {
     noSpecs: 'لا توجد مواصفات بعد', noSpecsText: 'لم يضف البائع تفاصيل فنية لهذا المنتج.',
     noDescription: 'لم تتم إضافة وصف بعد',
     noRelated: 'لا توجد منتجات مشابهة بعد', noRelatedText: 'عد قريبًا، فنحن نضيف منتجات جديدة كل يوم.',
+    imageDot: 'عرض الصورة {{n}}',
   },
   fr: {
     save: 'Enregistrer', saved: 'Enregistré',
@@ -433,6 +483,7 @@ const DEFAULT_TEXT = {
     noSpecs: 'Aucune caractéristique pour le moment', noSpecsText: "Le vendeur n'a pas encore ajouté de détails techniques.",
     noDescription: "Aucune description n'a encore été ajoutée",
     noRelated: 'Rien de similaire pour le moment', noRelatedText: 'Revenez bientôt, de nouveaux produits arrivent chaque jour.',
+    imageDot: "Afficher l'image {{n}}",
   },
 };
 const DETAIL_SECTIONS = {
@@ -503,14 +554,79 @@ const parseSpecs = (list) => {
   return { highlights, pairs };
 };
 
-const imageSource = (i) => (typeof i === 'string' ? i : i?.url || i?.imageUrl || i?.path || '');
+const imageValue = (i) => {
+  if (typeof i === 'string') return i;
+  if (!i || typeof i !== 'object') return '';
+  const v = i.url || i.imageUrl || i.path || i.src || i.location || i.fileName || i.name || '';
+  return typeof v === 'string' ? v : '';
+};
+
+const cleanImage = (v) => {
+  let s = imageValue(v);
+  if (typeof s !== 'string') return '';
+  s = s.trim().replace(/^["']+|["']+$/g, '');
+  if (!s || s.length > 2048) return '';
+  if (/^https?%3A/i.test(s)) {
+    try { s = decodeURIComponent(s); } catch { }
+  }
+  s = s.replace(/(https?:)\/+(?=[^/])/i, '$1//');
+  const at = s.search(/https?:\/\//i);
+  if (at > 0) s = s.slice(at);
+  else if (s.startsWith('//')) s = `https:${s}`;
+  return UNSAFE_SCHEME.test(s) ? '' : s;
+};
+
+const COVER_KEYS = [
+  'imageUrl', 'imagePath', 'image', 'imageName', 'imageFileName', 'image_url', 'imageURL',
+  'mainImage', 'primaryImage', 'coverImage', 'cover', 'thumbnail', 'thumbnailUrl', 'thumb', 'photo', 'picture', 'img',
+];
+const LIST_KEYS = ['images', 'imageUrls', 'gallery', 'photos', 'pictures', 'imagePaths'];
+const IMAGE_KEY = /(image|img|photo|picture|thumb|cover)/i;
+const SKIP_KEY = /(count|size|width|height|type|alt|ratio|index|enabled|has|logo)/i;
+
+const firstFromList = (list) => {
+  if (!Array.isArray(list)) return '';
+  for (const item of list) {
+    const v = cleanImage(item);
+    if (v) return v;
+  }
+  return '';
+};
+
+const pickCover = (p) => {
+  if (!p || typeof p !== 'object') return '';
+  for (const k of COVER_KEYS) {
+    const v = cleanImage(p[k]);
+    if (v) return v;
+  }
+  for (const k of LIST_KEYS) {
+    const v = firstFromList(p[k]);
+    if (v) return v;
+  }
+  for (const k of Object.keys(p)) {
+    if (!IMAGE_KEY.test(k) || SKIP_KEY.test(k)) continue;
+    const raw = p[k];
+    const v = Array.isArray(raw) ? firstFromList(raw) : cleanImage(raw);
+    if (v) return v;
+  }
+  return '';
+};
 
 const galleryOf = (p) => {
-  const extra = [p.images, p.imageUrls, p.gallery].find(Array.isArray) || EMPTY_LIST;
-  const list = [p.imageUrl, ...extra.map(imageSource)]
-    .map(safeImageUrl)
-    .filter(Boolean);
-  return [...new Set(list)].slice(0, GALLERY_MAX);
+  if (!p || typeof p !== 'object') return EMPTY_LIST;
+  const cover = pickCover(p);
+  const source = [p.images, p.imageUrls, p.gallery, p.photos, p.pictures].find(Array.isArray) || EMPTY_LIST;
+  const seen = new Set(cover ? [cover] : []);
+  const out = cover ? [cover] : [];
+  for (const item of source) {
+    if (out.length >= GALLERY_MAX) break;
+    const v = cleanImage(item);
+    if (v && !seen.has(v)) {
+      seen.add(v);
+      out.push(v);
+    }
+  }
+  return out;
 };
 
 const normalizeProduct = (p, detailed = false) => {
@@ -528,7 +644,7 @@ const normalizeProduct = (p, detailed = false) => {
   else if (legacyOld > base) price = legacyOld;
   const saving = round2(Math.max(0, price - finalPrice));
   const discount = price > 0 ? (saving / price) * 100 : 0;
-  const images = detailed ? galleryOf(p) : [safeImageUrl(p.imageUrl)].filter(Boolean);
+  const images = detailed ? galleryOf(p) : [pickCover(p)].filter(Boolean);
   return {
     id: String(p.id),
     rawId: p.id,
@@ -608,16 +724,6 @@ const ART = {
       <circle className="ga-spark ga-acc" cx="32" cy="34" r="3.5" />
     </>
   ),
-  image: (
-    <>
-      <ellipse className="ga-soft" cx="80" cy="108" rx="48" ry="6" />
-      <g className="ga-float">
-        <rect className="ga-card" x="32" y="22" width="96" height="74" rx="12" />
-        <circle className="ga-acc" cx="58" cy="46" r="8" />
-        <path className="ga-soft" d="M36 92l28-30 20 18 14-12 26 24z" />
-      </g>
-    </>
-  ),
 };
 
 const EmptyState = memo(({ kind, title, text, compact = false }) => (
@@ -638,7 +744,7 @@ const SliderSkeleton = () => (
     </div>
     <div className="flex gap-4 overflow-hidden pb-4 pt-1">
       {SLIDER_SK.map((i) => (
-        <div key={i} className="w-44 flex-shrink-0 sm:w-56">
+        <div key={i} className={`${SLIDE_W} flex-shrink-0`}>
           <div className="gx-card overflow-hidden !rounded-[18px] p-2.5">
             <Sk className="aspect-square w-full !rounded-2xl" />
             <div className="space-y-2 p-1.5 pt-3"><Sk className="h-4 w-full" /><Sk className="h-4 w-2/3" /><Sk className="h-6 w-1/2" /></div>
@@ -680,7 +786,6 @@ const PageSkeleton = () => (
       <div className="mx-auto flex max-w-7xl gap-3 px-4 py-4 sm:px-6 lg:px-8"><Sk className="h-9 w-32" /><Sk className="h-9 w-32" /></div>
     </div>
     <div className="mx-auto max-w-7xl space-y-4 px-4 py-10 sm:px-6 lg:px-8">
-      <Sk className="h-7 w-56" />
       <div className="gx-card space-y-3 p-6"><Sk className="h-4 w-full" /><Sk className="h-4 w-full" /><Sk className="h-4 w-3/4" /></div>
     </div>
   </div>
@@ -699,10 +804,6 @@ const Shell = ({ language, darkMode, className = '', children }) => {
   );
 };
 
-const SectionTitle = memo(({ children }) => (
-  <h2 className="mb-5 min-w-0 text-xl font-bold leading-tight tracking-tight sm:text-2xl">{children}</h2>
-));
-
 const BlockTitle = memo(({ children }) => (
   <h3 className="mb-3 text-base font-semibold">{children}</h3>
 ));
@@ -714,37 +815,55 @@ const IconTile = memo(({ icon: Icon, children, tone = '' }) => (
   </li>
 ));
 
-const DeviceArt = memo(({ category, label, darkMode, big = false }) => (
-  <div role="img" aria-label={label} className="gx-media relative flex h-full w-full items-center justify-center overflow-hidden">
-    {big
-      ? <IsoIllustration type={isoCatKey(kindOfCategory(category))} darkMode={darkMode} onGreen={false} className="relative h-4/5 w-4/5" />
-      : <FiTag className="gx-ic h-1/2 w-1/2" aria-hidden="true" />}
+const ProductPlaceholder = memo(({ label, compact = false }) => (
+  <div role="img" aria-label={label} className="gx-fade absolute inset-0 flex flex-col items-center justify-center gap-1.5 overflow-hidden [contain:layout_paint]">
+    <span aria-hidden="true" className="gx-dots absolute inset-0" />
+    <svg viewBox="0 0 160 128" aria-hidden="true" focusable="false" className={`ga-float relative w-auto ${compact ? 'h-4/5' : 'h-3/5 max-h-64'}`}>
+      <ellipse className="gp-ground" cx="80" cy="116" rx="46" ry="5" />
+      <rect className="gp-shadow" x="38" y="30" width="96" height="78" rx="14" />
+      <rect className="gp-card" x="30" y="22" width="96" height="78" rx="14" />
+      <rect className="gp-bar" x="42" y="32" width="26" height="6" rx="3" />
+      <circle className="gp-acc" cx="104" cy="44" r="9" />
+      <path className="gp-hill" d="M35 93 L64 62 L82 80 L96 66 L121 93 Z" />
+      <circle className="gp-acc" cx="124" cy="94" r="15" />
+      <path className="gp-slash" d="M117 101 L131 87" />
+      <path className="gp-spark" d="M17 38 L19.5 44.5 L26 47 L19.5 49.5 L17 56 L14.5 49.5 L8 47 L14.5 44.5 Z" />
+      <path className="gp-spark2" d="M144 16 L145.8 20.2 L150 22 L145.8 23.8 L144 28 L142.2 23.8 L138 22 L142.2 20.2 Z" />
+    </svg>
+    {!compact && <span aria-hidden="true" className="gx-muted relative max-w-[90%] truncate text-[10px] font-bold uppercase tracking-wider rtl:tracking-normal">{label}</span>}
   </div>
 ));
 
-const DeviceImage = memo(({ src, alt, category, className, label, darkMode, big = false, eager = false, width = CARD_IMG_W, height = CARD_IMG_H }) => {
-  const [failed, setFailed] = useState(false);
+const DeviceImage = memo(({ raw, alt, className, label, compact = false, eager = false, width = CARD_IMG_W, height = CARD_IMG_H }) => {
+  const { src, failed, onError } = useResolvedImage(raw);
+  const imgRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
-  const ref = useRef(null);
-  const handleError = useCallback(() => setFailed(true), []);
   const handleLoad = useCallback(() => setLoaded(true), []);
   useEffect(() => {
-    setFailed(false);
-    const el = ref.current;
-    setLoaded(!!(el && el.complete && el.naturalWidth > 0));
+    setLoaded(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
   }, [src]);
-  if (!src || failed) return <DeviceArt category={category} label={label} darkMode={darkMode} big={big} />;
+  if (!src || failed) return <ProductPlaceholder label={label} compact={compact} />;
   return (
     <>
       {!loaded && <span aria-hidden="true" className="gx-sk absolute inset-0 !rounded-none" />}
       <img
-        ref={ref} src={src} alt={alt} width={width} height={height} decoding="async" referrerPolicy="no-referrer" draggable={false}
+        key={src} ref={imgRef} src={src} alt={alt} width={width} height={height} decoding="async" referrerPolicy="no-referrer" draggable={false}
         loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'low'}
-        onLoad={handleLoad} onError={handleError}
-        className={`${className} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+        onLoad={handleLoad} onError={onError}
+        className={`${className} ${loaded ? 'opacity-100' : 'opacity-0'}`}
       />
     </>
   );
+});
+
+const ThumbImg = memo(({ raw, className }) => {
+  const { src, failed, onError } = useResolvedImage(raw);
+  if (!src || failed) {
+    return <span aria-hidden="true" className="flex h-full w-full items-center justify-center opacity-60"><FiImage className="h-5 w-5" /></span>;
+  }
+  return <img src={src} alt="" width={96} height={96} loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={onError} className={className} />;
 });
 
 const ExpressTag = memo(({ t }) => (
@@ -815,19 +934,56 @@ const AddButton = memo(({ onAdd, disabled, label, addedLabel, className = '', co
   );
 });
 
-const ProductCard = memo(({ product, darkMode, onAddToCart, onOpen, onSave, isSaved = false, t }) => {
+const CardDots = memo(({ count, active, onSelect, t }) => {
+  const total = Math.min(count, DOTS_MAX);
+  return (
+    <div className="absolute bottom-2.5 start-2.5 z-10 flex items-center rounded-full bg-black/40 px-1" role="group" aria-label={t('imageDot', { n: active + 1 })}>
+      {Array.from({ length: total }, (_, i) => (
+        <button
+          key={i} type="button" aria-label={t('imageDot', { n: i + 1 })} aria-current={i === active ? 'true' : undefined}
+          onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSelect(i); }}
+          onClick={(e) => { e.stopPropagation(); onSelect(i); }}
+          onKeyDown={(e) => e.stopPropagation()}
+          className={`flex h-6 cursor-pointer items-center px-[3px] ${FOCUS}`}
+        >
+          <span className={`block h-2 rounded-full border border-black transition-[width,background-color] duration-200 motion-reduce:transition-none ${i === active ? 'w-5 bg-[#39ff88]' : 'w-2 bg-white/90'}`} />
+        </button>
+      ))}
+    </div>
+  );
+});
+
+const ProductCard = memo(({ product, onAddToCart, onOpen, onSave, isSaved = false, t }) => {
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState(0);
+  const [warm, setWarm] = useState(false);
   const timer = useRef();
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearTimeout(timer.current); }; }, []);
+
+  const { data: full } = useQuery({
+    queryKey: ['product', product.id],
+    queryFn: ({ signal }) => fetchProduct(product.id, signal),
+    enabled: warm && product.images.length < 2,
+    staleTime: PRODUCT_STALE,
+  });
+  const gallery = full && full.images.length > product.images.length ? full.images : product.images;
+  const idx = Math.min(active, Math.max(0, gallery.length - 1));
+  const raw = gallery[idx] || product.imageUrl;
+
+  const warmList = useMemo(() => (warm && gallery.length > 1 ? gallery.slice(1).map((g) => resolveImageSrc(g)).filter(Boolean) : EMPTY_LIST), [warm, gallery]);
+  useEffect(() => {
+    if (!warmList.length) return undefined;
+    return warmImages(warmList);
+  }, [warmList]);
 
   const cond = condOf(product.condition);
   const out = product.stock <= 0;
   const low = product.stock > 0 && product.stock <= LOW_STOCK;
   const currency = t('currency');
   const open = useCallback(() => onOpen(product.id), [onOpen, product.id]);
-  const prefetch = useCallback(() => prefetchProduct(product.id), [product.id]);
+  const prefetch = useCallback(() => { setWarm(true); prefetchProduct(product.id); }, [product.id]);
   const save = useCallback((e) => { e.stopPropagation(); onSave(product.rawId); }, [onSave, product.rawId]);
   const handleKey = useCallback((e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }, [open]);
   const handleCart = useCallback(async (e) => {
@@ -843,11 +999,11 @@ const ProductCard = memo(({ product, darkMode, onAddToCart, onOpen, onSave, isSa
   return (
     <article
       onClick={open} onKeyDown={handleKey} onPointerEnter={prefetch} onFocus={prefetch} tabIndex={0} aria-label={product.name}
-      className="gx-pcard group relative flex h-full cursor-pointer flex-col p-2.5 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--g-ring)]"
+      className={`gx-pcard group relative flex h-full cursor-pointer flex-col p-2.5 ${FOCUS}`}
     >
-      <div className="gx-frame relative aspect-square w-full overflow-hidden rounded-[0.875rem]">
-        <DeviceImage src={product.imageUrl} alt={product.name} category={product.categoryName} label={t('imageUnavailable')} darkMode={darkMode}
-          className="absolute inset-0 h-full w-full rounded-[0.875rem] object-contain p-3" />
+      <div className="gx-frame relative aspect-square w-full overflow-hidden rounded-[0.875rem] [contain:layout_paint]">
+        <DeviceImage raw={raw} alt={product.name} label={t('imageUnavailable')}
+          className="absolute inset-0 block h-full w-full object-contain p-4" />
         {cond && (
           <span className={`absolute start-2 top-2 z-10 rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none text-white ${cond.badge}`}>{condLabel(t, product.condition)}</span>
         )}
@@ -860,9 +1016,11 @@ const ProductCard = memo(({ product, darkMode, onAddToCart, onOpen, onSave, isSa
           {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
             : added ? <FiCheck className="gx-pop h-5 w-5" /> : <FiPlus className="h-5 w-5" />}
         </button>
+        {gallery.length > 1 && <CardDots count={gallery.length} active={idx} onSelect={setActive} t={t} />}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-1.5 pb-1.5 pt-3">
         <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-snug">{product.name}</h3>
+        {product.description && <p className="gx-muted line-clamp-2 text-xs leading-relaxed">{product.description}</p>}
         {product.rating > 0 && (
           <span className="gx-rate inline-flex w-fit items-center gap-1 px-2 py-0.5 text-xs font-semibold tabular-nums" dir="ltr">
             <FiStar className="gx-pos h-3 w-3" fill="currentColor" aria-hidden="true" />
@@ -888,8 +1046,10 @@ const ProductCard = memo(({ product, darkMode, onAddToCart, onOpen, onSave, isSa
   );
 });
 
-const ProductSlider = memo(({ title, products, darkMode, isRTL, saved, onSave, onAddToCart, onOpen, t }) => {
+const ProductSlider = memo(({ title, products, isRTL, saved, onSave, onAddToCart, onOpen, t }) => {
   const { ref, edge, scroll } = useHScroll(products.length, isRTL);
+  const back = useCallback(() => scroll('back'), [scroll]);
+  const forward = useCallback(() => scroll('forward'), [scroll]);
   if (!products.length) return null;
   const BackIcon = isRTL ? FiChevronRight : FiChevronLeft;
   const ForwardIcon = isRTL ? FiChevronLeft : FiChevronRight;
@@ -898,14 +1058,14 @@ const ProductSlider = memo(({ title, products, darkMode, isRTL, saved, onSave, o
       <header className="mb-4 flex items-center justify-between gap-3">
         <h2 className="min-w-0 truncate text-xl font-bold leading-tight tracking-tight sm:text-2xl">{title}</h2>
         <div className="flex flex-none gap-2">
-          <button type="button" className="gx-btn gx-btn-ghost h-10 w-10" onClick={() => scroll('back')} disabled={!edge.l} aria-label={t('previous')}><BackIcon className="h-4 w-4" /></button>
-          <button type="button" className="gx-btn gx-btn-ghost h-10 w-10" onClick={() => scroll('forward')} disabled={!edge.r} aria-label={t('next')}><ForwardIcon className="h-4 w-4" /></button>
+          <button type="button" className="gx-btn gx-btn-ghost h-10 w-10" onClick={back} disabled={!edge.l} aria-label={t('previous')}><BackIcon className="h-4 w-4" /></button>
+          <button type="button" className="gx-btn gx-btn-ghost h-10 w-10" onClick={forward} disabled={!edge.r} aria-label={t('next')}><ForwardIcon className="h-4 w-4" /></button>
         </div>
       </header>
-      <div ref={ref} className="gx-hide-sb -mx-2 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-2 pb-6 pt-2 motion-reduce:scroll-auto">
+      <div ref={ref} className="gx-hide-sb -mx-2 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain scroll-smooth px-2 pb-6 pt-2 motion-reduce:scroll-auto">
         {products.map((p) => (
-          <div key={p.id} className="w-44 flex-shrink-0 snap-start sm:w-56">
-            <ProductCard product={p} darkMode={darkMode} onAddToCart={onAddToCart} onOpen={onOpen} onSave={onSave} isSaved={saved.has(p.rawId)} t={t} />
+          <div key={p.id} className={`${SLIDE_W} flex-shrink-0 snap-start`}>
+            <ProductCard product={p} onAddToCart={onAddToCart} onOpen={onOpen} onSave={onSave} isSaved={saved.has(p.rawId)} t={t} />
           </div>
         ))}
       </div>
@@ -930,6 +1090,36 @@ const Breadcrumb = memo(({ categoryId, categoryName, productName, t }) => (
     <span className="gx-muted max-w-[14rem] truncate" aria-current="page">{productName}</span>
   </nav>
 ));
+
+const LightboxThumb = memo(({ raw, index, active, name, onSelect }) => {
+  const click = useCallback((e) => { e.stopPropagation(); onSelect(index); }, [onSelect, index]);
+  return (
+    <li className="mx-1 flex-none">
+      <button type="button" onClick={click} aria-label={`${name} ${index + 1}`} aria-current={active ? 'true' : undefined}
+        className={`gx-lb-thumb h-14 w-14 sm:h-16 sm:w-16 ${active ? 'gx-lb-thumb-on' : ''}`}>
+        <ThumbImg raw={raw} className="h-full w-full object-cover" />
+      </button>
+    </li>
+  );
+});
+
+const LightboxImage = memo(({ raw, name, label }) => {
+  const { src, failed, onError } = useResolvedImage(raw);
+  const stop = useCallback((e) => e.stopPropagation(), []);
+  if (!src || failed) {
+    return (
+      <div onClick={stop} className="gx gx-lb-img relative h-[60vh] w-[min(90vw,40rem)] overflow-hidden rounded-2xl bg-[color:var(--g-img)]">
+        <ProductPlaceholder label={label} />
+      </div>
+    );
+  }
+  return (
+    <img
+      key={src} src={src} alt={name} decoding="async" referrerPolicy="no-referrer" draggable={false} onClick={stop} onError={onError}
+      className="gx-lb-img max-h-full max-w-full select-none rounded-2xl object-contain"
+    />
+  );
+});
 
 const Lightbox = memo(({ images, index, name, isRTL, onIndex, onClose, t }) => {
   const count = images.length;
@@ -968,11 +1158,11 @@ const Lightbox = memo(({ images, index, name, isRTL, onIndex, onClose, t }) => {
 
   useEffect(() => {
     [index - 1, index + 1].forEach((i) => {
-      const src = images[i];
-      if (!src) return;
+      const resolved = images[i] ? resolveImageSrc(images[i]) : '';
+      if (!resolved) return;
       const img = new Image();
       img.referrerPolicy = 'no-referrer';
-      img.src = src;
+      img.src = resolved;
     });
   }, [index, images]);
 
@@ -984,7 +1174,6 @@ const Lightbox = memo(({ images, index, name, isRTL, onIndex, onClose, t }) => {
     if (Math.abs(dx) >= SWIPE_MIN) step((dx < 0) !== isRTL ? 1 : -1);
   }, [count, step, isRTL]);
 
-  const stop = useCallback((e) => e.stopPropagation(), []);
   const close = useCallback((e) => { e.stopPropagation(); onClose(); }, [onClose]);
   const prev = useCallback((e) => { e.stopPropagation(); step(-1); }, [step]);
   const next = useCallback((e) => { e.stopPropagation(); step(1); }, [step]);
@@ -1000,10 +1189,7 @@ const Lightbox = memo(({ images, index, name, isRTL, onIndex, onClose, t }) => {
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-20" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <img
-          key={images[index]} src={images[index]} alt={`${name} ${index + 1}`} decoding="async" referrerPolicy="no-referrer" draggable={false} onClick={stop}
-          className="gx-lb-img max-h-full max-w-full select-none rounded-2xl object-contain"
-        />
+        <LightboxImage key={images[index]} raw={images[index]} name={`${name} ${index + 1}`} label={t('imageUnavailable')} />
         {count > 1 && (
           <>
             <button type="button" onClick={prev} aria-label={t('previous')} className="gx-fab absolute start-3 top-1/2 h-11 w-11 -translate-y-1/2 rounded-full sm:start-6">
@@ -1019,12 +1205,7 @@ const Lightbox = memo(({ images, index, name, isRTL, onIndex, onClose, t }) => {
       {count > 1 && (
         <ul className="gx-hide-sb gx-center flex w-full flex-none overflow-x-auto p-4">
           {images.map((s, i) => (
-            <li key={s} className="mx-1 flex-none">
-              <button type="button" onClick={(e) => { e.stopPropagation(); onIndex(i); }} aria-label={`${name} ${i + 1}`} aria-current={i === index ? 'true' : undefined}
-                className={`gx-lb-thumb h-14 w-14 sm:h-16 sm:w-16 ${i === index ? 'gx-lb-thumb-on' : ''}`}>
-                <img src={s} alt="" width={96} height={96} loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} className="h-full w-full object-cover" />
-              </button>
-            </li>
+            <LightboxThumb key={s} raw={s} index={i} active={i === index} name={name} onSelect={onIndex} />
           ))}
         </ul>
       )}
@@ -1033,7 +1214,25 @@ const Lightbox = memo(({ images, index, name, isRTL, onIndex, onClose, t }) => {
   );
 });
 
-const Gallery = memo(({ product, cond, darkMode, isSaved, onSave, isRTL, t }) => {
+const GalleryThumb = memo(({ raw, index, active, name, onSelect }) => {
+  const click = useCallback(() => onSelect(index), [onSelect, index]);
+  return (
+    <li className="flex-none">
+      <button type="button" onClick={click} aria-label={`${name} ${index + 1}`} aria-current={active ? 'true' : undefined}
+        className={`gx-thumb block h-16 w-16 lg:h-[4.5rem] lg:w-[4.5rem] ${active ? 'gx-thumb-on' : ''}`}>
+        <ThumbImg raw={raw} className="block h-full w-full rounded-xl object-contain p-1" />
+      </button>
+    </li>
+  );
+});
+
+const Dots = memo(({ images, active }) => (
+  <div className="pointer-events-none flex justify-center gap-1.5 pb-1 pt-2" aria-hidden="true">
+    {images.map((s, i) => <span key={s} className={`h-2 rounded-full border border-[color:var(--g-bd)] transition-[width,background-color] duration-300 ${i === active ? 'w-6 bg-[color:var(--g-btn)]' : 'w-2 bg-white/70'}`} />)}
+  </div>
+));
+
+const Gallery = memo(({ product, cond, isSaved, onSave, isRTL, t }) => {
   const images = product.images;
   const count = images.length;
   const [active, setActive] = useState(0);
@@ -1054,6 +1253,8 @@ const Gallery = memo(({ product, cond, darkMode, isSaved, onSave, isRTL, t }) =>
     });
   }, [count]);
   const go = useCallback((d) => select((active + d + count) % count), [select, active, count]);
+  const goBack = useCallback(() => go(-1), [go]);
+  const goForward = useCallback(() => go(1), [go]);
 
   useEffect(() => {
     const list = strip.current;
@@ -1094,30 +1295,26 @@ const Gallery = memo(({ product, cond, darkMode, isSaved, onSave, isRTL, t }) =>
         {count > 1 && (
           <ul ref={strip} className="gx-hide-sb flex flex-none gap-2.5 overflow-x-auto p-1.5 pb-2 lg:max-h-[40rem] lg:w-[5.75rem] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:pb-1.5">
             {images.map((s, i) => (
-              <li key={s} className="flex-none">
-                <button type="button" onClick={() => select(i)} aria-label={`${product.name} ${i + 1}`} aria-current={i === active ? 'true' : undefined}
-                  className={`gx-thumb block h-16 w-16 lg:h-[4.5rem] lg:w-[4.5rem] ${i === active ? 'gx-thumb-on' : ''}`}>
-                  <img src={s} alt="" width={96} height={96} loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} className="block h-full w-full rounded-xl object-contain p-1" />
-                </button>
-              </li>
+              <GalleryThumb key={s} raw={s} index={i} active={i === active} name={product.name} onSelect={select} />
             ))}
           </ul>
         )}
 
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div
           tabIndex={count > 1 ? 0 : undefined} role="group" aria-roledescription="carousel" aria-label={product.name} onKeyDown={onKeyDown}
           onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
-          className="gx-gal gx-card relative aspect-square min-w-0 flex-1 overflow-hidden sm:aspect-[4/5] lg:max-h-[40rem]"
+          className="gx-gal gx-card relative aspect-square w-full min-w-0 overflow-hidden sm:aspect-[4/5] lg:max-h-[40rem]"
         >
           <div className="gx-zoom gx-frame absolute inset-3 rounded-[1.25rem] sm:inset-4 sm:rounded-[1.5rem]" onClick={openViewer} onPointerEnter={onEnter} onPointerMove={onMove} onPointerLeave={onLeave}>
             {count === 0
-              ? <div className="absolute inset-0 flex items-center justify-center"><EmptyState kind="image" compact title={t('imageUnavailable')} /></div>
+              ? <ProductPlaceholder label={t('imageUnavailable')} />
               : (
                 <div ref={layer} className="gx-zoomlayer">
                   {images.map((s, i) => (seen.has(i) ? (
                     <div key={s} className={`gx-slide ${i === active ? 'gx-slide-on' : ''}`} aria-hidden={i !== active}>
-                      <DeviceImage src={s} alt={i === active ? product.name : ''} category={product.categoryName} label={t('imageUnavailable')} darkMode={darkMode} big eager={i === 0}
-                        width={MAIN_IMG_W} height={MAIN_IMG_H} className="absolute inset-0 h-full w-full rounded-[1.25rem] object-contain p-6 sm:rounded-[1.5rem] sm:p-8" />
+                      <DeviceImage raw={s} alt={i === active ? product.name : ''} label={t('imageUnavailable')} eager={i === 0}
+                        width={MAIN_IMG_W} height={MAIN_IMG_H} className="absolute inset-0 block h-full w-full object-contain p-4 sm:p-6" />
                     </div>
                   ) : null))}
                 </div>
@@ -1137,17 +1334,16 @@ const Gallery = memo(({ product, cond, darkMode, isSaved, onSave, isRTL, t }) =>
           {count > 1 && (
             <>
               <span className="gx-count pointer-events-none absolute bottom-6 start-6 z-10 sm:bottom-7 sm:start-7" dir="ltr" aria-hidden="true">{active + 1} / {count}</span>
-              <button type="button" onClick={() => go(-1)} aria-label={t('previous')} className="gx-fab absolute start-6 top-1/2 z-10 h-10 w-10 -translate-y-1/2 rounded-full opacity-90 sm:start-7">
+              <button type="button" onClick={goBack} aria-label={t('previous')} className="gx-fab absolute start-6 top-1/2 z-10 h-10 w-10 -translate-y-1/2 rounded-full opacity-90 sm:start-7">
                 <FiChevronLeft className="h-5 w-5 rtl:rotate-180" />
               </button>
-              <button type="button" onClick={() => go(1)} aria-label={t('next')} className="gx-fab absolute end-6 top-1/2 z-10 h-10 w-10 -translate-y-1/2 rounded-full opacity-90 sm:end-7">
+              <button type="button" onClick={goForward} aria-label={t('next')} className="gx-fab absolute end-6 top-1/2 z-10 h-10 w-10 -translate-y-1/2 rounded-full opacity-90 sm:end-7">
                 <FiChevronRight className="h-5 w-5 rtl:rotate-180" />
               </button>
-              <div className="pointer-events-none absolute inset-x-0 bottom-8 z-10 flex justify-center gap-1.5 sm:bottom-9" aria-hidden="true">
-                {images.map((s, i) => <span key={s} className={`h-2 rounded-full border border-[color:var(--g-bd)] transition-[width,background-color] duration-300 ${i === active ? 'w-6 bg-[color:var(--g-btn)]' : 'w-2 bg-white/70'}`} />)}
-              </div>
             </>
           )}
+        </div>
+        {count > 1 && <Dots images={images} active={active} />}
         </div>
       </div>
       {viewer && <Lightbox images={images} index={active} name={product.name} isRTL={isRTL} onIndex={select} onClose={closeViewer} t={t} />}
@@ -1175,9 +1371,11 @@ const InfoTable = memo(({ rows }) => (
 const SpecTable = memo(({ pairs, t }) => {
   const [open, setOpen] = useState(false);
   const collapsible = pairs.length > SPEC_COLLAPSED;
-  const shown = collapsible && !open ? pairs.slice(0, SPEC_COLLAPSED) : pairs;
-  const mid = Math.ceil(shown.length / 2);
-  const cols = shown.length > 6 ? [shown.slice(0, mid), shown.slice(mid)] : [shown];
+  const cols = useMemo(() => {
+    const shown = collapsible && !open ? pairs.slice(0, SPEC_COLLAPSED) : pairs;
+    const mid = Math.ceil(shown.length / 2);
+    return shown.length > 6 ? [shown.slice(0, mid), shown.slice(mid)] : [shown];
+  }, [pairs, collapsible, open]);
   const toggle = useCallback(() => setOpen((v) => !v), []);
   return (
     <div className="gx-card overflow-hidden">
@@ -1200,25 +1398,70 @@ const SpecTable = memo(({ pairs, t }) => {
   );
 });
 
-const TabBar = memo(({ active, onSelect, trailing, t }) => (
-  <nav aria-label={t('tabDescription')} className="gx-tabbar gx-line border-b">
-    <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
-      <div className="gx-hide-sb flex min-w-0 gap-2 overflow-x-auto">
-        {TAB_IDS.map((tid) => (
-          <button key={tid} type="button" onClick={() => onSelect(tid)} aria-current={active === tid ? 'true' : undefined}
-            className={`gx-tab ${active === tid ? 'gx-tab-on' : ''}`}>{t(TAB_KEYS[tid])}</button>
-        ))}
-      </div>
-      {trailing}
-    </div>
-  </nav>
+const DescriptionPanel = memo(({ product, specs, loading, t }) => (
+  <div className="gx-card gx-dotted p-5 sm:p-8">
+    {loading
+      ? <div className="space-y-3" aria-hidden="true"><Sk className="h-4 w-full" /><Sk className="h-4 w-full" /><Sk className="h-4 w-3/4" /></div>
+      : product.description
+        ? <p className="whitespace-pre-line break-words text-sm leading-relaxed sm:text-[15px] sm:leading-7">{product.description}</p>
+        : <EmptyState kind="description" title={t('noDescription')} />}
+    {specs.highlights.length > 0 && (
+      <>
+        <h3 className="mb-3 mt-8 text-base font-semibold">{t('highlights')}</h3>
+        <ul className="grid gap-3 text-sm leading-relaxed sm:grid-cols-2">
+          {specs.highlights.map((h, i) => (
+            <li key={i} className="gx-tile !items-start">
+              <span className="gx-box gx-box-on mt-0.5 !rounded-full"><FiCheck aria-hidden="true" className="h-3 w-3" strokeWidth={3} /></span>
+              <span className="min-w-0 break-words font-medium">{h}</span>
+            </li>
+          ))}
+        </ul>
+      </>
+    )}
+  </div>
 ));
 
-const StickyBuyBar = memo(({ product, currency, qty, onAdd, disabled, darkMode, t }) => (
+const SpecsPanel = memo(({ specs, loading, t }) => (
+  loading
+    ? <div className="gx-card space-y-2 p-4" aria-hidden="true">{INFO_SK.map((i) => <Sk key={i} className="h-11" />)}</div>
+    : specs.pairs.length > 0
+      ? <SpecTable pairs={specs.pairs} t={t} />
+      : <div className="gx-card"><EmptyState kind="specs" title={t('noSpecs')} text={t('noSpecsText')} /></div>
+));
+
+const TabBar = memo(({ active, onSelect, trailing, isRTL, t }) => {
+  const onKey = useCallback((e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const cur = TAB_IDS.indexOf(active);
+    let next = cur;
+    if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = TAB_IDS.length - 1;
+    else next = (cur + (e.key === 'ArrowRight' ? 1 : -1) * (isRTL ? -1 : 1) + TAB_IDS.length) % TAB_IDS.length;
+    onSelect(TAB_IDS[next]);
+    requestAnimationFrame(() => document.getElementById(`tab-${TAB_IDS[next]}`)?.focus());
+  }, [active, isRTL, onSelect]);
+  return (
+    <div className="gx-tabbar gx-line border-b">
+      <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
+        <div role="tablist" aria-label={t('productInfo')} onKeyDown={onKey} className="gx-hide-sb flex min-w-0 gap-2 overflow-x-auto">
+          {TAB_IDS.map((tid) => (
+            <button key={tid} id={`tab-${tid}`} type="button" role="tab" aria-selected={active === tid} aria-controls={`panel-${tid}`}
+              tabIndex={active === tid ? 0 : -1} onClick={() => onSelect(tid)}
+              className={`gx-tab ${active === tid ? 'gx-tab-on' : ''}`}>{t(TAB_KEYS[tid])}</button>
+          ))}
+        </div>
+        {trailing}
+      </div>
+    </div>
+  );
+});
+
+const StickyBuyBar = memo(({ product, currency, qty, onAdd, disabled, t }) => (
   <div className="gx-up gx-glass gx-line fixed inset-x-0 bottom-0 z-40 rounded-t-[1.25rem] border-t pb-[env(safe-area-inset-bottom)] lg:hidden">
     <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
       <span className="gx-frame relative block h-12 w-12 flex-none overflow-hidden rounded-xl">
-        <DeviceImage src={product.imageUrl} alt="" category={product.categoryName} label={product.name} darkMode={darkMode} className="h-full w-full rounded-xl object-contain p-1" />
+        <DeviceImage raw={product.imageUrl} alt="" label={product.name} compact className="absolute inset-0 h-full w-full rounded-xl object-contain p-1" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="line-clamp-1 text-sm font-medium">{product.name}</p>
@@ -1231,6 +1474,8 @@ const StickyBuyBar = memo(({ product, currency, qty, onAdd, disabled, darkMode, 
 
 const BuyBox = memo(({ product, currency, cond, stockStatus, unavailable, lowStock, qty, maxQty, onQty, onAdd, isSaved, onSave, ctaRef, t }) => {
   const discounted = product.saving > 0;
+  const dec = useCallback(() => onQty(qty - 1), [onQty, qty]);
+  const inc = useCallback(() => onQty(qty + 1), [onQty, qty]);
   return (
     <aside aria-label={t('addToCart')} className="gx-card gx-buy p-5 sm:p-6">
       <div className="gx-pricebox">
@@ -1244,17 +1489,19 @@ const BuyBox = memo(({ product, currency, cond, stockStatus, unavailable, lowSto
         {lowStock && <span className="gx-chip gx-chip-w"><FiAlertCircle className="h-3 w-3" aria-hidden="true" />{t('sellingOutFast')}</span>}
       </div>
 
-      <div ref={ctaRef} className="mt-5 flex flex-wrap items-center gap-3">
-        <div className="gx-field">
-          <button type="button" aria-label={t('decreaseQuantity')} onClick={() => onQty(qty - 1)} disabled={qty <= 1 || unavailable} className="gx-step"><FiMinus className="h-4 w-4" /></button>
+      <div ref={ctaRef} className="mt-5 flex flex-col gap-3">
+        <div className="gx-field self-start">
+          <button type="button" aria-label={t('decreaseQuantity')} onClick={dec} disabled={qty <= 1 || unavailable} className="gx-step"><FiMinus className="h-4 w-4" /></button>
           <span className="min-w-[2.5rem] px-1 text-center text-sm font-bold tabular-nums" aria-live="polite" dir="ltr">{qty}</span>
-          <button type="button" aria-label={t('increaseQuantity')} onClick={() => onQty(qty + 1)} disabled={qty >= maxQty || unavailable} className="gx-step"><FiPlus className="h-4 w-4" /></button>
+          <button type="button" aria-label={t('increaseQuantity')} onClick={inc} disabled={qty >= maxQty || unavailable} className="gx-step"><FiPlus className="h-4 w-4" /></button>
         </div>
-        <AddButton onAdd={onAdd} disabled={unavailable} label={t('addToCart')} addedLabel={t('addedToCart')} className="h-[52px] min-w-0 flex-1 px-6 text-sm" />
-        <button type="button" onClick={onSave} aria-pressed={isSaved} aria-label={isSaved ? t('saved') : t('save')} title={isSaved ? t('saved') : t('save')}
-          className={`gx-btn h-[52px] w-[52px] flex-shrink-0 ${isSaved ? 'gx-btn-on' : 'gx-btn-ghost'}`}>
-          <FiHeart className={`h-5 w-5 ${isSaved ? 'gx-pop' : ''}`} fill={isSaved ? 'currentColor' : 'none'} />
-        </button>
+        <div className="flex items-center gap-3">
+          <AddButton onAdd={onAdd} disabled={unavailable} label={t('addToCart')} addedLabel={t('addedToCart')} className="h-[52px] min-w-0 flex-1 px-6 text-sm" />
+          <button type="button" onClick={onSave} aria-pressed={isSaved} aria-label={isSaved ? t('saved') : t('save')} title={isSaved ? t('saved') : t('save')}
+            className={`gx-btn h-[52px] w-[52px] flex-shrink-0 ${isSaved ? 'gx-btn-on' : 'gx-btn-ghost'}`}>
+            <FiHeart className={`h-5 w-5 ${isSaved ? 'gx-pop' : ''}`} fill={isSaved ? 'currentColor' : 'none'} />
+          </button>
+        </div>
       </div>
 
       {qty > 1 && !unavailable && (
@@ -1316,6 +1563,9 @@ const DeviceDetailContent = memo(({ id, addToCart, darkMode }) => {
   const idle = useIdleFlag(!!product && !isPlaceholderData);
   const cid = product?.categoryId ?? null;
 
+  const preSrcs = useMemo(() => [product?.imageUrl ? resolveImageSrc(product.imageUrl) || '' : ''], [product?.imageUrl]);
+  usePreconnect(preSrcs);
+
   const catQ = useQuery({
     queryKey: cid != null ? catKey(cid) : ['detailCategory', 'none'],
     queryFn: ({ signal }) => fetchCategoryProducts(cid, signal),
@@ -1346,31 +1596,14 @@ const DeviceDetailContent = memo(({ id, addToCart, darkMode }) => {
     return () => io.disconnect();
   }, [buyEl]);
 
-  const productId = product?.id;
-  useEffect(() => {
-    if (!productId || typeof IntersectionObserver === 'undefined') return undefined;
-    const els = TAB_IDS.map((tid) => document.getElementById(tid)).filter(Boolean);
-    if (!els.length) return undefined;
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) setActiveTab(e.target.id);
-    }, { rootMargin: '-30% 0px -60% 0px' });
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [productId]);
-
-  const selectTab = useCallback((tid) => {
-    setActiveTab(tid);
-    document.getElementById(tid)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
-
   const specs = useMemo(() => parseSpecs(product?.specifications || EMPTY_LIST), [product?.specifications]);
 
   const sameCategory = useMemo(() => {
-    if (!productId || !catList.length) return EMPTY_LIST;
+    if (!product?.id || !catList.length) return EMPTY_LIST;
     const out = [];
-    for (const p of catList) if (p.id !== productId) out.push(p);
+    for (const p of catList) if (p.id !== product.id) out.push(p);
     return out.slice(-RELATED_LIMIT);
-  }, [catList, productId]);
+  }, [catList, product?.id]);
 
   const moreGroup = useMemo(() => {
     if (!product || !allList.length) return { title: '', products: EMPTY_LIST };
@@ -1437,6 +1670,25 @@ const DeviceDetailContent = memo(({ id, addToCart, darkMode }) => {
   const goBack = useCallback(() => navigate(-1), [navigate]);
   const saveCurrent = useCallback(() => { if (product) toggleSaved(product.rawId); }, [product, toggleSaved]);
 
+  const stockStatus = useMemo(() => {
+    if (unavailable) return { label: t('outOfStock'), cls: 'gx-chip-r' };
+    if (product.stock > 10) return { label: t('inStock'), cls: 'gx-chip-g' };
+    return { label: t('onlyLeft', { count: product.stock }), cls: 'gx-chip-w' };
+  }, [unavailable, product, t]);
+
+  const infoRows = useMemo(() => {
+    if (!product) return EMPTY_LIST;
+    const listed = fmtDate(product.createdAt, language);
+    return [
+      [t('infoCondition'), condLabel(t, product.condition)],
+      [t('infoCategory'), product.categoryName || t('uncategorized')],
+      [t('infoAvailability'), product.stock > 0 ? t('stockCount', { count: product.stock }) : t('outOfStock')],
+      product.shopName && [t('infoShop'), product.shopName],
+      listed && [t('infoListed'), listed],
+      ...specs.pairs.slice(0, INFO_PAIRS_LIMIT),
+    ].filter(Boolean);
+  }, [product, specs, t, language]);
+
   if (isLoading) {
     return (
       <Shell language={language} darkMode={darkMode}>
@@ -1460,30 +1712,15 @@ const DeviceDetailContent = memo(({ id, addToCart, darkMode }) => {
   const currency = t('currency');
   const cond = condOf(product.condition);
   const detailLoading = isPlaceholderData;
-  const listed = fmtDate(product.createdAt, language);
   const isSaved = saved.has(product.rawId);
   const discounted = product.saving > 0;
   const lowStock = product.stock > 0 && product.stock <= LOW_STOCK;
-  const stockStatus = unavailable
-    ? { label: t('outOfStock'), cls: 'gx-chip-r' }
-    : product.stock > 10
-      ? { label: t('inStock'), cls: 'gx-chip-g' }
-      : { label: t('onlyLeft', { count: product.stock }), cls: 'gx-chip-w' };
   const relatedEmpty = relatedNear && idle && !catPending && !allQ.isPending && !sameCategory.length && !moreGroup.products.length;
-
-  const infoRows = [
-    [t('infoCondition'), condLabel(t, product.condition)],
-    [t('infoCategory'), product.categoryName || t('uncategorized')],
-    [t('infoAvailability'), product.stock > 0 ? t('stockCount', { count: product.stock }) : t('outOfStock')],
-    product.shopName && [t('infoShop'), product.shopName],
-    listed && [t('infoListed'), listed],
-    ...specs.pairs.slice(0, INFO_PAIRS_LIMIT),
-  ].filter(Boolean);
 
   const miniBar = showBar ? (
     <div className="gx-fade ms-auto hidden min-w-0 items-center gap-3 py-2 lg:flex">
       <span className="gx-frame relative block h-10 w-10 flex-none overflow-hidden rounded-xl">
-        <DeviceImage src={product.imageUrl} alt="" category={product.categoryName} label={product.name} darkMode={darkMode} className="h-full w-full rounded-xl object-contain p-1" />
+        <DeviceImage raw={product.imageUrl} alt="" label={product.name} compact className="absolute inset-0 h-full w-full rounded-xl object-contain p-1" />
       </span>
       <p className="max-w-[18rem] truncate text-sm font-medium">{product.name}</p>
       <PriceLine product={product} currency={currency} t={t} />
@@ -1502,7 +1739,7 @@ const DeviceDetailContent = memo(({ id, addToCart, darkMode }) => {
           <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-12 lg:gap-10">
             <div className="gx-stick min-w-0 lg:col-span-5">
               <div className="gx-rise" style={rise(60)}>
-                <Gallery key={product.id} product={product} cond={cond} darkMode={darkMode} isSaved={isSaved} onSave={saveCurrent} isRTL={isRTL} t={t} />
+                <Gallery key={product.id} product={product} cond={cond} isSaved={isSaved} onSave={saveCurrent} isRTL={isRTL} t={t} />
               </div>
             </div>
 
@@ -1565,60 +1802,33 @@ const DeviceDetailContent = memo(({ id, addToCart, darkMode }) => {
         </div>
       </section>
 
-      <TabBar active={activeTab} onSelect={selectTab} trailing={miniBar} t={t} />
+      <TabBar active={activeTab} onSelect={setActiveTab} trailing={miniBar} isRTL={isRTL} t={t} />
 
-      <div className="gx-defer">
-        <div className="mx-auto max-w-7xl space-y-12 px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <section id="overview" aria-label={t('tabDescription')} className="gx-anchor">
-            <SectionTitle>{t('tabDescription')}</SectionTitle>
-            <div className="gx-card p-5 sm:p-8">
-              {detailLoading
-                ? <div className="space-y-3" aria-hidden="true"><Sk className="h-4 w-full" /><Sk className="h-4 w-full" /><Sk className="h-4 w-3/4" /></div>
-                : product.description
-                  ? <p className="whitespace-pre-line break-words text-sm leading-relaxed sm:text-[15px] sm:leading-7">{product.description}</p>
-                  : <EmptyState kind="description" title={t('noDescription')} />}
-              {specs.highlights.length > 0 && (
-                <>
-                  <h3 className="mb-3 mt-8 text-base font-semibold">{t('highlights')}</h3>
-                  <ul className="grid gap-3 text-sm leading-relaxed sm:grid-cols-2">
-                    {specs.highlights.map((h, i) => (
-                      <li key={i} className="gx-tile !items-start">
-                        <span className="gx-box gx-box-on mt-0.5 !rounded-full"><FiCheck aria-hidden="true" className="h-3 w-3" strokeWidth={3} /></span>
-                        <span className="min-w-0 break-words font-medium">{h}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          </section>
-
-          <section id="specs" aria-label={t('techSpecs')} className="gx-anchor">
-            <SectionTitle>{t('techSpecs')}</SectionTitle>
-            {detailLoading
-              ? <div className="gx-card space-y-2 p-4" aria-hidden="true">{INFO_SK.map((i) => <Sk key={i} className="h-11" />)}</div>
-              : specs.pairs.length > 0
-                ? <SpecTable pairs={specs.pairs} t={t} />
-                : <div className="gx-card"><EmptyState kind="specs" title={t('noSpecs')} text={t('noSpecsText')} /></div>}
-          </section>
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+        <div key={activeTab} id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} tabIndex={0} className="gx-fade outline-none">
+          {activeTab === 'overview'
+            ? <DescriptionPanel product={product} specs={specs} loading={detailLoading} t={t} />
+            : <SpecsPanel specs={specs} loading={detailLoading} t={t} />}
         </div>
       </div>
 
-      <section ref={relatedRef} aria-label={t('similarProducts')} className="gx-panel gx-line rounded-t-[2rem] border-t" style={relatedNear ? undefined : { minHeight: 480 }}>
-        {relatedNear && (
-          <div className="gx-fade mx-auto max-w-7xl space-y-12 px-4 py-12 pb-28 sm:px-6 sm:py-14 lg:px-8 lg:pb-16">
-            {catPending ? <SliderSkeleton /> : (
-              <ProductSlider title={t('similarProducts')} products={sameCategory} darkMode={darkMode} isRTL={isRTL} saved={saved} onSave={toggleSaved} onAddToCart={handleRelatedAdd} onOpen={openProduct} t={t} />
-            )}
-            {allQ.isPending ? <SliderSkeleton /> : (
-              <ProductSlider title={moreGroup.title} products={moreGroup.products} darkMode={darkMode} isRTL={isRTL} saved={saved} onSave={toggleSaved} onAddToCart={handleRelatedAdd} onOpen={openProduct} t={t} />
-            )}
-            {relatedEmpty && <EmptyState kind="related" title={t('noRelated')} text={t('noRelatedText')} />}
-          </div>
-        )}
-      </section>
+      <div className="mx-auto max-w-7xl px-4 pb-28 sm:px-6 lg:px-8 lg:pb-16">
+        <section ref={relatedRef} aria-label={t('similarProducts')} className="gx-dotted rounded-[2rem]" style={relatedNear ? undefined : { minHeight: 480 }}>
+          {relatedNear && (
+            <div className="gx-fade space-y-12 p-5 sm:p-8">
+              {catPending ? <SliderSkeleton /> : (
+                <ProductSlider title={t('similarProducts')} products={sameCategory} isRTL={isRTL} saved={saved} onSave={toggleSaved} onAddToCart={handleRelatedAdd} onOpen={openProduct} t={t} />
+              )}
+              {allQ.isPending ? <SliderSkeleton /> : (
+                <ProductSlider title={moreGroup.title} products={moreGroup.products} isRTL={isRTL} saved={saved} onSave={toggleSaved} onAddToCart={handleRelatedAdd} onOpen={openProduct} t={t} />
+              )}
+              {relatedEmpty && <EmptyState kind="related" title={t('noRelated')} text={t('noRelatedText')} />}
+            </div>
+          )}
+        </section>
+      </div>
 
-      {showBar && <StickyBuyBar product={product} currency={currency} qty={qty} disabled={unavailable} onAdd={handleAddToCart} darkMode={darkMode} t={t} />}
+      {showBar && <StickyBuyBar product={product} currency={currency} qty={qty} disabled={unavailable} onAdd={handleAddToCart} t={t} />}
     </Shell>
   );
 });

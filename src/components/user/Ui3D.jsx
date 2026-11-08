@@ -7,28 +7,26 @@ import {
 import { RiVerifiedBadgeLine } from 'react-icons/ri';
 import { Link } from 'react-router-dom';
 
-/* Shared building blocks for Shops / Track / DeviceDetail / CategoryProducts / Account.
-   Location: src/components/Ui3D.jsx */
-
-/* ───────────── global CSS (render once per page: <style>{UI3D_CSS}</style>) ───────────── */
 export const UI3D_CSS = `
   @keyframes floatY { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  @keyframes orbit { to { transform: rotate(360deg); } }
+  @keyframes twinkle { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
   .anim-float { animation: floatY 6s ease-in-out infinite; }
+  .anim-orbit { animation: orbit 40s linear infinite; }
+  .anim-twinkle { animation: twinkle 2.8s ease-in-out infinite; }
   @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   .anim-fade-up { animation: fadeUp .22s ease-out both; animation-delay: calc(var(--i, 0) * 25ms); }
   .hide-scrollbar { scrollbar-width: none; }
   .hide-scrollbar::-webkit-scrollbar { display: none; }
-  @media (prefers-reduced-motion: reduce) { .anim-float, .anim-fade-up { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .anim-float, .anim-orbit, .anim-twinkle, .anim-fade-up { animation: none !important; } }
 `;
 
-/* ───────────── class helpers ───────────── */
 export const cardCls = (dm) => `rounded-2xl border ${dm ? 'border-gray-700 bg-gray-800' : 'border-gray-100 bg-white'}`;
 export const tileCls = (dm) => (dm ? 'bg-emerald-900/30' : 'bg-gradient-to-br from-emerald-50 to-emerald-100');
 export const inputCls = (dm) =>
   `rounded-xl border px-3 py-2 text-sm outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/25 ${
     dm ? 'border-gray-700 bg-gray-800 text-gray-100 placeholder:text-gray-500' : 'border-gray-200 bg-white text-gray-900 placeholder:text-gray-400'}`;
 
-/* ───────────── 3D glyphs (gradients defined once) ───────────── */
 export const kindOf = (name = '', fallback = 'store') => {
   const k = String(name).toLowerCase();
   if (k.includes('repair') || k.includes('service') || k.includes('fix')) return 'wrench';
@@ -53,7 +51,6 @@ export const Defs3D = memo(() => (
   </svg>
 ));
 
-/* `kind` (explicit) wins over `name` (auto-detected from text) */
 export const Glyph3D = memo(({ name = '', kind, fallback = 'store', className = 'w-10 h-10' }) => {
   const fr = 'url(#g3-fr)', sd = 'url(#g3-sd)', sc = 'url(#g3-sc)', lt = 'url(#g3-lt)', em = 'url(#g3-em)';
   const W = '#fff';
@@ -114,7 +111,7 @@ export const Glyph3D = memo(({ name = '', kind, fallback = 'store', className = 
         <circle cx="32" cy="21" r="12" fill={em} />
         <circle cx="32" cy="21" r="12" fill="none" stroke={W} strokeWidth="1" opacity="0.3" />
       </>); break;
-    default: // store
+    default:
       body = (<>
         <rect x="10" y="26" width="46" height="34" rx="4" fill={sd} />
         <rect x="8" y="24" width="46" height="34" rx="4" fill={lt} />
@@ -127,17 +124,56 @@ export const Glyph3D = memo(({ name = '', kind, fallback = 'store', className = 
   return <svg viewBox="0 0 64 64" className={`drop-shadow-[0_6px_5px_rgba(2,44,34,0.35)] ${className}`} aria-hidden="true">{body}</svg>;
 });
 
-/* decorative cluster of glyphs (was ShopScene in Shops.jsx) */
+const SPARK_PATH = 'M12 1c.9 5.6 3.4 9.1 11 11-7.6 1.9-10.1 5.4-11 11-.9-5.6-3.4-9.1-11-11 7.6-1.9 10.1-5.4 11-11z';
+
+export const ModernArt = memo(({ name = '', kind, fallback = 'box', darkMode, className = 'h-44 w-44' }) => (
+  <div aria-hidden="true" className={`relative isolate flex flex-shrink-0 items-center justify-center overflow-hidden rounded-[2rem] ${darkMode ? 'bg-gray-900' : 'bg-white'} ${className}`}>
+    <div
+      className={`absolute inset-0 ${darkMode
+        ? 'bg-[radial-gradient(circle_at_18%_12%,rgba(16,185,129,0.28),transparent_48%),radial-gradient(circle_at_88%_90%,rgba(20,184,166,0.22),transparent_52%)]'
+        : 'bg-[radial-gradient(circle_at_18%_12%,rgba(110,231,183,0.6),transparent_48%),radial-gradient(circle_at_88%_90%,rgba(94,234,212,0.45),transparent_52%)]'}`}
+    />
+    <div
+      className={`absolute inset-0 [background-size:16px_16px] [-webkit-mask-image:radial-gradient(circle,#000_25%,transparent_72%)] [mask-image:radial-gradient(circle,#000_25%,transparent_72%)] ${darkMode
+        ? 'bg-[radial-gradient(rgba(255,255,255,0.16)_1px,transparent_1.5px)]'
+        : 'bg-[radial-gradient(rgba(5,46,30,0.16)_1px,transparent_1.5px)]'}`}
+    />
+    <div className="anim-orbit absolute h-[84%] w-[84%]">
+      <div className={`absolute inset-0 rounded-full border border-dashed ${darkMode ? 'border-emerald-400/30' : 'border-emerald-500/30'}`} />
+      <span className="absolute left-1/2 top-0 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.2)]" />
+      <span className="absolute bottom-[14%] right-[6%] h-1.5 w-1.5 rounded-full bg-teal-400" />
+    </div>
+    <svg viewBox="0 0 24 24" className="anim-twinkle absolute left-[13%] top-[15%] h-4 w-4 fill-emerald-400">
+      <path d={SPARK_PATH} />
+    </svg>
+    <svg viewBox="0 0 24 24" style={{ animationDelay: '-1.2s' }} className={`anim-twinkle absolute bottom-[22%] right-[12%] h-3 w-3 ${darkMode ? 'fill-teal-300' : 'fill-teal-500'}`}>
+      <path d={SPARK_PATH} />
+    </svg>
+    <div className="relative flex h-[56%] w-[56%] items-center justify-center">
+      <div className={`absolute -bottom-[14%] h-[10%] w-[70%] rounded-full blur-md ${darkMode ? 'bg-black/50' : 'bg-emerald-900/25'}`} />
+      <div
+        className={`absolute inset-0 rounded-[30%] border ${darkMode
+          ? 'border-white/10 bg-gradient-to-br from-white/10 to-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_24px_40px_-18px_rgba(0,0,0,0.7)]'
+          : 'border-white/80 bg-gradient-to-br from-white/90 to-emerald-50/60 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_24px_40px_-18px_rgba(5,150,105,0.5)]'}`}
+      />
+      <Glyph3D name={name} kind={kind} fallback={fallback} className="anim-float relative h-[62%] w-[62%]" />
+    </div>
+  </div>
+));
+
 export const Scene3D = memo(({ className = 'w-40 h-32', compact = false, main = 'store', float = 'phone', extra = 'wrench' }) => (
   <div className={`relative flex-shrink-0 ${className}`} aria-hidden="true">
+    <div className="absolute inset-0 rounded-full bg-emerald-300/30 blur-2xl" />
     <div className="absolute inset-x-3 bottom-0 h-4 rounded-full bg-emerald-900/25 blur-md" />
     <Glyph3D kind={main} className="absolute bottom-1 left-0 h-[78%] w-[62%]" />
     <Glyph3D kind={float} className="anim-float absolute right-[10%] top-0 h-[72%] w-[28%]" />
     {!compact && <Glyph3D kind={extra} className="absolute bottom-0 right-0 h-[40%] w-[24%]" />}
+    <svg viewBox="0 0 24 24" className="anim-twinkle absolute left-[48%] top-[4%] h-3 w-3 fill-emerald-400">
+      <path d={SPARK_PATH} />
+    </svg>
   </div>
 ));
 
-/* ───────────── buttons / chips / rows ───────────── */
 export const Btn3D = memo(({ as: Tag = 'button', tone = 'em', darkMode, className = '', children, ...rest }) => {
   const tones = {
     em: 'bg-gradient-to-b from-emerald-400 to-emerald-600 text-white ring-1 ring-inset ring-white/30 shadow-[0_4px_0_0_#047857,0_10px_16px_-8px_rgba(5,150,105,0.6)] hover:from-emerald-300 hover:to-emerald-500 active:shadow-[0_1px_0_0_#047857]',
@@ -169,7 +205,6 @@ export const InfoRow = ({ icon: Icon, children, darkMode }) => (
   </p>
 );
 
-/* ───────────── trust strip ───────────── */
 const DEFAULT_TRUST = [
   { icon: RiVerifiedBadgeLine, title: 'Verified shops', text: 'Checked by our team' },
   { icon: FiTool, title: 'Certified repairs', text: '12-month warranty' },
@@ -193,7 +228,6 @@ export const TrustStrip = memo(({ darkMode, items = DEFAULT_TRUST }) => (
   </div>
 ));
 
-/* ───────────── filters ───────────── */
 export const FilterSection = memo(({ title, isOpen, onToggle, darkMode, children }) => (
   <div className={`border-b py-4 ${darkMode ? 'border-gray-800' : 'border-gray-100'}`}>
     <button type="button" onClick={onToggle} aria-expanded={isOpen}
@@ -226,7 +260,6 @@ export const Pill = memo(({ label, active, onClick, darkMode }) => (
   </button>
 ));
 
-/* ───────────── pagination ───────────── */
 export function getPaginationRange(current, total) {
   if (total <= 1) return [1];
   const middle = [];
@@ -248,7 +281,6 @@ export const PageBtn = memo(({ children, active, darkMode, ...rest }) => (
   </button>
 ));
 
-/* ready-made pager: <Pagination3D page total onChange darkMode /> */
 export const Pagination3D = memo(({ page, total, onChange, darkMode }) => {
   if (total <= 1) return null;
   return (
@@ -262,7 +294,6 @@ export const Pagination3D = memo(({ page, total, onChange, darkMode }) => {
   );
 });
 
-/* ───────────── forms ───────────── */
 export const Select3D = memo(({ darkMode, className = '', children, ...rest }) => (
   <select className={`${inputCls(darkMode)} ${className}`} {...rest}>{children}</select>
 ));
@@ -274,19 +305,15 @@ export const Field = ({ label, darkMode, children, className = '' }) => (
   </label>
 );
 
-/* ───────────── feedback ───────────── */
 export const EmptyState = memo(({ kind = 'box', title, subtitle, darkMode, children }) => (
-  <div className={`${cardCls(darkMode)} px-6 py-12 text-center`}>
-    <span className={`mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-3xl ${tileCls(darkMode)}`}>
-      <Glyph3D kind={kind} className="h-14 w-14" />
-    </span>
+  <div className={`${cardCls(darkMode)} flex flex-col items-center px-6 py-10 text-center sm:py-12`}>
+    <ModernArt kind={kind} darkMode={darkMode} className="mb-4 h-40 w-40 sm:h-48 sm:w-48" />
     <p className={`text-base font-bold ${darkMode ? 'text-white' : 'text-gray-800'}`}>{title}</p>
     {subtitle && <p className={`mx-auto mt-1 max-w-xs text-sm ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{subtitle}</p>}
     {children && <div className="mt-4">{children}</div>}
   </div>
 ));
 
-/* progress < 0 means cancelled / failed */
 export const ProgressBar3D = memo(({ progress, label, darkMode }) => {
   const bad = progress < 0;
   return (
@@ -302,7 +329,6 @@ export const ProgressBar3D = memo(({ progress, label, darkMode }) => {
   );
 });
 
-/* ───────────── auth form pieces (Login / Signup) ───────────── */
 export const AuthInput = memo(({ id, label, icon: Icon, error, darkMode, trailing, ...rest }) => (
   <div className="space-y-1">
     {label && <label htmlFor={id} className={`block text-xs font-semibold ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>{label}</label>}
@@ -336,7 +362,6 @@ export const ErrorBanner = memo(({ message, hint, darkMode }) => (
   </div>
 ));
 
-/* brand mark for headers – swap the Glyph3D for an <img> if you have a logo file */
 const LogoMark = memo(({ darkMode, className = '' }) => (
   <Link to="/" aria-label="Tech-Restore home"
     className={`inline-flex items-center gap-2.5 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${className}`}>
@@ -349,7 +374,6 @@ const LogoMark = memo(({ darkMode, className = '' }) => (
   </Link>
 ));
 
-/* pass `src` (e.g. import logo from '../images/tech-restore-logo.webp') to use the real logo file */
 export const Logo3D = memo(({ src, darkMode, className = '' }) => (src ? (
   <Link to="/" aria-label="Tech-Restore home"
     className={`inline-flex items-center rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${className}`}>
@@ -364,7 +388,6 @@ export const Spinner = ({ className = 'h-4 w-4' }) => (
   </svg>
 );
 
-/* bottom-sheet on mobile, centered card on desktop. Dialog handles focus trap / Esc / scroll lock */
 export const Modal3D = ({ open, onClose, title, icon: Icon, darkMode, size = 'sm:max-w-lg', children, footer }) => (
   <Dialog open={open} onClose={onClose} className="relative z-[60]">
     <DialogBackdrop className="fixed inset-0 bg-black/60" />

@@ -13,7 +13,7 @@ const DEFAULT_ZOOM = 11;
 const LOCATE_OPTIONS = { enableHighAccuracy: false, timeout: 10000, maximumAge: 5 * 60 * 1000 };
 const LOCATE_SAFETY_MS = 15000;
 
-/* ---------- Static styles (module-level: built once, injected once) ---------- */
+
 const mapStyles = `
   @keyframes pulseRing { 0% { transform: scale(.5); opacity: .8; } 100% { transform: scale(2.2); opacity: 0; } }
   @keyframes pinDrop { 0% { transform: translateY(-26px); opacity: 0; } 60% { transform: translateY(3px); opacity: 1; } 100% { transform: translateY(0); } }
@@ -63,7 +63,7 @@ const mapStyles = `
   }
 `;
 
-/* ---------- Icons (cached) ---------- */
+
 const iconCache = {};
 const shopIcon = (role, active) => {
   const key = `${role}-${active}`;
@@ -84,7 +84,7 @@ const selectedIcon = L.divIcon({
 
 const zoomForRadius = (r) => (r <= 2 ? 14 : r <= 5 ? 13 : r <= 10 ? 12 : r <= 25 ? 11 : 10);
 
-/* ---------- Map helpers ---------- */
+
 const MapClick = ({ onPick }) => {
   useMapEvents({ click: (e) => onPick({ lat: e.latlng.lat, lng: e.latlng.lng }) });
   return null;
@@ -98,7 +98,7 @@ const MapFly = ({ target }) => {
   return null;
 };
 
-/* ---------- 3D illustration (inline SVG, no extra network request) ---------- */
+
 const LocationIllustration = memo(({ darkMode }) => {
   const top = darkMode ? '#1f2937' : '#d1fae5';
   const topB = darkMode ? '#111827' : '#a7f3d0';
@@ -112,15 +112,15 @@ const LocationIllustration = memo(({ darkMode }) => {
         <linearGradient id="ill-pin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#6ee7b7" /><stop offset=".5" stopColor="#10b981" /><stop offset="1" stopColor="#047857" /></linearGradient>
         <linearGradient id="ill-cube" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#e2e8f0" /></linearGradient>
       </defs>
-      {/* slab */}
+    
       <path d="M40 134 L120 172 L120 188 L40 150 Z" fill={left} />
       <path d="M120 172 L200 134 L200 150 L120 188 Z" fill={right} />
       <path d="M120 96 L200 134 L120 172 L40 134 Z" fill="url(#ill-top)" />
-      {/* grid / roads */}
+      
       <g stroke={line} strokeWidth="2" strokeLinecap="round" opacity=".85">
         <path d="M80 115 L160 153" /><path d="M160 115 L80 153" /><path d="M100 105 L180 143" opacity=".5" />
       </g>
-      {/* mini buildings */}
+    
       <g>
         <path d="M88 124 L104 132 L88 140 L72 132 Z" fill="url(#ill-cube)" />
         <path d="M72 132 L88 140 L88 156 L72 148 Z" fill="#94a3b8" />
@@ -129,10 +129,10 @@ const LocationIllustration = memo(({ darkMode }) => {
         <path d="M152 130 L164 136 L164 148 L152 142 Z" fill="#94a3b8" />
         <path d="M164 136 L176 130 L176 142 L164 148 Z" fill="#cbd5e1" />
       </g>
-      {/* target ring + shadow */}
+   
       <ellipse cx="120" cy="140" rx="36" ry="14" fill="none" stroke="#10b981" strokeWidth="2" strokeDasharray="5 5" opacity=".8" />
       <ellipse className="illus-shadow" cx="120" cy="140" rx="20" ry="7" fill="#064e3b" />
-      {/* floating pin */}
+     
       <g className="illus-float">
         <path d="M120 112 C120 112 92 84 92 64 A28 28 0 1 1 148 64 C148 84 120 112 120 112 Z" fill="url(#ill-pin)" stroke="#fff" strokeWidth="4" strokeLinejoin="round" />
         <path d="M104 52 C108 42 118 38 126 40" stroke="#fff" strokeWidth="4" strokeLinecap="round" fill="none" opacity=".7" />
@@ -143,7 +143,7 @@ const LocationIllustration = memo(({ darkMode }) => {
   );
 });
 
-/* ---------- Marker for a shop ---------- */
+
 const ShopMarker = memo(({ shop, coords, active, distance, userLoc, darkMode, dir, t, onFocus, onDetails, register }) => {
   const role = getShopRole(shop);
   const rs = roleStyle(role);
@@ -180,7 +180,7 @@ const ShopMarker = memo(({ shop, coords, active, distance, userLoc, darkMode, di
   );
 });
 
-/* ---------- Draggable emerald pin for the chosen location ---------- */
+
 const SelectedPin = memo(({ loc, onMove, label }) => {
   const handlers = useMemo(() => ({
     dragend: (e) => { const p = e.target.getLatLng(); onMove({ lat: p.lat, lng: p.lng }); },
@@ -192,7 +192,7 @@ const SelectedPin = memo(({ loc, onMove, label }) => {
   );
 });
 
-/* ---------- List row ---------- */
+
 const ShopRow = memo(({ shop, coords, active, distance, userLoc, darkMode, t, onSelect }) => {
   const role = getShopRole(shop);
   const muted = darkMode ? 'text-gray-400' : 'text-gray-500';
@@ -223,8 +223,7 @@ const ShopRow = memo(({ shop, coords, active, distance, userLoc, darkMode, t, on
   );
 });
 
-/* ---------- Main component ---------- */
-// `cities` and `setRadius` are no longer used (city picker and km select were removed); leaving them passed by the parent is harmless.
+
 const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t, onDetails }) => {
   const [geoStatus, setGeoStatus] = useState('idle');
   const [focusId, setFocusId] = useState(null);
@@ -236,7 +235,7 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
   const locateTimer = useRef(null);
 
   useEffect(() => {
-    mounted.current = true; // set true on every mount (fixes StrictMode remount)
+    mounted.current = true; 
     return () => {
       mounted.current = false;
       clearTimeout(popupTimer.current);
@@ -244,7 +243,7 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
     };
   }, []);
 
-  // Falls back to English if a translation key hasn't been added yet.
+
   const tr = useCallback((key, fallback, opts) => {
     const v = t(key, opts);
     return v && v !== key ? v : fallback;
@@ -271,14 +270,14 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
     };
   }, [located]);
 
-  // Pick any point on the map (click, drag, or GPS).
+
   const pick = useCallback((loc, zoom) => {
     setUserLoc(loc);
     setFocusId(null);
     setFlyTarget({ ...loc, zoom });
   }, [setUserLoc]);
 
-  // Cancels a pending geolocation request so a late callback can't override the user's choice.
+
   const cancelLocate = useCallback(() => {
     locateReq.current += 1;
     clearTimeout(locateTimer.current);
@@ -293,7 +292,7 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
 
     const reqId = ++locateReq.current;
     const finish = (status, loc) => {
-      if (!mounted.current || reqId !== locateReq.current) return; // ignore stale/unmounted
+      if (!mounted.current || reqId !== locateReq.current) return;
       clearTimeout(locateTimer.current);
       setGeoStatus(status);
       if (loc) pick(loc, zoomForRadius(radius));
@@ -301,7 +300,7 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
 
     setGeoStatus('loading');
 
-    // Safety net: some browsers never call back if the permission prompt is ignored
+  
     clearTimeout(locateTimer.current);
     locateTimer.current = setTimeout(() => finish('unavailable'), LOCATE_SAFETY_MS);
 
@@ -364,7 +363,7 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
           <div className={`rounded-3xl border p-10 text-center text-sm ${darkMode ? 'border-gray-800 bg-gray-900 text-gray-400' : 'border-gray-100 bg-white text-gray-500'}`}>{t('noCoords')}</div>
         ) : (
           <div className={`grid overflow-hidden rounded-3xl border shadow-xl lg:grid-cols-[360px_1fr] ${darkMode ? 'border-gray-800 bg-gray-900 shadow-black/40' : 'border-gray-100 bg-white shadow-gray-200/70'}`}>
-            {/* Side panel */}
+           
             <div className={`order-2 flex max-h-[520px] min-h-[300px] flex-col lg:order-1 lg:max-h-[560px] ${darkMode ? 'lg:border-e lg:border-gray-800' : 'lg:border-e lg:border-gray-100'}`}>
               <div className={`border-b px-4 py-3 text-sm font-semibold ${darkMode ? 'border-gray-800 text-gray-200' : 'border-gray-100 text-gray-700'}`} aria-live="polite">
                 {userLoc ? t('nearbyCount', { count: visible.length, radius }) : t('tapMapHint')}
@@ -391,7 +390,7 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
               )}
             </div>
 
-            {/* Map */}
+          
             <div dir="ltr" className={`shop-map relative isolate order-1 h-[360px] lg:order-2 lg:h-[560px] ${darkMode ? 'is-dark' : ''}`}>
               <MapContainer
                 center={[initialCenter.lat, initialCenter.lng]} zoom={DEFAULT_ZOOM} minZoom={3} scrollWheelZoom preferCanvas worldCopyJump
@@ -420,10 +419,10 @@ const NearbyMap = ({ shops, userLoc, setUserLoc, radius, distances, darkMode, t,
                 ))}
               </MapContainer>
 
-              {/* Game-style vignette */}
+            
               <div aria-hidden="true" className={`pointer-events-none absolute inset-0 z-[450] ${darkMode ? 'shadow-[inset_0_0_80px_rgba(0,0,0,.55)]' : 'shadow-[inset_0_0_70px_rgba(6,78,59,.22)]'}`} />
 
-              {/* Hint while no location is chosen (clicks pass through to the map) */}
+             
               {!userLoc && (
                 <div className="pointer-events-none absolute start-1/2 top-3 z-[500] -translate-x-1/2 rtl:translate-x-1/2">
                   <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-emerald-500 px-4 py-2 text-xs font-extrabold text-white shadow-[0_4px_0_0_#047857]">

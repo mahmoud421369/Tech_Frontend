@@ -1,19 +1,12 @@
-/* =====================================================================
-   PATCH for Products page – apply the 8 blocks below in order.
-   Everything not mentioned stays exactly as in your file.
-   ===================================================================== */
 
-/* ── 1. IMPORTS: add useId, and nothing else changes ─────────────────── */
+
 import React, {
   useState, useEffect, useCallback, useRef, useMemo, memo,
   Suspense, lazy, useDeferredValue, useId,
 } from 'react';
 
 
-/* ── 2. REPLACE `safeImageUrl` with this ─────────────────────────────────
-   DB stores a file name / relative path (e.g. "laptop1.png" or "uploads/laptop1.png").
-   We rebuild it as  <API_ORIGIN>/uploads/<file>  and block traversal / bad schemes.
-   Set VITE_API_URL (or api.defaults.baseURL) to your backend origin.      */
+
 const API_ORIGIN = String(
   api?.defaults?.baseURL || (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) || ''
 ).replace(/\/+$/, '');
@@ -22,47 +15,17 @@ const safeImageUrl = (value) => {
   if (typeof value !== 'string') return '';
   let u = value.trim().replace(/\\/g, '/');
   if (!u) return '';
-  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(u)) return u;       // inline (no svg: can carry scripts)
-  if (/^https?:\/\//i.test(u)) return u;                                      // already absolute
-  if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('//')) return '';       // javascript:, file:, protocol-relative…
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(u)) return u;      
+  if (/^https?:\/\//i.test(u)) return u;                                    
+  if (/^[a-z][a-z0-9+.-]*:/i.test(u) || u.startsWith('//')) return '';       
   const parts = u.split('/').filter((s) => s && s !== 'uploads' && s !== '.');
-  if (!parts.length || parts.includes('..')) return '';                       // path traversal
+  if (!parts.length || parts.includes('..')) return '';                       
   if (!/\.(png|jpe?g|webp|gif|avif)$/i.test(parts[parts.length - 1])) return '';
   return `${API_ORIGIN}/uploads/${parts.map(encodeURIComponent).join('/')}`;
 };
 
 
-/* ── 3. ADD small helpers + extra CSS ────────────────────────────────────
-   (a) in `pageStyles`, append these lines before the closing backtick:     */
-//   .anim-float-slow { animation: floatY 9s ease-in-out infinite; }
-//   @keyframes waveX { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-//   .anim-wave { animation: waveX 14s linear infinite; }
-//   .anim-wave-rev { animation: waveX 22s linear infinite reverse; }
-//   and add `.anim-float-slow, .anim-wave, .anim-wave-rev` to the reduced-motion rule.
 
-/*   (b) in `kindOf`, add before `return 'box'`:                              */
-//   if (k.includes('game') || k.includes('console')) return 'gaming';
-//   if (k.includes('camera') || k.includes('photo')) return 'camera';
-/*   (c) in Glyph3D `switch`, add before `default:`                           */
-//   case 'gaming':
-//     body = (<>
-//       <rect x="8" y="22" width="52" height="30" rx="15" fill={sd} />
-//       <rect x="5" y="18" width="52" height="30" rx="15" fill={fr} />
-//       <rect x="14" y="30" width="14" height="4" rx="2" fill={W} />
-//       <rect x="19" y="25" width="4" height="14" rx="2" fill={W} />
-//       <circle cx="42" cy="28" r="3.5" fill={sc} /><circle cx="49" cy="35" r="3.5" fill={em} />
-//     </>); break;
-//   case 'camera':
-//     body = (<>
-//       <rect x="8" y="20" width="52" height="34" rx="8" fill={sd} />
-//       <rect x="5" y="16" width="52" height="34" rx="8" fill={fr} />
-//       <rect x="20" y="10" width="14" height="8" rx="3" fill={em} />
-//       <circle cx="31" cy="33" r="12" fill={sc} /><circle cx="31" cy="33" r="6" fill={sd} />
-//       <path d="M24 28a9 9 0 019-4" stroke={W} strokeWidth="2" strokeLinecap="round" fill="none" opacity="0.7" />
-//     </>); break;
-
-
-/* ── 4. ADD Dropdown (Tailwind, accessible – replaces both <select>s) ──── */
 const Dropdown = memo(({ value, options, onChange, label, darkMode, className = '' }) => {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -121,14 +84,7 @@ const Dropdown = memo(({ value, options, onChange, label, darkMode, className = 
   );
 });
 
-/* Replace the two <select> elements in the toolbar with: */
-// <Dropdown label="Sort products" value={sortBy} onChange={setSortBy} darkMode={darkMode} className="w-48"
-//   options={Object.entries(sortLabels).map(([value, label]) => ({ value, label }))} />
-// <Dropdown label="Items per page" value={pageSize} onChange={setPageSize} darkMode={darkMode} className="hidden w-32 sm:block"
-//   options={[12, 24, 48].map((n) => ({ value: n, label: `${n} / page` }))} />
 
-
-/* ── 5. REPLACE `CategoryGrid` – light-gray section, white cards, 3D art ─ */
 const CategoryGrid = memo(({ categories, productsByCategory, selectedCategoryId, onSelect, darkMode }) => {
   const top = useMemo(
     () => [...categories].sort((a, b) => (productsByCategory[b.id]?.length || 0) - (productsByCategory[a.id]?.length || 0)).slice(0, 6),
@@ -175,7 +131,7 @@ const CategoryGrid = memo(({ categories, productsByCategory, selectedCategoryId,
 });
 
 
-/* ── 6. ADD ArrivalsHeader (wavy banner + floating icons) ───────────────── */
+ 
 const ArrivalsHeader = memo(({ darkMode, children }) => {
   const wave = 'M0 60c120-40 240-40 360 0s240 40 360 0 240-40 360 0 240 40 360 0V120H0z';
   const sectionBg = darkMode ? '#111827' : '#ffffff';
@@ -192,7 +148,7 @@ const ArrivalsHeader = memo(({ darkMode, children }) => {
         <Glyph3D key={n} name={n} className={`pointer-events-none absolute opacity-90 ${anim} ${pos}`} style={{ animationDelay: delay }} />
       ))}
       <div className="relative px-6 pb-20 pt-8 sm:px-8 sm:pb-24 sm:pt-10">{children}</div>
-      {/* two scrolling wave layers; 200%-wide so the loop is seamless */}
+   
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 overflow-hidden sm:h-20" aria-hidden="true">
         <svg className="anim-wave-rev absolute bottom-0 h-full w-[200%] opacity-40" viewBox="0 0 1440 120" preserveAspectRatio="none"><path d={wave} fill={sectionBg} /></svg>
         <svg className="anim-wave absolute bottom-0 h-3/4 w-[200%]" viewBox="0 0 1440 120" preserveAspectRatio="none"><path d={wave} fill={sectionBg} /></svg>
@@ -200,49 +156,3 @@ const ArrivalsHeader = memo(({ darkMode, children }) => {
     </div>
   );
 });
-/* NOTE: Glyph3D must forward `style`: change its signature to
-   ({ name = '', className = 'w-10 h-10', style })  and add  style={style}  on its <svg>. */
-
-/* In the "Latest arrivals" section, replace the whole `relative mb-8 overflow-hidden rounded-3xl …` div with: */
-// <ArrivalsHeader darkMode={darkMode}>
-//   <div className="max-w-md">
-//     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-white"><FiTag className="h-3 w-3" /> Just in</span>
-//     <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">Latest arrivals</h2>
-//     <p className="mt-1 text-sm text-emerald-50/80">Freshly listed and ready to ship.</p>
-//     {showSliderArrows && <div className="mt-4 flex gap-2">{arrowBtn('left', !canScrollLeft)}{arrowBtn('right', !canScrollRight)}</div>}
-//   </div>
-// </ArrivalsHeader>
-
-
-/* ── 7. FILTER PANEL – responsive tweaks ─────────────────────────────────
-   a) PriceRangeFilter: change the Min/Max wrapper to
-        <div className="flex flex-col gap-2 min-[380px]:flex-row">
-   b) FilterPanel root: add `w-full` and use `p-4 sm:p-5`.
-   c) Replace the mobile drawer block (inside <AnimatePresence>) with a
-      bottom sheet on phones / side drawer on tablets:                      */
-// {isSidebarOpen && (
-//   <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Filters">
-//     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}
-//       className="absolute inset-0 bg-black/50" onClick={() => setIsSidebarOpen(false)} />
-//     <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'tween', duration: 0.22 }}
-//       className={`absolute inset-x-0 bottom-0 flex max-h-[88vh] flex-col rounded-t-3xl sm:inset-y-0 sm:left-0 sm:right-auto sm:max-h-none sm:w-96 sm:rounded-none ${darkMode ? 'bg-gray-950' : 'bg-gray-50'}`}>
-//       <div className="flex items-center justify-between px-4 pb-2 pt-4">
-//         <h3 className={`text-base font-extrabold ${darkMode ? 'text-white' : 'text-gray-900'}`}>Filters</h3>
-//         <Btn3D tone="soft" darkMode={darkMode} onClick={() => setIsSidebarOpen(false)} aria-label="Close filters" className="h-9 w-9"><FiX className="h-5 w-5" /></Btn3D>
-//       </div>
-//       <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-4"><FilterPanel {...filterPanelProps} /></div>
-//       <div className={`border-t p-4 ${darkMode ? 'border-gray-800' : 'border-gray-200'}`}>
-//         <Btn3D onClick={() => { setIsSidebarOpen(false); scrollToGrid(); }} className="w-full py-3 text-sm">Show {filteredProducts.length} items</Btn3D>
-//       </div>
-//     </motion.div>
-//   </div>
-// )}
-
-
-/* ── 8. SMALL SECURITY / PERF NOTES (already applied above) ──────────────
-   • Images: only /uploads/<encoded file> or http(s); traversal, javascript:, svg data URIs rejected.
-   • Backend: serve /uploads with `X-Content-Type-Options: nosniff` and only image MIME types.
-   • <img> keeps loading="lazy", decoding="async", width/height (no layout shift), referrerPolicy.
-   • Dropdown listeners attach only while open; all new components are memoized.
-   • Waves/floaters are CSS-only transforms (GPU) and disabled under prefers-reduced-motion.
-*/

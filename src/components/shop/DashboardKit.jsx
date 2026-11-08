@@ -1,5 +1,4 @@
-// src/components/shop/DashboardKit.jsx
-// Shared primitives, hooks and helpers used by ShopDashboard and ShopReports.
+
 import React, {
   useState, useEffect, useCallback, useMemo, useRef, memo, createContext, useContext,
 } from "react";
@@ -10,7 +9,7 @@ import {
 import { EmptyState3D, toast } from "../user/UiExtras";
 import { BTN_MD, BTN_PRIMARY, CARD, PANEL, FIELD, LABEL, IconTile } from "./TableKit";
 
-/* ------------------------------------------------------------------ constants */
+
 export const INK = "#04261a";
 export const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400";
 export const REDUCED =
@@ -45,7 +44,7 @@ export const useMoney = () => {
   return useCallback((v) => `${f.num.format(toNum(v))} ${t.currency}`, [f, t.currency]);
 };
 
-/* ------------------------------------------------------------------ dates (ISO day: yyyy-MM-dd) */
+
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const MIN_DAY = "2000-01-01";
 export const MAX_DAY = "2100-12-31";
@@ -60,10 +59,10 @@ export const parseDateInput = (v) => {
   const [y, m, d] = v.split("-").map(Number);
   if (y < 2000 || y > 2100) return null;
   const date = new Date(y, m - 1, d);
-  return toDateInput(date) === v ? date : null; // rejects 2026-02-31 etc.
+  return toDateInput(date) === v ? date : null;
 };
 
-/** Date filter state: raw inputs + debounced "applied" range + validation. */
+
 export const useDateRange = (t) => {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -90,7 +89,7 @@ export const useDateRange = (t) => {
     return !!(s && e && s > e);
   }, [startDate, endDate]);
 
-  // Debounce so typing/clicking presets doesn't spam the API; never apply an invalid range.
+
   useEffect(() => {
     if (rangeInvalid) return undefined;
     const id = setTimeout(() => {
@@ -103,12 +102,7 @@ export const useDateRange = (t) => {
   return { startDate, endDate, applied, error, onStartChange, onEndChange, onRange, reset };
 };
 
-/* ------------------------------------------------------------------ data hook */
-/**
- * Loads fetcher(range, signal). Cancels stale requests, ignores aborted ones,
- * optional silent polling (paused while the tab is hidden).
- * `fetcher` MUST be a stable reference (module-level function).
- */
+
 export const useRangeResource = (fetcher, range, { pollMs = 0 } = {}) => {
   const [state, setState] = useState({ data: null, loading: true, error: false, updatedAt: null });
   const abortRef = useRef(null);
@@ -149,7 +143,7 @@ export const useInView = (margin = "240px") => {
   return [ref, seen];
 };
 
-/* ------------------------------------------------------------------ status colours */
+
 export const STATUS_STYLE = {
   PENDING:     { hex: "#f59e0b", ink: INK },
   SUBMITTED:   { hex: "#f59e0b", ink: INK },
@@ -164,7 +158,7 @@ export const STATUS_STYLE = {
 const FALLBACK_STATUS = { hex: "#9ca3af", ink: INK };
 export const getStatusStyle = (s) => STATUS_STYLE[normStatus(s)] || FALLBACK_STATUS;
 
-/* ------------------------------------------------------------------ primitives */
+
 export const Spinner = memo(({ size = 20, className = "" }) => (
   <svg className={`animate-spin motion-reduce:animate-none ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" className="opacity-20" />
@@ -252,7 +246,7 @@ export const Metric = memo(({ label, value, tone, extra }) => (
   </div>
 ));
 
-/** +12.5% / -3% chip. Renders nothing when value is null/undefined. */
+
 export const Delta = memo(({ value, invert = false }) => {
   const { f } = useL();
   if (value === null || value === undefined || value === "") return null;
@@ -283,7 +277,7 @@ export const BreakdownRow = memo(({ row }) => {
   );
 });
 
-/* ------------------------------------------------------------------ stat tile */
+
 export const StatTile = memo(({ meta, label, caption, value, percent, delta, onNavigate, wide }) => (
   <button
     type="button"
@@ -308,7 +302,7 @@ export const StatTile = memo(({ meta, label, caption, value, percent, delta, onN
   </button>
 ));
 
-/* ------------------------------------------------------------------ date filter */
+
 const PRESETS = ["today", "week", "month", "all"];
 
 export const DateFilter = memo(({ startDate, endDate, onStartChange, onEndChange, onRange, onReset, error, loading }) => {
@@ -374,7 +368,7 @@ export const DateFilter = memo(({ startDate, endDate, onStartChange, onEndChange
   );
 });
 
-/* ------------------------------------------------------------------ score + insights */
+
 export const ScoreCard = memo(({ score }) => {
   const { r, f } = useL();
   const s = Math.round(clampPct(score));

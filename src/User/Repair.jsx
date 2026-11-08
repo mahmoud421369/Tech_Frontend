@@ -9,6 +9,9 @@ import {
   FiRefreshCw, FiSmartphone, FiLock,
 } from 'react-icons/fi';
 import { RiStoreLine, RiStarFill, RiVerifiedBadgeLine } from 'react-icons/ri';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
 import '@fontsource/poppins/latin-400.css';
 import '@fontsource/poppins/latin-600.css';
 import '@fontsource/poppins/latin-700.css';
@@ -28,7 +31,7 @@ import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguag
 
 if (typeof document !== 'undefined') {
   [poppins400, poppins600, poppins700].forEach((href) => {
-    if (typeof href !== 'string' || !href || document.head.querySelector(`link[rel="preload"][href="${href}"]`)) return;
+    if (typeof href !== 'string' || !href || !/^(https:\/\/|\/(?!\/))[^\s"'<>]*$/.test(href) || document.head.querySelector(`link[rel="preload"][href="${href}"]`)) return;
     const link = document.createElement('link');
     link.rel = 'preload';
     link.as = 'font';
@@ -38,6 +41,8 @@ if (typeof document !== 'undefined') {
     document.head.appendChild(link);
   });
 }
+
+gsap.registerPlugin(ScrollTrigger);
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false, gcTime: 10 * 60 * 1000 } },
@@ -65,7 +70,6 @@ const LOCAL_TEXT = {
     s1: 'Screen cracked', s2: 'Battery issue', s3: 'Not charging', s4: 'Overheating', s5: 'Software crash', s6: 'Water damage',
     pageTitle: 'Book a repair',
     pageSub: 'Trusted repair shops, clear prices, and live tracking from pickup to delivery.',
-    trustShops: 'Verified repair shops', trustPickup: 'Pickup & delivery', trustQuote: 'Clear price quotes', trustTrack: 'Live tracking',
     summaryNote: 'You approve the price before any repair starts.',
     pickShop: 'Select shop',
     scrollProgress: 'Page progress',
@@ -85,7 +89,6 @@ const LOCAL_TEXT = {
     s1: 'الشاشة مكسورة', s2: 'مشكلة في البطارية', s3: 'لا يشحن', s4: 'ارتفاع الحرارة', s5: 'تعطل البرنامج', s6: 'تلف بالماء',
     pageTitle: 'احجز إصلاحًا',
     pageSub: 'متاجر صيانة موثوقة، أسعار واضحة، وتتبّع مباشر من الاستلام حتى التسليم.',
-    trustShops: 'متاجر صيانة موثّقة', trustPickup: 'استلام وتوصيل', trustQuote: 'أسعار واضحة', trustTrack: 'تتبّع مباشر',
     summaryNote: 'توافق على السعر قبل بدء أي إصلاح.',
     pickShop: 'اختر المتجر',
     scrollProgress: 'تقدم الصفحة',
@@ -105,7 +108,6 @@ const LOCAL_TEXT = {
     s1: 'Écran cassé', s2: 'Problème de batterie', s3: 'Ne charge pas', s4: 'Surchauffe', s5: 'Plantage logiciel', s6: 'Dégât des eaux',
     pageTitle: 'Réserver une réparation',
     pageSub: 'Ateliers de confiance, prix clairs et suivi en direct de la collecte à la livraison.',
-    trustShops: 'Ateliers vérifiés', trustPickup: 'Collecte et livraison', trustQuote: 'Prix clairs', trustTrack: 'Suivi en direct',
     summaryNote: 'Vous validez le prix avant toute réparation.',
     pickShop: 'Choisir',
     scrollProgress: 'Progression de la page',
@@ -160,7 +162,10 @@ ${EXTRAS_CSS}
 .rp-modal-out{animation:rpModalOut .18s ease-in both}
 .rp-defer{content-visibility:auto;contain-intrinsic-size:auto 520px}
 .rp-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
-@media (prefers-reduced-motion:no-preference){html:has(.rp){scroll-behavior:smooth}}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
+.lenis.lenis-stopped{overflow:clip}
 @media (prefers-reduced-motion:reduce){.rp-sk::after,.rp-rise,.rp-in,.rp-seg,.rp-live::after,.rp-fade,.rp-fade-out,.rp-modal,.rp-modal-out{animation:none}.rp-lift,.rp-lift:hover{transition:none;transform:none}}
 `;
 
@@ -203,13 +208,6 @@ const SK = 'rp-sk rounded-lg bg-[color:var(--bd)]';
 const LOCALES = { en: 'en-GB', ar: 'ar-EG', fr: 'fr-FR' };
 const SHOP_TYPES = new Set(['BOTH', 'REPAIRER', 'SELLER']);
 
-const TRUST_ITEMS = [
-  { key: 'trustShops', Icon: FiShield },
-  { key: 'trustPickup', Icon: FiTruck },
-  { key: 'trustQuote', Icon: FiTag },
-  { key: 'trustTrack', Icon: FiMapPin },
-];
-
 const STEP_DEFS = [
   { labelKey: 'describe', icon: FiFileText },
   { labelKey: 'category', icon: FiSmartphone },
@@ -240,27 +238,53 @@ const STATUS_JOURNEY = [
 
 const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_Q).matches;
 
-const useScrollProgress = (barRef) => {
+let lenisRef = null;
+
+const scrollToEl = (el) => {
+  if (!el) return;
+  if (lenisRef) lenisRef.scrollTo(el, { offset: -112, duration: 1 });
+  else el.scrollIntoView({ block: 'start', behavior: prefersReduced() ? 'auto' : 'smooth' });
+};
+
+const useLenis = (barRef) => {
   useEffect(() => {
+    if (prefersReduced()) return undefined;
+    const lenis = new Lenis({
+      duration: 1.1,
+      easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
+      smoothWheel: true,
+      wheelMultiplier: 1,
+      touchMultiplier: 1.4,
+      autoRaf: false,
+    });
+    lenisRef = lenis;
     const bar = barRef.current;
-    if (!bar || prefersReduced()) return undefined;
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const el = document.documentElement;
-      const limit = el.scrollHeight - el.clientHeight;
-      bar.style.transform = `scaleX(${limit > 0 ? Math.min(1, Math.max(0, window.scrollY / limit)) : 0})`;
+    const setX = bar ? gsap.quickSetter(bar, 'scaleX') : null;
+    const onScroll = ({ progress }) => {
+      ScrollTrigger.update();
+      if (setX) setX(Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0)));
     };
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
-    update();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule, { passive: true });
+    lenis.on('scroll', onScroll);
+    const tick = (time) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+    onScroll(lenis);
     return () => {
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-      if (raf) cancelAnimationFrame(raf);
+      gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
+      lenis.off('scroll', onScroll);
+      lenis.destroy();
+      if (lenisRef === lenis) lenisRef = null;
     };
   }, [barRef]);
+};
+
+const useLenisPause = (active) => {
+  useEffect(() => {
+    if (!active) return undefined;
+    lenisRef?.stop();
+    return () => lenisRef?.start();
+  }, [active]);
 };
 
 const useLeave = (onClose) => {
@@ -308,6 +332,7 @@ const useScrollTopOnEnter = () => {
   const navType = useNavigationType();
   useLayoutEffect(() => {
     if (navType === 'POP') return;
+    if (lenisRef) lenisRef.scrollTo(0, { immediate: true });
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [navType]);
 };
@@ -331,6 +356,8 @@ const formatDate = (iso, language) => {
   if (!f) { f = new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'short', year: 'numeric' }); dateFmtCache.set(loc, f); }
   return f.format(d);
 };
+
+const stripControl = (v) => v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
 
 const telHref = (phone) => {
   const digits = String(phone || '').replace(/[^\d+]/g, '').slice(0, 20);
@@ -401,17 +428,6 @@ const Crumbs = memo(({ t }) => (
     <FiChevronRight aria-hidden="true" className="h-3 w-3 flex-shrink-0 text-[color:var(--mu)] rtl:rotate-180" />
     <span className="text-[color:var(--mu)]" aria-current="page">{t('crumbRepair')}</span>
   </nav>
-));
-
-const TrustBar = memo(({ t }) => (
-  <ul className="flex flex-wrap gap-3 text-xs font-bold">
-    {TRUST_ITEMS.map(({ key, Icon }) => (
-      <li key={key} className="rp-sh2 inline-flex items-center gap-1.5 rounded-lg border-2 border-[color:var(--ln)] bg-[color:var(--sf)] px-3 py-1.5">
-        <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" />
-        <span>{t(key)}</span>
-      </li>
-    ))}
-  </ul>
 ));
 
 const VerifiedMark = memo(({ label }) => (
@@ -542,7 +558,7 @@ const Pager = memo(({ page, totalPages, onChange, pending, t }) => {
 
 const DescribeStep = memo(({ initial, onChange, t }) => {
   const [value, setValue] = useState(initial);
-  const update = useCallback((v) => { const next = v.slice(0, MAX_DESC); setValue(next); onChange(next); }, [onChange]);
+  const update = useCallback((v) => { const next = stripControl(v).slice(0, MAX_DESC); setValue(next); onChange(next); }, [onChange]);
   const handleChange = useCallback((e) => update(e.target.value), [update]);
   const addSuggestion = useCallback((s) => update(value ? `${value}, ${s.toLowerCase()}` : s), [update, value]);
   const blank = value.length > 0 && !value.trim();
@@ -662,6 +678,7 @@ const ShopDetailModal = memo(({ shop, language, onClose, t }) => {
   const [leaving, requestClose] = useLeave(onClose);
   useModalLock(true, requestClose);
   useBodyScrollLock(true);
+  useLenisPause(true);
   const rows = [
     { Icon: FiMail, label: t('email'), value: shop.email },
     { Icon: FiPhone, label: t('phone'), value: shop.phone, ltr: true },
@@ -688,7 +705,7 @@ const ShopDetailModal = memo(({ shop, language, onClose, t }) => {
             <FiX aria-hidden="true" className="h-4 w-4" />
           </button>
         </header>
-        <div className="rp-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+        <div data-lenis-prevent className="rp-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           {shop.description && <p className="text-sm leading-relaxed text-[color:var(--mu)]">{shop.description}</p>}
           <dl className="space-y-4">
             {rows.map(({ Icon, label, value, ltr }) => (
@@ -698,7 +715,7 @@ const ShopDetailModal = memo(({ shop, language, onClose, t }) => {
         </div>
         {tel && (
           <footer className="flex-shrink-0 px-5 pb-5">
-            <a href={tel} rel="noopener noreferrer" className={`${BTN_PRIMARY} w-full text-xs`}><FiPhone aria-hidden="true" className="h-4 w-4" />{t('phone')}</a>
+            <a href={tel} rel="noopener noreferrer" referrerPolicy="no-referrer" className={`${BTN_PRIMARY} w-full text-xs`}><FiPhone aria-hidden="true" className="h-4 w-4" />{t('phone')}</a>
           </footer>
         )}
       </div>
@@ -739,7 +756,7 @@ const SummaryPanel = memo(({ category, shop, t }) => (
 ));
 
 const JourneyRow = memo(({ Icon, label, desc, danger, last }) => (
-  <li className={`relative flex gap-4 ${last ? '' : 'pb-6'}`}>
+  <li data-row className={`relative flex gap-4 ${last ? '' : 'pb-6'}`}>
     {!last && <span aria-hidden="true" className="absolute bottom-0 start-[16px] top-9 w-[3px] rounded-full bg-[color:var(--bd)]" />}
     <span className={`relative z-10 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full ${danger ? NODE_BAD : CHIP}`}>
       <Icon aria-hidden="true" className="h-4 w-4" />
@@ -751,8 +768,21 @@ const JourneyRow = memo(({ Icon, label, desc, danger, last }) => (
   </li>
 ));
 
-const JourneySection = memo(({ t }) => (
-  <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+const JourneySection = memo(({ t }) => {
+  const rootRef = useRef(null);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.from('[data-row]', {
+        opacity: 0, y: 22, duration: 0.5, ease: 'power3.out', stagger: 0.07, clearProps: 'opacity,transform',
+        scrollTrigger: { trigger: el, start: 'top 88%', once: true },
+      });
+    }, el);
+    return () => ctx.revert();
+  }, []);
+  return (
+  <div ref={rootRef} className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
     <section aria-label={t('repairJourney')} className={`p-5 sm:p-8 ${CARD}`}>
       <h2 className="text-xl font-extrabold tracking-tight rtl:tracking-normal sm:text-2xl">{t('repairJourney')}</h2>
       <p className="mb-6 mt-1.5 text-sm font-medium text-[color:var(--mu)]">{t('journeySub')}</p>
@@ -763,7 +793,8 @@ const JourneySection = memo(({ t }) => (
       </ol>
     </section>
   </div>
-));
+  );
+});
 
 const RepairRequestContent = memo(({ darkMode }) => {
   const language = useAppLanguage();
@@ -776,6 +807,11 @@ const RepairRequestContent = memo(({ darkMode }) => {
   const [step, setStep] = useState(1);
   const descRef = useRef('');
   const barRef = useRef(null);
+  const rootRef = useRef(null);
+  const formRef = useRef(null);
+  const stepRef = useRef(null);
+  const prevStep = useRef(1);
+  const lastSend = useRef(0);
   const submitLock = useRef(false);
   const [hasDesc, setHasDesc] = useState(false);
   const [descSeed, setDescSeed] = useState(0);
@@ -789,8 +825,28 @@ const RepairRequestContent = memo(({ darkMode }) => {
   const [journeyRef, journeyNear] = useInView('500px');
   const idle = useIdleFlag(!!token);
 
-  useScrollProgress(barRef);
+  useLenis(barRef);
   useEffect(() => { document.title = 'Book Repair | Tech-Restore'; }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.from('[data-hero]', { opacity: 0, y: 18, duration: 0.5, ease: 'power3.out', stagger: 0.08, clearProps: 'opacity,transform' });
+    }, root);
+    return () => ctx.revert();
+  }, []);
+
+  useEffect(() => {
+    if (prevStep.current !== step) {
+      prevStep.current = step;
+      scrollToEl(formRef.current);
+    }
+    const el = stepRef.current;
+    if (!el || prefersReduced()) return undefined;
+    const tween = gsap.fromTo(el, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'opacity,transform' });
+    return () => tween.kill();
+  }, [step]);
 
   const onDescChange = useCallback((v) => {
     descRef.current = v;
@@ -831,6 +887,16 @@ const RepairRequestContent = memo(({ darkMode }) => {
   const safeShopPage = Math.min(shopPage, shopPages);
   const pagedCategories = useMemo(() => categories.slice((safeCatPage - 1) * CATEGORY_PAGE_SIZE, safeCatPage * CATEGORY_PAGE_SIZE), [categories, safeCatPage]);
   const pagedShops = useMemo(() => shops.slice((safeShopPage - 1) * SHOP_PAGE_SIZE, safeShopPage * SHOP_PAGE_SIZE), [shops, safeShopPage]);
+
+  const tilesReady = (step === 2 && categoriesQ.isSuccess) || (step === 3 && shopsQ.isSuccess);
+  useEffect(() => {
+    const el = stepRef.current;
+    if (!el || !tilesReady || prefersReduced() || !el.querySelector('[data-tile]')) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo('[data-tile]', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out', stagger: 0.05, clearProps: 'opacity,transform' });
+    }, el);
+    return () => ctx.revert();
+  }, [tilesReady, step, safeCatPage, safeShopPage]);
 
   const submit = useMutation({
     mutationFn: ({ shopId, text, categoryId }) =>
@@ -873,11 +939,15 @@ const RepairRequestContent = memo(({ darkMode }) => {
   const handleSend = useCallback(() => {
     if (!shop || !category || submit.isPending || submitLock.current) return;
     if (!shop.activate || !ID_RE.test(shop.id) || !ID_RE.test(category.id)) return;
+    if (!shops.some((x) => x.id === shop.id && x.activate) || !categories.some((x) => x.id === category.id)) return;
+    const now = Date.now();
+    if (now - lastSend.current < 1500) return;
+    lastSend.current = now;
     const text = cleanText(descRef.current, MAX_DESC);
     if (!text) return;
     submitLock.current = true;
     submit.mutate({ shopId: shop.id, text, categoryId: category.id, shop });
-  }, [shop, category, submit]);
+  }, [shop, category, submit, shops, categories]);
 
   const reset = useCallback(() => {
     descRef.current = '';
@@ -895,6 +965,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
 
   return (
     <div
+      ref={rootRef}
       dir={languageDirection(language)}
       lang={language}
       className={`rp min-h-screen [overflow-x:clip] ${darkMode ? 'rp-dark' : ''}`}
@@ -907,16 +978,15 @@ const RepairRequestContent = memo(({ darkMode }) => {
       <Toaster darkMode={darkMode} />
 
       <main className="mx-auto max-w-6xl px-4 pb-14 pt-36 sm:px-6 md:pt-32 lg:px-8" aria-busy={isPending}>
-        <header className="rp-rise mb-8 space-y-5">
-          <Crumbs t={t} />
-          <div className="min-w-0 max-w-2xl">
+        <header className="mb-8 space-y-5">
+          <div data-hero><Crumbs t={t} /></div>
+          <div data-hero className="min-w-0 max-w-2xl">
             <h1 className="text-2xl font-extrabold tracking-tight rtl:tracking-normal sm:text-3xl">{t('pageTitle')}</h1>
             <p className="mt-2 text-sm font-medium leading-relaxed text-[color:var(--mu)]">{t('pageSub')}</p>
           </div>
-          <TrustBar t={t} />
         </header>
 
-        <div id="repair-form" className="rp-rise scroll-mt-28 space-y-6">
+        <div id="repair-form" ref={formRef} data-hero className="scroll-mt-28 space-y-6">
           <Progress step={step} t={t} />
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
@@ -930,7 +1000,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
                 <p className="mt-1.5 text-sm font-medium text-[color:var(--mu)]">{t(head.subtitle)}</p>
               </div>
 
-              <div key={step} className="rp-in mt-6">
+              <div key={step} ref={stepRef} className="mt-6">
                 {step === 1 && (
                   <>
                     <DescribeStep key={descSeed} initial={descRef.current} onChange={onDescChange} t={t} />
@@ -950,7 +1020,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
                       <>
                         <div role="group" aria-label={t('deviceType')} className="grid grid-cols-2 gap-5 p-2 sm:grid-cols-3">
                           {pagedCategories.map((c) => (
-                            <div key={c.id} className="min-w-0">
+                            <div key={c.id} data-tile className="min-w-0">
                               <CategoryTile cat={c} active={category?.id === c.id} onSelect={setCategory} darkMode={darkMode} />
                             </div>
                           ))}
@@ -975,7 +1045,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
                       <>
                         <div role="radiogroup" aria-label={t('chooseShopTitle')} className="grid grid-cols-1 gap-5 p-2 sm:grid-cols-2">
                           {pagedShops.map((s) => (
-                            <div key={s.id} className="flex min-w-0 flex-col">
+                            <div key={s.id} data-tile className="flex min-w-0 flex-col">
                               <ShopOption shop={s} active={shop?.id === s.id} onSelect={setShop} onInfo={openInfo} t={t} />
                             </div>
                           ))}

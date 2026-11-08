@@ -9,12 +9,13 @@ import {
 import { RiStore2Line } from 'react-icons/ri';
 import api from '../common/api/api';
 import { UI3D_CSS, Defs3D } from '../components/user/Ui3D';
-import { EXTRAS_CSS, Toaster, toast, EmptyState3D } from '../components/user/UiExtras';
+import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
 import {
   POLL_MS, SEARCH_MAX, SPAN_MS, BTN, BTN_MD, BTN_ICON, BTN_PRIMARY, CARD, PANEL, TH, SCROLL_CSS,
+  FLOAT_BASE, FLOAT_REST, FLOAT_UP,
   toTs, fmt, num, formatPrice, timeAgo, tpl, renderTpl, sanitizeSearch, isSafeId, shortId, errText,
   upper, confirmDialog, useDarkMode, useEscape, useShopLocale,
-  StatCard, RowsDropdown, SortTh, Pagination, Overlay, FilterPanel, IconTile, LABEL,
+  StatCard, RowsDropdown, SortTh, Pagination, Overlay, FilterPanel, IconTile, EmptyState,
 } from '../components/shop/TableKit';
 import { ensureShopAssets } from '../common/utils/shopFonts';
 
@@ -299,7 +300,7 @@ const ModalHeader = memo(({ icon, tone, title, children, onClose, closeLabel }) 
     <div className="flex min-w-0 items-center gap-2.5">
       <IconTile icon={icon} tone={tone} className="h-9 w-9 flex-shrink-0" size={16} />
       <div className="min-w-0">
-        <h3 className="text-sm font-extrabold uppercase rtl:tracking-normal"><span className="nb-ul">{title}</span></h3>
+        <h3 className="text-sm font-extrabold uppercase rtl:tracking-normal">{title}</h3>
         {children}
       </div>
     </div>
@@ -411,7 +412,7 @@ const StatusUpdateModal = memo(({ repair, busy, loc, onClose, onSelectStatus }) 
     <Overlay onClose={onClose}>
       <div role="dialog" aria-modal="true" aria-label={m.title} className="nb-card relative w-full max-w-sm overflow-hidden">
         <div className="nb-gray nb-line border-b-2 px-5 py-5 sm:px-6">
-          <h3 className="text-base font-extrabold uppercase rtl:tracking-normal"><span className="nb-ul">{m.title}</span></h3>
+          <h3 className="text-base font-extrabold uppercase rtl:tracking-normal">{m.title}</h3>
           <p className="nb-muted mt-2 text-[11px] font-bold"><span dir="ltr" className="tabular-nums">#{shortId(repair.id)}</span> · {t.status[repair.status]}</p>
         </div>
         <div className="space-y-2.5 p-5 sm:p-6">
@@ -436,16 +437,17 @@ const PriceModal = memo(({ repair, busy, loc, onClose, onSubmit }) => {
   const [value, setValue] = useState(repair.price ? String(repair.price) : '');
   const [error, setError] = useState('');
 
-  const submit = (e) => {
+  const submit = useCallback((e) => {
     e.preventDefault();
+    if (busy) return;
     if (value.includes('-')) { setError(m.negative); return; }
     const price = parsePrice(value);
     if (price === null) { setError(tpl(m.invalid, { n: nf.format(PRICE_MAX) })); return; }
     onSubmit(price);
-  };
+  }, [busy, value, m.negative, m.invalid, nf, onSubmit]);
 
   const change = useCallback((e) => {
-    setValue(e.target.value.replace(/[^\d.-]/g, ''));
+    setValue(e.target.value.replace(/[^\d.-]/g, '').slice(0, 10));
     setError('');
   }, []);
 
@@ -455,22 +457,24 @@ const PriceModal = memo(({ repair, busy, loc, onClose, onSubmit }) => {
         <ModalHeader icon={FiDollarSign} tone="em" title={m.title}>
           <p dir="ltr" className="nb-muted mt-1 text-start text-[11px] font-bold tabular-nums">#{shortId(repair.id)}</p>
         </ModalHeader>
-        <div className="p-5 sm:p-6">
-          <label htmlFor="repair-price" className={LABEL}>{m.label}</label>
-          <input
-            id="repair-price"
-            type="text"
-            inputMode="decimal"
-            dir="ltr"
-            autoFocus
-            autoComplete="off"
-            maxLength={10}
-            value={value}
-            aria-invalid={!!error}
-            aria-describedby={error ? 'repair-price-error' : undefined}
-            onChange={change}
-            className={`nb-input h-12 w-full text-center text-lg font-extrabold tabular-nums ${error ? '!border-red-500' : ''}`}
-          />
+        <div className="px-5 pb-5 pt-7 sm:px-6 sm:pb-6">
+          <div className="group relative">
+            <input
+              id="repair-price"
+              type="text"
+              inputMode="decimal"
+              dir="ltr"
+              autoFocus
+              autoComplete="off"
+              maxLength={10}
+              value={value}
+              aria-invalid={!!error}
+              aria-describedby={error ? 'repair-price-error' : undefined}
+              onChange={change}
+              className={`nb-input h-12 w-full text-center text-lg font-extrabold tabular-nums ${error ? '!border-red-500' : ''}`}
+            />
+            <label htmlFor="repair-price" className={`${FLOAT_BASE} ${value !== '' ? FLOAT_UP : FLOAT_REST}`}>{m.label}</label>
+          </div>
           {error && <p id="repair-price-error" role="alert" className="mt-2 text-[11px] font-bold text-red-500">{error}</p>}
         </div>
         <div className="nb-gray nb-line flex gap-2.5 border-t-2 px-5 py-4 sm:px-6">
@@ -655,7 +659,6 @@ const RepairRequests = () => {
     return c;
   }, [repairs]);
 
-  // Share the "repair requests waiting" (SUBMITTED, need a quote) count with the shop header badge.
   const waitingCount = counts.SUBMITTED || 0;
   const loaded = lastUpdated !== null;
   useEffect(() => {
@@ -754,7 +757,7 @@ const RepairRequests = () => {
           <div className="min-w-0">
             <span className="nb-bar" aria-hidden="true" />
             <h1 className="mt-2 text-2xl font-extrabold leading-[1.15] tracking-tight rtl:tracking-normal sm:text-3xl">
-              <span className="nb-ul">{t.title[0]}{t.title[1]}</span>
+              {t.title[0]}{t.title[1]}
             </h1>
             <p className="nb-muted mt-2 text-xs font-semibold">{t.subtitle}</p>
           </div>
@@ -776,7 +779,7 @@ const RepairRequests = () => {
 
         <section className={`${CARD} min-w-0 overflow-hidden`}>
           <div className="nb-gray nb-line flex flex-wrap items-center gap-2.5 border-b-2 p-3 sm:p-4">
-            <div className="group relative min-w-[220px] flex-1">
+            <div className="relative min-w-[220px] flex-1">
               <FiSearch className="nb-muted pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2" size={16} aria-hidden="true" />
               <input
                 type="search"
@@ -831,7 +834,7 @@ const RepairRequests = () => {
                 ) : paginated.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-6 py-14">
-                      <EmptyState3D kind="box" title={t.empty.title} subtitle={t.empty.sub} darkMode={darkMode} />
+                      <EmptyState title={t.empty.title} subtitle={t.empty.sub} />
                     </td>
                   </tr>
                 ) : (

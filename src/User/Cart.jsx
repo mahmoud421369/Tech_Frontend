@@ -1,17 +1,17 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, useId, memo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, memo } from 'react';
 import {
-  FiShoppingCart, FiTruck, FiTrash2, FiChevronDown, FiCheck, FiMapPin, FiPackage, FiArrowLeft, FiLock, FiShield, FiMinus, FiPlus, FiZap, FiClock,
+  FiShoppingCart, FiTruck, FiTrash2, FiChevronDown, FiCheck, FiMapPin, FiPackage, FiArrowLeft, FiLock, FiShield, FiMinus, FiPlus, FiClock, FiRefreshCw,
 } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { gsap } from 'gsap';
+import Lenis from 'lenis';
 import api from '../common/api/api';
 import queryClient from '../common/utils/queryClient';
 import useAuthStore from '../common/store/Auth';
-import { markImg, isImgOk, isImgBad } from '../common/utils/imageCache';
 import { money } from '../components/user/Device3D';
-import { safeImageUrl } from '../components/user/ListingKit';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
-import { resolveImageSrc } from '../common/utils/productutils';
+import { useResolvedImage, resolveImageSrc } from '../common/utils/productutils';
 import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
@@ -27,24 +27,29 @@ const LOCAL_TEXT = {
     confirmTitle: 'Confirm your order', confirmText: 'Please review your order before placing it.',
     confirmOrder: 'Confirm order', cancel: 'Cancel', deliverTo: 'Deliver to', itemsLabel: 'Items', paymentLabel: 'Payment',
     clearCart: 'Clear cart', secureCheckout: 'Secure checkout', each: 'each', shoppingCart: 'Shopping cart',
-    fastDelivery: 'Fast delivery', estimatedDelivery: 'Estimated delivery', recommended: 'Recommended for you', viewProduct: 'View product',
+    estimatedDelivery: 'Estimated delivery', recommended: 'Recommended for you', viewProduct: 'View product',
+    cartErrorTitle: 'We could not load your cart', cartErrorText: 'Something went wrong while loading your cart. Please try again.', tryAgain: 'Try again',
+    imageUnavailable: 'Image unavailable',
   },
   ar: {
     confirmTitle: 'تأكيد طلبك', confirmText: 'يرجى مراجعة طلبك قبل إتمامه.',
     confirmOrder: 'تأكيد الطلب', cancel: 'إلغاء', deliverTo: 'التوصيل إلى', itemsLabel: 'المنتجات', paymentLabel: 'الدفع',
     clearCart: 'إفراغ السلة', secureCheckout: 'دفع آمن', each: 'للقطعة', shoppingCart: 'سلة التسوق',
-    fastDelivery: 'توصيل سريع', estimatedDelivery: 'التوصيل المتوقع', recommended: 'مقترح لك', viewProduct: 'عرض المنتج',
+    estimatedDelivery: 'التوصيل المتوقع', recommended: 'مقترح لك', viewProduct: 'عرض المنتج',
+    cartErrorTitle: 'تعذر تحميل السلة', cartErrorText: 'حدث خطأ أثناء تحميل سلتك. يرجى المحاولة مرة أخرى.', tryAgain: 'حاول مرة أخرى',
+    imageUnavailable: 'الصورة غير متاحة',
   },
   fr: {
     confirmTitle: 'Confirmer votre commande', confirmText: 'Vérifiez votre commande avant de la valider.',
     confirmOrder: 'Confirmer la commande', cancel: 'Annuler', deliverTo: 'Livrer à', itemsLabel: 'Articles', paymentLabel: 'Paiement',
     clearCart: 'Vider le panier', secureCheckout: 'Paiement sécurisé', each: 'l’unité', shoppingCart: 'Panier',
-    fastDelivery: 'Livraison rapide', estimatedDelivery: 'Livraison estimée', recommended: 'Suggestions pour vous', viewProduct: 'Voir le produit',
+    estimatedDelivery: 'Livraison estimée', recommended: 'Suggestions pour vous', viewProduct: 'Voir le produit',
+    cartErrorTitle: 'Impossible de charger votre panier', cartErrorText: 'Une erreur est survenue lors du chargement de votre panier. Veuillez réessayer.', tryAgain: 'Réessayer',
+    imageUnavailable: 'Image indisponible',
   },
 };
 const localText = (language, key) => LOCAL_TEXT[language]?.[key] || LOCAL_TEXT.en[key];
 
-// Product details route. Change this one line if your details page lives elsewhere.
 const productPath = (id) => `/devices/${encodeURIComponent(id)}`;
 
 const DATE_LOCALES = { en: 'en-GB', ar: 'ar-EG', fr: 'fr-FR' };
@@ -52,21 +57,23 @@ const DELIVERY_DAYS = 3;
 const MAX_QTY = 99;
 const MAX_PRODUCTS = 500;
 const RECOMMENDED_COUNT = 4;
-const EMPTY_LIST = [];
-const EMPTY_OBJECT = {};
-const STAGGER = Array.from({ length: 8 }, (_, i) => ({ '--i': i }));
+const PRIORITY_IMAGES = 2;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const CTRL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/g;
+const EMPTY_LIST = Object.freeze([]);
+const EMPTY_OBJECT = Object.freeze({});
+const EMPTY_SET = new Set();
 const SKELETON_ROWS = [1, 2, 3, 4];
 
-/*
-  Theme tokens mirror the Navbar:
-  light -> bar #047857, text #fff
-  dark  -> bar #022c22, text #39ff88
-*/
 const CART_CSS = `
   @font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
+  html.lenis,html.lenis body{height:auto}
+  .lenis.lenis-smooth{scroll-behavior:auto!important}
+  .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
+  .lenis.lenis-stopped{overflow:clip}
   .ct{--dx:1;--pg:#ffffff;--pgtx:#052e1e;--pgmu:rgba(5,46,30,.68);--band:#047857;--bandtx:#ffffff;--card:#ffffff;--txt:#052e1e;--mut:rgba(5,46,30,.68);--line:#e5e7eb;--bd:#000000;--shd:#000000;--soft:#f3f4f6;--acc:#059669;--ring:#000000;--ink:#000000;--sale:#c2410c;background:var(--pg);color:var(--pgtx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   .ct[dir=rtl]{--dx:-1}
-  .ct-dark{--pg:#141414;--pgtx:#ffffff;--pgmu:rgba(255,255,255,.66);--band:#022c22;--bandtx:#39ff88;--card:#1c1c1e;--txt:#ffffff;--mut:rgba(255,255,255,.66);--line:rgba(255,255,255,.16);--bd:rgba(255,255,255,.16);--shd:#0b4a35;--soft:#2a2a2e;--acc:#39ff88;--ring:#39ff88;--ink:#000000;--sale:#fdba74;color-scheme:dark}
+  .ct-dark{--pg:#141414;--pgtx:#ffffff;--pgmu:rgba(255,255,255,.66);--band:#022c22;--bandtx:#39ff88;--card:#1c1c1e;--txt:#ffffff;--mut:rgba(255,255,255,.66);--line:rgba(255,255,255,.16);--bd:rgba(255,255,255,.42);--shd:#0b4a35;--soft:#2a2a2e;--acc:#39ff88;--ring:#39ff88;--ink:#000000;--sale:#fdba74;color-scheme:dark}
   .ct[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
   .ct[lang=ar] *{letter-spacing:0!important}
   .ct button,.ct input{font-family:inherit}
@@ -76,22 +83,26 @@ const CART_CSS = `
   @keyframes ctRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes ctFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
   @keyframes ctTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+  @keyframes ctOrbit { to { stroke-dashoffset: -44; } }
   .ct-fade { animation: ctFade .14s ease-out both; }
   .ct-pop { animation: ctPop .12s ease-out both; transform-origin: top; }
   .ct-zoom { animation: ctZoom .2s cubic-bezier(.2,.8,.2,1) both; }
-  .ct-rise { animation: ctRise .22s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 24ms); }
+  .ct-rise { animation: ctRise .22s cubic-bezier(.2,.8,.2,1) both; }
   .ct-float { animation: ctFloat 3.2s ease-in-out infinite; }
   .ct-float-2 { animation: ctFloat 4s ease-in-out .6s infinite; }
+  .ct-float-3 { animation: ctFloat 3.6s ease-in-out 1.1s infinite; }
   .ct-twinkle { animation: ctTwinkle 2s ease-in-out infinite; }
+  .ct-orbit { animation: ctOrbit 6s linear infinite; }
   .ct-sb { scrollbar-width: thin; scrollbar-color: var(--acc) var(--soft); }
   @media (prefers-reduced-motion: reduce) {
-    .ct-fade, .ct-pop, .ct-zoom, .ct-rise, .ct-float, .ct-float-2, .ct-twinkle { animation: none; }
+    .ct-fade, .ct-pop, .ct-zoom, .ct-rise, .ct-float, .ct-float-2, .ct-float-3, .ct-twinkle, .ct-orbit { animation: none; }
   }
 `;
 
 let cartStylesInjected = false;
 const injectCartStylesOnce = () => {
   if (cartStylesInjected || typeof document === 'undefined') return;
+  if (document.head.querySelector('style[data-cart-styles]')) { cartStylesInjected = true; return; }
   const tag = document.createElement('style');
   tag.setAttribute('data-cart-styles', 'true');
   tag.textContent = `${EXTRAS_CSS}${CART_CSS}`;
@@ -110,16 +121,15 @@ const BTN =
 const BTN_ACCENT = `${BTN} border-[3px] border-black bg-[#39ff88] text-emerald-950 ${SH(3)} hover:bg-[#7dffb0]`;
 const BTN_PLAIN = `${BTN} border-2 border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH(2)} hover:bg-[color:var(--soft)]`;
 
-const CARD = `rounded-2xl border-[3px] border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH(4)}`;
-// Transparent container (no fill) used by the summary and recommended sections.
-const PLAIN = 'rounded-2xl border-[3px] border-[color:var(--bd)] text-[color:var(--pgtx)]';
-// Separated header block, same colour as the Navbar.
-const HEAD = 'rounded-xl border-2 border-black bg-[color:var(--band)] text-[color:var(--bandtx)]';
-const HEAD_PILL = 'inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-white px-3 py-1 text-xs font-extrabold text-emerald-950 sm:text-sm';
+const CARD = `rounded-2xl border-[3px] border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH(4)}`;
+const CARD_INNER = `rounded-2xl border-[3px] border-dotted border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH(4)}`;
+const PLAIN = 'rounded-2xl border-[3px] border-solid border-[color:var(--bd)] text-[color:var(--pgtx)]';
+const HEAD = 'rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-transparent text-[color:var(--txt)]';
+const DOTTED_ROW = 'rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-transparent';
 
-const TILE = 'flex flex-shrink-0 items-center justify-center rounded-lg border-2 border-black bg-[#39ff88] text-emerald-950';
+const TILE = 'flex flex-shrink-0 items-center justify-center rounded-lg border-2 border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--acc)]';
 
-const cleanText = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+const cleanText = (v, max = 120) => String(v ?? '').normalize('NFKC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const round2 = (n) => Math.round(n * 100) / 100;
 const toMoney = (v) => {
   const n = Number(v);
@@ -146,38 +156,145 @@ const friendlyError = (err, fallback) => {
   return raw;
 };
 
+const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let lenisInstance = null;
+
+const useLenis = () => {
+  useEffect(() => {
+    if (prefersReduced()) return undefined;
+    const lenis = new Lenis({
+      duration: 1.1,
+      easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
+      smoothWheel: true,
+      wheelMultiplier: 1,
+      touchMultiplier: 1.4,
+    });
+    lenisInstance = lenis;
+    const tick = (time) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+    return () => {
+      gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
+      lenis.destroy();
+      if (lenisInstance === lenis) lenisInstance = null;
+    };
+  }, []);
+};
+
+const useLenisLock = (locked) => {
+  useEffect(() => {
+    if (!lenisInstance) return undefined;
+    if (locked) lenisInstance.stop();
+    else lenisInstance.start();
+    return () => { lenisInstance?.start(); };
+  }, [locked]);
+};
+
+const scrollToTopNow = () => {
+  if (lenisInstance) lenisInstance.scrollTo(0, { immediate: true, force: true });
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+};
+
+const useStagger = (key) => {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || prefersReduced()) return undefined;
+    const items = Array.from(el.children);
+    if (!items.length) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        items,
+        { autoAlpha: 0, y: 24 },
+        { autoAlpha: 1, y: 0, duration: 0.55, stagger: 0.07, ease: 'power3.out', clearProps: 'opacity,visibility,transform' },
+      );
+    }, el);
+    return () => ctx.revert();
+  }, [key]);
+  return ref;
+};
+
 const cartKeyFor = (userId) => ['cartItems', userId ?? 'anon'];
 const addrKeyFor = (userId) => ['addresses', userId ?? 'anon'];
 
-const IMAGE_FIELDS = ['imageUrl', 'productImageUrl', 'productImage', 'image', 'thumbnailUrl', 'imagePath'];
-const OLD_PRICE_FIELDS = ['originalPrice', 'oldPrice', 'compareAtPrice', 'listPrice'];
-const ABSOLUTE_HTTP = /^https?:\/\//i;
-const isSafeSrc = (v) => ABSOLUTE_HTTP.test(v) || (v.startsWith('/') && !v.startsWith('//'));
+const UNSAFE_SCHEME = /^\s*(javascript|data|blob|vbscript|file):/i;
 
-const toSafeSrc = (value) => {
-  const raw = typeof value === 'string' ? value.trim() : '';
-  if (!raw || raw.length > 2048 || raw.includes('..') || /[\u0000-\u001f]/.test(raw)) return null;
-  const direct = safeImageUrl(raw);
-  if (direct && isSafeSrc(String(direct))) return String(direct);
-  const path = ABSOLUTE_HTTP.test(raw) || raw.startsWith('/') ? raw : `/${raw}`;
-  const resolved = resolveImageSrc(path) || path;
-  return isSafeSrc(String(resolved)) ? String(resolved) : null;
+const imageValue = (i) => {
+  if (typeof i === 'string') return i;
+  if (!i || typeof i !== 'object') return '';
+  const v = i.url || i.imageUrl || i.path || i.src || i.location || i.fileName || i.name || '';
+  return typeof v === 'string' ? v : '';
 };
 
-const pickImage = (item) => {
-  const nested = item?.product || EMPTY_OBJECT;
-  const arrays = [item?.imageUrls, nested.imageUrls].find(Array.isArray) || EMPTY_LIST;
-  const candidates = [
-    ...IMAGE_FIELDS.map((k) => item?.[k]),
-    ...IMAGE_FIELDS.map((k) => nested[k]),
-    ...arrays,
-  ];
-  for (const c of candidates) {
-    const src = toSafeSrc(c);
-    if (src) return src;
+const cleanImage = (v) => {
+  let s = imageValue(v);
+  if (typeof s !== 'string') return '';
+  s = s.trim().replace(/^["']+|["']+$/g, '');
+  if (!s || s.length > 2048 || /[\u0000-\u001f\u007f<>`]/.test(s)) return '';
+  if (/^https?%3A/i.test(s)) {
+    try { s = decodeURIComponent(s); } catch { return ''; }
   }
-  return null;
+  s = s.replace(/(https?:)\/+(?=[^/])/i, '$1//');
+  const at = s.search(/https?:\/\//i);
+  if (at > 0) s = s.slice(at);
+  else if (s.startsWith('//')) s = `https:${s}`;
+  return UNSAFE_SCHEME.test(s) ? '' : s;
 };
+
+const safeImgSrc = (value) => {
+  if (typeof value !== 'string') return '';
+  const s = value.trim();
+  if (!s || s.startsWith('//') || s.length > 4096) return '';
+  if (s.startsWith('blob:')) return s;
+  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(s)) return s;
+  if (typeof window === 'undefined') return '';
+  try {
+    const u = new URL(s, window.location.origin);
+    if (u.username || u.password) return '';
+    if (u.protocol === 'https:') return s;
+    if (u.protocol !== 'http:') return '';
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+    if (window.location.protocol === 'https:' && !local) return u.href.replace(/^http:/, 'https:');
+    return s;
+  } catch {
+    return '';
+  }
+};
+
+const COVER_KEYS = [
+  'imageUrl', 'imagePath', 'image', 'imageName', 'imageFileName', 'image_url', 'imageURL',
+  'mainImage', 'primaryImage', 'coverImage', 'cover', 'thumbnail', 'thumbnailUrl', 'thumb', 'photo', 'picture', 'img',
+  'productImageUrl', 'productImage',
+];
+const LIST_KEYS = ['images', 'imageUrls', 'gallery', 'photos', 'pictures', 'imagePaths'];
+const OLD_PRICE_FIELDS = ['originalPrice', 'oldPrice', 'compareAtPrice', 'listPrice'];
+
+const firstFromList = (list) => {
+  if (!Array.isArray(list)) return '';
+  const max = Math.min(list.length, 6);
+  for (let i = 0; i < max; i += 1) {
+    const v = cleanImage(list[i]);
+    if (v) return v;
+  }
+  return '';
+};
+
+const pickCover = (p) => {
+  if (!p || typeof p !== 'object') return '';
+  for (const k of COVER_KEYS) {
+    const v = cleanImage(p[k]);
+    if (v) return v;
+  }
+  for (const k of LIST_KEYS) {
+    const v = firstFromList(p[k]);
+    if (v) return v;
+  }
+  return '';
+};
+
+const pickImage = (item) => pickCover(item) || pickCover(item?.product) || '';
 
 const pickOldPrice = (item) => {
   const nested = item?.product || EMPTY_OBJECT;
@@ -195,7 +312,7 @@ const productIdOf = (item) => {
 
 const normalizeCart = (items) =>
   (Array.isArray(items) ? items : [])
-    .filter((i) => i && i.id != null)
+    .filter((i) => i && i.id != null && ID_RE.test(String(i.id)))
     .map((i) => {
       const price = toMoney(i.productPrice ?? i.product?.price);
       const oldPrice = pickOldPrice(i);
@@ -211,7 +328,7 @@ const normalizeCart = (items) =>
 
 const normalizeAddresses = (list) =>
   (Array.isArray(list) ? list : [])
-    .filter((a) => a && a.id != null)
+    .filter((a) => a && a.id != null && ID_RE.test(String(a.id)))
     .map((a) => ({ ...a, street: cleanText(a.street, 120), city: cleanText(a.city, 60) }));
 
 const fetchCart = async ({ signal }) => {
@@ -229,12 +346,12 @@ const fetchProducts = async ({ signal }) => {
   const out = [];
   for (const p of list) {
     if (out.length >= MAX_PRODUCTS) break;
-    if (!p || p.id == null) continue;
+    if (!p || p.id == null || !ID_RE.test(String(p.id))) continue;
     out.push({
       id: String(p.id),
       name: cleanText(p.name, 160),
       price: toMoney(p.price),
-      img: toSafeSrc(p.imageUrl),
+      img: pickCover(p),
     });
   }
   return out;
@@ -247,244 +364,202 @@ export function prefetchCart(token) {
   queryClient.prefetchQuery({ queryKey: addrKeyFor(state.userId), queryFn: fetchAddresses, staleTime: 5 * 60 * 1000 });
 }
 
-const AMBER = '#fbbf24';
-const ORANGE = '#fb923c';
-const MINT = '#6ee7b7';
-const EMERALD = '#10b981';
-
-const ArtBackdrop = () => (
-  <>
-    <circle cx="130" cy="96" r="80" fill="none" stroke="var(--acc)" strokeWidth="2" strokeDasharray="5 6" opacity=".7" />
-    <ellipse cx="130" cy="180" rx="84" ry="8" fill="var(--soft)" />
-  </>
-);
-const Sparkle = ({ x, y, s = 6, className = '' }) => (
-  <path className={className} d={`M${x} ${y - s}V${y + s}M${x - s} ${y}H${x + s}`} stroke="var(--acc)" strokeWidth="3" strokeLinecap="square" />
-);
-const Wrench = ({ x, y, rot = 0 }) => (
-  <g transform={`translate(${x} ${y}) rotate(${rot})`} stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round">
-    <rect x="-4" y="-2" width="8" height="34" fill={AMBER} />
-    <circle cx="0" cy="-8" r="10" fill={AMBER} />
-    <rect x="-3.5" y="-20" width="7" height="12" fill="var(--card)" stroke="none" />
-    <circle cx="0" cy="30" r="3" fill="var(--card)" />
-  </g>
-);
-const Bag = ({ x, y, w = 36, h = 42, fill }) => (
-  <g stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round">
-    <path d={`M${x + w * 0.3} ${y} v-8 a${w * 0.2} ${w * 0.2} 0 0 1 ${w * 0.4} 0 v8`} fill="none" />
-    <rect x={x} y={y} width={w} height={h} fill={fill} />
-    <rect x={x} y={y} width={w} height="6" fill="var(--card)" opacity=".35" stroke="none" />
-  </g>
-);
-const Phone = ({ x, y, w = 32, h = 56, screen = 'var(--acc)' }) => (
-  <g stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round">
-    <rect x={x} y={y} width={w} height={h} rx="6" fill="var(--card)" />
-    <rect x={x + 4} y={y + 7} width={w - 8} height={h - 16} rx="2" fill={screen} stroke="none" />
-    <circle cx={x + w / 2} cy={y + h - 5} r="1.6" fill="var(--ink)" stroke="none" />
-  </g>
-);
-const Laptop = ({ x, y }) => (
-  <g stroke="var(--ink)" strokeWidth="2.5" strokeLinejoin="round">
-    <rect x={x} y={y} width="52" height="34" rx="3" fill="var(--card)" />
-    <rect x={x + 5} y={y + 5} width="42" height="24" fill={MINT} stroke="none" />
-    <path d={`M${x - 6} ${y + 34} H${x + 58} L${x + 54} ${y + 40} H${x - 2} Z`} fill={EMERALD} />
-  </g>
-);
-const Gear = ({ x, y, r = 11, className = '' }) => (
-  <g className={className}>
-    <circle cx={x} cy={y} r={r} fill="none" stroke={EMERALD} strokeWidth="6" strokeDasharray="5 4.2" />
-    <circle cx={x} cy={y} r={r - 3} fill={EMERALD} stroke="var(--ink)" strokeWidth="2.5" />
-    <circle cx={x} cy={y} r="3.5" fill="var(--card)" stroke="var(--ink)" strokeWidth="2" />
+const Sparkle = ({ x, y, s = 1, delay = 0, fill = '#39ff88' }) => (
+  <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <path
+      className="ct-twinkle" style={{ animationDelay: `${delay}s` }}
+      d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z"
+      fill={fill} stroke="var(--txt)" strokeWidth="1.6" strokeLinejoin="round"
+    />
   </g>
 );
 
-const EmptyCartArt = memo(() => (
-  <svg viewBox="0 0 260 200" className="h-44 w-60 sm:h-48 sm:w-64" role="img" aria-hidden="true" focusable="false">
-    <ArtBackdrop />
-    <Sparkle x={36} y={52} className="ct-twinkle" />
-    <Sparkle x={228} y={120} s={5} className="ct-twinkle" />
-    <circle cx="214" cy="46" r="4" fill={AMBER} className="ct-twinkle" />
-    <circle cx="48" cy="150" r="3.5" fill={ORANGE} />
-
-    <g className="ct-float-2"><Gear x={46} y={92} /></g>
-    <g className="ct-float"><Wrench x={214} y={72} rot={35} /></g>
-
-    <Phone x={112} y={44} />
-    <Laptop x={150} y={52} />
-
-    <g stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M62 58 H80 L94 134 H178" fill="none" />
-      <path d="M84 82 H204 L192 128 H96 Z" fill="var(--card)" />
-      <path d="M100 82 L106 128 M124 82 L128 128 M148 82 L150 128 M172 82 L172 128" stroke="var(--acc)" strokeWidth="2.5" fill="none" />
-      <circle cx="108" cy="150" r="10" fill="#39ff88" />
-      <circle cx="172" cy="150" r="10" fill="#39ff88" />
-      <circle cx="108" cy="150" r="3" fill="var(--card)" strokeWidth="2" />
-      <circle cx="172" cy="150" r="3" fill="var(--card)" strokeWidth="2" />
-    </g>
-
-    <Bag x={30} y={128} w={34} h={42} fill={EMERALD} />
-    <Bag x={64} y={142} w={28} h={28} fill={AMBER} />
+const ArtFrame = ({ children }) => (
+  <svg viewBox="0 0 240 200" className="h-44 w-auto max-w-full sm:h-52" role="img" aria-hidden="true" focusable="false">
+    <circle cx="120" cy="96" r="80" fill="var(--soft)" />
+    <circle cx="120" cy="96" r="58" fill="none" stroke="var(--acc)" strokeOpacity=".5" strokeWidth="2" strokeDasharray="4 7" />
+    <ellipse cx="120" cy="178" rx="58" ry="7" fill="var(--txt)" opacity=".12" />
+    <Sparkle x={44} y={62} />
+    <Sparkle x={198} y={48} s={0.7} delay={0.8} fill="var(--card)" />
+    <Sparkle x={204} y={134} s={0.9} delay={1.4} />
+    <circle cx="38" cy="130" r="5" fill="var(--card)" stroke="var(--txt)" strokeWidth="2" />
+    {children}
   </svg>
-));
+);
 
-const SuccessArt = memo(() => (
-  <svg viewBox="0 0 260 200" className="h-44 w-60 sm:h-48 sm:w-64" role="img" aria-hidden="true" focusable="false">
-    <ArtBackdrop />
-    <Sparkle x={34} y={60} className="ct-twinkle" />
-    <Sparkle x={232} y={64} s={7} className="ct-twinkle" />
-    <Sparkle x={216} y={146} s={5} className="ct-twinkle" />
-    <circle cx="54" cy="34" r="4" fill={ORANGE} className="ct-twinkle" />
-    <circle cx="196" cy="26" r="3.5" fill={MINT} className="ct-twinkle" />
-    <rect x="26" y="108" width="7" height="7" fill={AMBER} transform="rotate(20 29 111)" />
-    <rect x="236" y="100" width="7" height="7" fill={EMERALD} transform="rotate(-15 239 103)" />
-
-    <g className="ct-float-2"><Gear x={50} y={96} r={10} /></g>
-    <g className="ct-float"><Wrench x={216} y={92} rot={-30} /></g>
-
-    <g stroke="var(--ink)" strokeWidth="3" strokeLinejoin="round">
-      <rect x="80" y="92" width="100" height="74" fill="var(--card)" />
-      <rect x="72" y="76" width="116" height="20" fill="var(--soft)" />
-      <rect x="120" y="76" width="20" height="90" fill={AMBER} />
-      <path d="M130 76 C112 56 96 62 104 72 C110 80 126 76 130 76 Z M130 76 C148 56 164 62 156 72 C150 80 134 76 130 76 Z" fill={AMBER} strokeWidth="2.5" />
-    </g>
-    <Phone x={92} y={110} w={22} h={38} screen={MINT} />
-
-    <g className="ct-float">
-      <circle cx="176" cy="66" r="24" fill="#39ff88" stroke="var(--ink)" strokeWidth="3" />
-      <path d="M164 66 L173 75 L189 57" fill="none" stroke="#022c22" strokeWidth="5" strokeLinecap="square" />
-    </g>
-
-    <Bag x={192} y={134} w={32} h={36} fill={ORANGE} />
-    <Bag x={34} y={138} w={30} h={32} fill={EMERALD} />
-  </svg>
-));
-
-const ART_COLORS = {
-  light: { bd: ['#FFFFFF', '#D1D5DB'], sd: ['#34D399', '#047857'], sc: ['#6EE7B7', '#059669'] },
-  dark: { bd: ['#4B4B4B', '#2C2C2C'], sd: ['#39FF88', '#17C964'], sc: ['#1F1F1F', '#0F0F0F'] },
-};
-
-const DEVICE_KINDS = [
-  ['laptop', /laptop|notebook|macbook|computer|pc\b/i],
-  ['tablet', /tablet|ipad|tab\b/i],
-  ['watch', /watch|band|wearable/i],
-  ['audio', /head|ear|airpod|speaker|audio|buds/i],
-];
-const kindOf = (text) => (DEVICE_KINDS.find(([, re]) => re.test(text)) || ['phone'])[0];
-
-const ProductFallbackArt = memo(({ name, darkMode }) => {
-  const p = useId().replace(/:/g, '');
-  const c = ART_COLORS[darkMode ? 'dark' : 'light'];
-  const kind = kindOf(String(name || ''));
-  const body = `url(#${p}bd)`;
-  const side = `url(#${p}sd)`;
-  const screen = `url(#${p}sc)`;
-  const neon = darkMode ? '#39FF88' : '#34D399';
+const EmptyCartArt = memo(() => {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const body = `${uid}body`;
+  const glow = `${uid}glow`;
+  const shine = `${uid}shine`;
   return (
-    <svg viewBox="0 0 200 150" className="h-full w-full p-2" role="img" aria-label={name || ''} focusable="false">
+    <svg viewBox="0 0 280 220" className="h-48 w-auto max-w-full sm:h-60" role="img" aria-hidden="true" focusable="false">
       <defs>
-        <linearGradient id={`${p}bd`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c.bd[0]} /><stop offset="1" stopColor={c.bd[1]} /></linearGradient>
-        <linearGradient id={`${p}sd`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c.sd[0]} /><stop offset="1" stopColor={c.sd[1]} /></linearGradient>
-        <linearGradient id={`${p}sc`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c.sc[0]} /><stop offset="1" stopColor={c.sc[1]} /></linearGradient>
+        <linearGradient id={body} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#b6ffd2" />
+          <stop offset="0.55" stopColor="#39ff88" />
+          <stop offset="1" stopColor="#059669" />
+        </linearGradient>
+        <radialGradient id={glow} cx="50%" cy="50%" r="50%">
+          <stop offset="0" stopColor="#39ff88" stopOpacity=".38" />
+          <stop offset="1" stopColor="#39ff88" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={shine} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" stopOpacity=".75" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
       </defs>
-      <ellipse cx="100" cy="132" rx="62" ry="8" fill={darkMode ? '#000' : '#064E3B'} opacity={darkMode ? 0.4 : 0.16} />
-      {kind === 'phone' && (
-        <g transform="translate(70 14)">
-          <rect x="6" y="7" width="60" height="108" rx="13" fill={side} />
-          <rect width="60" height="108" rx="13" fill={body} />
-          <rect x="4" y="4" width="52" height="100" rx="10" fill={screen} />
-          <rect x="22" y="8" width="16" height="4" rx="2" fill="#022C22" />
-          <rect x="12" y="24" width="36" height="7" rx="3.5" fill={darkMode ? neon : '#fff'} opacity="0.9" />
-          <rect x="12" y="62" width="36" height="28" rx="8" fill="#fff" opacity="0.25" />
+
+      <circle cx="140" cy="108" r="104" fill={`url(#${glow})`} />
+      <circle cx="140" cy="108" r="86" fill="var(--soft)" />
+      <circle className="ct-orbit" cx="140" cy="108" r="70" fill="none" stroke="var(--acc)" strokeOpacity=".7" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="1 10" />
+      <ellipse cx="144" cy="198" rx="74" ry="8" fill="var(--txt)" opacity=".12" />
+
+      <g className="ct-float-3">
+        <g transform="rotate(-12 58 84)">
+          <rect x="34" y="52" width="50" height="66" rx="12" fill="var(--card)" stroke="var(--txt)" strokeWidth="3" />
+          <rect x="42" y="62" width="34" height="38" rx="6" fill="var(--soft)" />
+          <path d="M48 90 L56 80 L62 87 L68 78 L72 90 Z" fill="var(--acc)" opacity=".8" />
+          <circle cx="51" cy="69" r="3" fill="#39ff88" stroke="var(--txt)" strokeWidth="1.5" />
+          <rect x="49" y="105" width="20" height="4" rx="2" fill="var(--txt)" opacity=".55" />
         </g>
-      )}
-      {kind === 'laptop' && (
-        <g transform="translate(34 24)">
-          <rect x="5" y="6" width="126" height="78" rx="9" fill={side} />
-          <rect width="126" height="78" rx="9" fill={body} />
-          <rect x="5" y="5" width="116" height="68" rx="6" fill={screen} />
-          <rect x="14" y="14" width="46" height="7" rx="3.5" fill={darkMode ? neon : '#fff'} opacity="0.9" />
-          <rect x="-10" y="84" width="146" height="12" rx="6" fill={body} />
-          <rect x="52" y="84" width="22" height="4" rx="2" fill={darkMode ? neon : '#6EE7B7'} />
+      </g>
+
+      <g className="ct-float">
+        <g transform="rotate(10 224 70)">
+          <rect x="198" y="38" width="52" height="64" rx="12" fill="var(--card)" stroke="var(--txt)" strokeWidth="3" />
+          <rect x="212" y="52" width="24" height="24" rx="5" fill="#39ff88" stroke="var(--txt)" strokeWidth="2.5" />
+          <path d="M217 47 V52 M224 47 V52 M231 47 V52 M217 76 V81 M224 76 V81 M231 76 V81 M207 58 H212 M207 66 H212 M236 58 H241 M236 66 H241" stroke="var(--txt)" strokeWidth="2" strokeLinecap="round" />
+          <rect x="208" y="88" width="32" height="4" rx="2" fill="var(--txt)" opacity=".55" />
         </g>
-      )}
-      {kind === 'tablet' && (
-        <g transform="translate(46 18)">
-          <rect x="6" y="6" width="100" height="100" rx="14" fill={side} />
-          <rect width="100" height="100" rx="14" fill={body} />
-          <rect x="5" y="5" width="90" height="90" rx="10" fill={screen} />
-          <rect x="16" y="18" width="40" height="8" rx="4" fill={darkMode ? neon : '#fff'} opacity="0.9" />
-          <rect x="16" y="56" width="26" height="24" rx="6" fill="#fff" opacity="0.25" />
-        </g>
-      )}
-      {kind === 'watch' && (
-        <g transform="translate(70 6)">
-          <rect x="14" y="0" width="32" height="30" rx="6" fill={side} />
-          <rect x="14" y="94" width="32" height="30" rx="6" fill={side} />
-          <rect y="0" width="56" height="62" rx="18" fill={body} />
-          <rect x="5" y="5" width="46" height="52" rx="13" fill={screen} />
-          <circle cx="28" cy="31" r="13" fill="none" stroke={darkMode ? neon : '#fff'} strokeWidth="3" opacity="0.9" />
-        </g>
-      )}
-      {kind === 'audio' && (
-        <g transform="translate(40 14)">
-          <path d="M12 66V50a48 48 0 0196 0v16" fill="none" stroke={body} strokeWidth="8" strokeLinecap="round" />
-          <rect x="-3" y="58" width="26" height="46" rx="12" fill={body} />
-          <rect x="3" y="70" width="14" height="30" rx="7" fill={screen} />
-          <rect x="97" y="58" width="26" height="46" rx="12" fill={body} />
-          <rect x="103" y="70" width="14" height="30" rx="7" fill={screen} />
-        </g>
-      )}
+      </g>
+
+      <g className="ct-float-2">
+        <path d="M70 70 H92 L106 146 H206" fill="none" stroke="var(--txt)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M96 94 H214 Q222 94 220 102 L206 140 Q204 146 198 146 H112 Q106 146 104 140 Z" fill={`url(#${body})`} stroke="var(--txt)" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M104 100 H212 Q216 100 215 104 L211 114 H108 Z" fill={`url(#${shine})`} opacity=".7" />
+        <path d="M130 100 L134 142 M158 100 L158 142 M186 100 L182 142" stroke="var(--txt)" strokeOpacity=".28" strokeWidth="2.5" strokeLinecap="round" />
+        <circle cx="122" cy="170" r="13" fill="var(--card)" stroke="var(--txt)" strokeWidth="4" />
+        <circle cx="122" cy="170" r="4.5" fill="#39ff88" stroke="var(--txt)" strokeWidth="2" />
+        <circle cx="190" cy="170" r="13" fill="var(--card)" stroke="var(--txt)" strokeWidth="4" />
+        <circle cx="190" cy="170" r="4.5" fill="#39ff88" stroke="var(--txt)" strokeWidth="2" />
+      </g>
+
+      <g className="ct-float">
+        <circle cx="158" cy="58" r="17" fill="var(--card)" stroke="var(--txt)" strokeWidth="3.5" strokeDasharray="3 5" />
+        <path d="M158 49 V67 M149 58 H167" stroke="var(--acc)" strokeWidth="4.5" strokeLinecap="round" />
+      </g>
+
+      <g transform="translate(26 150) scale(.8)">
+        <path className="ct-twinkle" d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z" fill="#39ff88" stroke="var(--txt)" strokeWidth="1.8" strokeLinejoin="round" />
+      </g>
+      <g transform="translate(252 150) scale(.65)">
+        <path className="ct-twinkle" style={{ animationDelay: '.9s' }} d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z" fill="var(--card)" stroke="var(--txt)" strokeWidth="1.8" strokeLinejoin="round" />
+      </g>
+      <circle cx="40" cy="30" r="4" fill="var(--card)" stroke="var(--txt)" strokeWidth="2" />
+      <circle cx="262" cy="104" r="3.5" fill="#39ff88" stroke="var(--txt)" strokeWidth="2" />
     </svg>
   );
 });
 
-const ProductThumb = memo(({ src, name, darkMode, ratio = 'aspect-[4/3]' }) => {
-  const imgRef = useRef(null);
-  const [failed, setFailed] = useState(() => isImgBad(src));
-  const [loaded, setLoaded] = useState(() => isImgOk(src));
+const SuccessArt = memo(() => (
+  <ArtFrame>
+    <g className="ct-float-2" stroke="var(--txt)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+      <rect x="78" y="98" width="84" height="62" rx="6" fill="var(--card)" />
+      <rect x="70" y="82" width="100" height="22" rx="6" fill="var(--soft)" />
+      <rect x="112" y="82" width="16" height="78" fill="#39ff88" />
+      <path d="M120 82 C104 62 88 70 98 80 C104 86 118 82 120 82 Z M120 82 C136 62 152 70 142 80 C136 86 122 82 120 82 Z" fill="#39ff88" strokeWidth="3" />
+    </g>
+    <g className="ct-float">
+      <circle cx="172" cy="68" r="26" fill="#39ff88" stroke="var(--txt)" strokeWidth="4" />
+      <path d="M160 68 L169 77 L185 58" fill="none" stroke="#022c22" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  </ArtFrame>
+));
 
-  useEffect(() => {
-    setFailed(isImgBad(src));
-    setLoaded(isImgOk(src));
-  }, [src]);
+const ErrorArt = memo(() => (
+  <ArtFrame>
+    <g className="ct-float">
+      <path d="M120 48 L176 146 H64 Z" fill="var(--card)" stroke="var(--txt)" strokeWidth="4" strokeLinejoin="round" />
+      <path d="M120 68 L162 140 H78 Z" fill="#39ff88" opacity=".45" />
+      <path d="M120 88 V114" stroke="var(--txt)" strokeWidth="7" strokeLinecap="round" />
+      <circle cx="120" cy="128" r="4.5" fill="var(--txt)" />
+      <path d="M48 100 a14 14 0 0 1 14 -14 M42 110 a24 24 0 0 1 20 -24" fill="none" stroke="var(--sale)" strokeWidth="3" strokeLinecap="round" opacity=".8" />
+      <path d="M192 100 a14 14 0 0 0 -14 -14 M198 110 a24 24 0 0 0 -20 -24" fill="none" stroke="var(--sale)" strokeWidth="3" strokeLinecap="round" opacity=".8" />
+    </g>
+  </ArtFrame>
+));
+
+const ProductFallbackArt = memo(({ name, darkMode }) => (
+  <svg viewBox="0 0 200 150" className="h-full w-full p-3" role="img" aria-label={name || ''} focusable="false">
+    <rect x="46" y="26" width="108" height="86" rx="16" fill="none" stroke="var(--mut)" strokeOpacity=".5" strokeWidth="2" strokeDasharray="4 6" transform="translate(7 7)" />
+    <rect x="46" y="26" width="108" height="86" rx="16" fill="var(--card)" stroke="var(--txt)" strokeWidth="3" />
+    <circle cx="76" cy="52" r="9" fill={darkMode ? '#fde68a' : '#fcd34d'} stroke="var(--txt)" strokeWidth="2.5" />
+    <path d="M47 98 L78 68 L98 88 L120 60 L153 98 Q153 112 137 112 H63 Q47 112 47 98 Z" fill="var(--soft)" stroke="var(--txt)" strokeWidth="3" strokeLinejoin="round" />
+    <path d="M110 70 L120 60 L130 72" fill="none" stroke="var(--mut)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" opacity=".6" />
+    <circle cx="150" cy="106" r="17" fill="var(--card)" stroke="var(--txt)" strokeWidth="3" />
+    <path d="M150 98 V107" stroke="var(--txt)" strokeWidth="3.5" strokeLinecap="round" />
+    <circle cx="150" cy="113" r="2.2" fill="var(--txt)" />
+    <path d="M30 44 V56 M24 50 H36" stroke="var(--acc)" strokeWidth="3" strokeLinecap="round" />
+    <path d="M172 34 V42 M168 38 H176" stroke="var(--acc)" strokeWidth="2.5" strokeLinecap="round" />
+    <circle cx="36" cy="108" r="3.5" fill="none" stroke="var(--mut)" strokeWidth="2" />
+  </svg>
+));
+
+const ProductThumb = memo(({ raw, name, darkMode, priority = false, ratio = 'aspect-[4/3]' }) => {
+  const { src: hookSrc, failed, onError: hookError } = useResolvedImage(raw);
+  const direct = useMemo(() => {
+    if (!raw || typeof raw !== 'string') return '';
+    const path = /^(https?:)?\/\//i.test(raw) || raw.startsWith('/') || raw.startsWith('blob:') ? raw : `/${raw}`;
+    try { return String(resolveImageSrc(path) || path); } catch { return ''; }
+  }, [raw]);
+  const usingDirect = !hookSrc;
+  const src = useMemo(() => safeImgSrc(hookSrc || direct), [hookSrc, direct]);
+  const [directBad, setDirectBad] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef(null);
+
+  useEffect(() => { setDirectBad(false); }, [raw]);
+  useEffect(() => { setLoaded(false); }, [src]);
 
   useEffect(() => {
     const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      markImg(src, 'ok');
-      setLoaded(true);
-    }
-  }, [src, failed]);
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
+  }, [src]);
 
-  const handleError = useCallback(() => { markImg(src, 'bad'); setFailed(true); }, [src]);
-  const handleLoad = useCallback(() => { markImg(src, 'ok'); setLoaded(true); }, [src]);
-  const showImage = !!src && !failed;
+  const handleLoad = useCallback(() => setLoaded(true), []);
+  const handleError = useCallback((e) => {
+    if (usingDirect) setDirectBad(true);
+    else hookError?.(e);
+  }, [usingDirect, hookError]);
+  const showArt = !src || (usingDirect ? directBad : failed);
 
   return (
     <div className={`relative w-full overflow-hidden bg-white [contain:layout_paint] ${ratio}`}>
-      {showImage ? (
+      {showArt ? (
+        <div className="absolute inset-0 bg-[color:var(--soft)]">
+          <ProductFallbackArt name={name} darkMode={darkMode} />
+        </div>
+      ) : (
         <>
           {!loaded && <div aria-hidden="true" className="absolute inset-0 animate-pulse bg-black/5 motion-reduce:animate-none" />}
           <img
+            key={src}
             ref={imgRef}
             src={src}
-            alt={name}
-            width={400}
-            height={300}
-            loading="lazy"
+            alt={name || ''}
+            width={480}
+            height={384}
+            loading={priority ? 'eager' : 'lazy'}
             decoding="async"
-            fetchPriority="low"
+            fetchPriority={priority ? 'high' : 'low'}
             referrerPolicy="no-referrer"
+            draggable={false}
             onLoad={handleLoad}
             onError={handleError}
             className={`absolute inset-0 h-full w-full bg-white object-contain p-2 transition-opacity duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${loaded ? 'opacity-100' : 'opacity-0'}`}
           />
         </>
-      ) : (
-        <div className="absolute inset-0 bg-[color:var(--soft)]">
-          <ProductFallbackArt name={name} darkMode={false} />
-        </div>
       )}
     </div>
   );
@@ -535,7 +610,7 @@ const StepIndicator = memo(({ current, t }) => {
             <li className="flex items-center gap-2" aria-current={i === idx ? 'step' : undefined}>
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-extrabold transition-colors duration-150 motion-reduce:transition-none ${
-                  reached ? 'border-black bg-[#39ff88] text-emerald-950' : 'border-[color:var(--bd)] bg-[color:var(--soft)] text-[color:var(--mut)]'
+                  reached ? 'border-black bg-[#39ff88] text-emerald-950' : 'border-dotted border-[color:var(--bd)] bg-[color:var(--soft)] text-[color:var(--mut)]'
                 }`}
               >
                 {i < idx ? <FiCheck className="h-4 w-4" strokeWidth={3} /> : <s.Icon className="h-4 w-4" />}
@@ -556,22 +631,21 @@ const StepIndicator = memo(({ current, t }) => {
 
 const STEP_BTN = `${BTN} h-8 w-8 flex-shrink-0 !rounded-full text-[color:var(--txt)] hover:bg-[color:var(--soft)] active:!translate-y-0`;
 
-const CartItem = memo(({ item, index, onUpdate, onRemove, onOpen, t, viewLabel, eachLabel, deliveryLabel, busy, darkMode }) => {
-  const src = item._img;
+const CartItem = memo(({ item, priority, onUpdate, onRemove, onOpen, t, viewLabel, eachLabel, deliveryLabel, busy, darkMode }) => {
   const qty = Number(item.quantity);
   const lineTotal = round2(item.productPrice * qty);
   const oldPrice = item.productOldPrice;
   const hasDiscount = oldPrice > item.productPrice && item.productPrice > 0;
   const discountPct = hasDiscount ? Math.round((1 - item.productPrice / oldPrice) * 100) : 0;
+  const pid = productIdOf(item);
   const dec = useCallback(() => onUpdate(item.id, qty - 1), [onUpdate, item.id, qty]);
   const inc = useCallback(() => onUpdate(item.id, qty + 1), [onUpdate, item.id, qty]);
   const remove = useCallback(() => onRemove(item.id), [onRemove, item.id]);
-  const open = useCallback(() => onOpen(productIdOf(item)), [onOpen, item]);
+  const open = useCallback(() => onOpen(pid), [onOpen, pid]);
   return (
     <article
       aria-busy={busy}
-      style={STAGGER[index % STAGGER.length]}
-      className={`ct-rise flex h-full min-w-0 flex-col gap-4 p-3 transition-opacity duration-150 sm:p-4 ${CARD} ${busy ? 'opacity-60' : ''}`}
+      className={`flex h-full min-w-0 flex-col gap-4 p-3 transition-opacity duration-150 sm:p-4 ${CARD} ${busy ? 'opacity-60' : ''}`}
     >
       <div className={`${HEAD} flex items-start justify-between gap-3 px-3.5 py-3`}>
         <h2 className="line-clamp-2 min-w-0 flex-1 text-sm font-bold leading-snug">{item.productName}</h2>
@@ -580,7 +654,7 @@ const CartItem = memo(({ item, index, onUpdate, onRemove, onOpen, t, viewLabel, 
           {hasDiscount && (
             <p dir="ltr" className="mt-0.5 flex items-center justify-end gap-1.5 text-xs font-medium tabular-nums">
               <span className="line-through opacity-70">{money(round2(oldPrice * qty))}</span>
-              <span className="font-bold text-amber-200">-{discountPct}%</span>
+              <span className="font-bold text-[color:var(--sale)]">-{discountPct}%</span>
             </p>
           )}
           {qty > 1 && (
@@ -594,15 +668,15 @@ const CartItem = memo(({ item, index, onUpdate, onRemove, onOpen, t, viewLabel, 
           type="button"
           onClick={open}
           aria-label={`${viewLabel}: ${item.productName}`}
-          className={`relative h-24 w-24 flex-shrink-0 cursor-pointer self-start overflow-hidden rounded-xl border-2 border-[color:var(--bd)] bg-white sm:h-28 sm:w-28 ${FOCUS}`}
+          className={`relative h-24 w-24 flex-shrink-0 cursor-pointer self-start overflow-hidden rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-white sm:h-28 sm:w-28 ${FOCUS}`}
         >
-          <ProductThumb src={src} name={item.productName} darkMode={darkMode} ratio="aspect-square" />
+          <ProductThumb raw={item._img} name={item.productName} darkMode={darkMode} priority={priority} ratio="aspect-square" />
         </button>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <ul className="space-y-1.5 text-xs font-medium text-[color:var(--mut)]">
             {deliveryLabel && (
-              <li className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[color:var(--soft)] px-2 py-1 font-bold text-[color:var(--txt)]">
+              <li className="inline-flex max-w-full items-center gap-1.5 rounded-lg border-2 border-dotted border-[color:var(--bd)] px-2 py-1 font-bold text-[color:var(--txt)]">
                 <FiClock className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" aria-hidden="true" />
                 <span className="truncate">{deliveryLabel}</span>
               </li>
@@ -614,7 +688,7 @@ const CartItem = memo(({ item, index, onUpdate, onRemove, onOpen, t, viewLabel, 
           </ul>
 
           <div className="mt-auto flex items-center justify-between gap-2">
-            <div className="inline-flex items-center rounded-full border-2 border-[color:var(--bd)] bg-[color:var(--card)] p-0.5">
+            <div className="inline-flex items-center rounded-full border-2 border-dotted border-[color:var(--bd)] bg-[color:var(--card)] p-0.5">
               <button type="button" className={STEP_BTN} disabled={busy} onClick={dec} aria-label={qty <= 1 ? t('removeItem') : t('decreaseQuantity')}>
                 {qty <= 1 ? <FiTrash2 className="h-4 w-4 text-rose-500" aria-hidden="true" /> : <FiMinus className="h-4 w-4" aria-hidden="true" />}
               </button>
@@ -647,9 +721,9 @@ const RecommendedCard = memo(({ product, onOpen, darkMode, viewLabel }) => {
         type="button"
         onClick={open}
         aria-label={`${viewLabel}: ${product.name}`}
-        className={`group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border-2 border-[color:var(--bd)] bg-transparent text-start text-[color:var(--pgtx)] ${SH(3)} transition-[transform,box-shadow] duration-150 hover:-translate-y-px active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none ${FOCUS}`}
+        className={`group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-transparent text-start text-[color:var(--pgtx)] ${SH(3)} transition-[transform,box-shadow] duration-150 hover:-translate-y-px active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none ${FOCUS}`}
       >
-        <ProductThumb src={product.img} name={product.name} darkMode={darkMode} ratio="aspect-square" />
+        <ProductThumb raw={product.img} name={product.name} darkMode={darkMode} ratio="aspect-square" />
         <span className="flex flex-1 flex-col gap-1 p-3">
           <span className="line-clamp-2 text-xs font-semibold leading-snug sm:text-sm">{product.name}</span>
           <span dir="ltr" className="mt-auto text-sm font-extrabold tabular-nums">{money(product.price)}</span>
@@ -659,16 +733,19 @@ const RecommendedCard = memo(({ product, onOpen, darkMode, viewLabel }) => {
   );
 });
 
-const Recommended = memo(({ products, onOpen, darkMode, title, viewLabel }) => (
-  <section aria-label={title} className={`p-3 sm:p-4 ${PLAIN}`}>
-    <h2 className="mb-4 px-1 text-base font-extrabold sm:text-lg">{title}</h2>
-    <ul className="grid grid-cols-2 gap-4 px-1 pb-1 sm:grid-cols-4">
-      {products.map((p) => (
-        <RecommendedCard key={p.id} product={p} onOpen={onOpen} darkMode={darkMode} viewLabel={viewLabel} />
-      ))}
-    </ul>
-  </section>
-));
+const Recommended = memo(({ products, onOpen, darkMode, title, viewLabel }) => {
+  const listRef = useStagger(products.length);
+  return (
+    <section aria-label={title} className={`p-3 sm:p-4 ${PLAIN}`}>
+      <h2 className="mb-4 px-1 text-base font-extrabold sm:text-lg">{title}</h2>
+      <ul ref={listRef} className="grid grid-cols-2 gap-4 px-1 pb-1 sm:grid-cols-4">
+        {products.map((p) => (
+          <RecommendedCard key={p.id} product={p} onOpen={onOpen} darkMode={darkMode} viewLabel={viewLabel} />
+        ))}
+      </ul>
+    </section>
+  );
+});
 
 const ConfirmOrder = ({ address, count, total, processing, onConfirm, onCancel, labels, t }) => {
   const dialogRef = useRef(null);
@@ -715,7 +792,7 @@ const ConfirmOrder = ({ address, count, total, processing, onConfirm, onCancel, 
   ];
 
   return (
-    <div className="ct-fade fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4" onClick={backdrop}>
+    <div data-lenis-prevent className="ct-fade fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4" onClick={backdrop}>
       <div
         ref={dialogRef}
         role="alertdialog"
@@ -745,7 +822,7 @@ const ConfirmOrder = ({ address, count, total, processing, onConfirm, onCancel, 
             ))}
           </dl>
 
-          <div className="mt-4 flex items-center justify-between rounded-xl bg-[color:var(--soft)] px-3 py-2.5">
+          <div className={`${DOTTED_ROW} mt-4 flex items-center justify-between px-3 py-2.5`}>
             <span className="text-sm font-bold">{t('total')}</span>
             <span dir="ltr" className="text-xl font-extrabold tabular-nums">{money(total)}</span>
           </div>
@@ -778,7 +855,7 @@ const Summary = memo(({ step, total, originalTotal, units, itemCount, canOrder, 
     <aside aria-label={t('orderSummary')} className={`p-3 sm:p-4 lg:sticky lg:top-32 ${PLAIN}`}>
       <div className="mb-4 flex items-center justify-between gap-3 px-1">
         <h2 className="text-lg font-extrabold">{t('orderSummary')}</h2>
-        <span className="rounded-full border-2 border-black bg-white px-2.5 py-0.5 text-xs font-bold text-emerald-950">
+        <span className="rounded-full border-2 border-dotted border-[color:var(--bd)] bg-white px-2.5 py-0.5 text-xs font-bold text-emerald-950">
           <span dir="ltr">{itemCount}</span> {itemCount !== 1 ? t('items') : t('item')}
         </span>
       </div>
@@ -830,6 +907,7 @@ function CartContent({ darkMode }) {
   const viewLabel = localText(language, 'viewProduct');
   const navigate = useNavigate();
   const qc = useQueryClient();
+  useLenis();
 
   const token = useAuthStore((s) => s.accessToken);
   const userId = useAuthStore((s) => s.userId);
@@ -847,16 +925,23 @@ function CartContent({ darkMode }) {
   const qtyQueueRef = useRef(Promise.resolve());
   const dropRef = useRef(null);
   const inflightRef = useRef(new Set());
-  const [busyIds, setBusyIds] = useState(EMPTY_LIST);
+  const [busyIds, setBusyIds] = useState(EMPTY_SET);
+  useLenisLock(confirmOpen);
+
   const lock = useCallback((id) => {
     if (inflightRef.current.has(id)) return false;
     inflightRef.current.add(id);
-    setBusyIds((a) => [...a, id]);
+    setBusyIds((s) => new Set(s).add(id));
     return true;
   }, []);
   const unlock = useCallback((id) => {
     inflightRef.current.delete(id);
-    setBusyIds((a) => a.filter((x) => x !== id));
+    setBusyIds((s) => {
+      if (!s.has(id)) return s;
+      const next = new Set(s);
+      next.delete(id);
+      return next;
+    });
   }, []);
 
   const prevUserRef = useRef(userId);
@@ -872,10 +957,10 @@ function CartContent({ darkMode }) {
     submittingRef.current = false;
     setIsProcessing(false);
     inflightRef.current.clear();
-    setBusyIds(EMPTY_LIST);
+    setBusyIds(EMPTY_SET);
   }, [userId]);
 
-  const { data: rawCart = EMPTY_LIST, isLoading: isCartLoading } = useQuery({
+  const { data: rawCart = EMPTY_LIST, isLoading: isCartLoading, isError: isCartError, refetch: refetchCart } = useQuery({
     queryKey: cartKey,
     queryFn: fetchCart,
     select: normalizeCart,
@@ -901,6 +986,7 @@ function CartContent({ darkMode }) {
     queryFn: fetchProducts,
     enabled: wantsProducts,
     staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -914,7 +1000,7 @@ function CartContent({ darkMode }) {
 
   const cartItems = useMemo(() => {
     if (!needsImages) return rawCart;
-    return rawCart.map((i) => (i._img ? i : { ...i, _img: imageMap[productIdOf(i)] || null }));
+    return rawCart.map((i) => (i._img ? i : { ...i, _img: imageMap[productIdOf(i)] || '' }));
   }, [rawCart, needsImages, imageMap]);
 
   const recommended = useMemo(() => {
@@ -949,23 +1035,25 @@ function CartContent({ darkMode }) {
     if (checkoutStep === 'checkout' && !isCartLoading && cartItems.length === 0) setCheckoutStep('cart');
   }, [checkoutStep, isCartLoading, cartItems.length]);
 
-  useEffect(() => { window.scrollTo(0, 0); setConfirmOpen(false); }, [checkoutStep]);
+  useEffect(() => { scrollToTopNow(); setConfirmOpen(false); }, [checkoutStep]);
 
-  const cartTotal = useMemo(
-    () => round2(cartItems.reduce((sum, i) => sum + i.productPrice * i.quantity, 0)),
-    [cartItems],
-  );
-  const originalTotal = useMemo(
-    () => round2(cartItems.reduce((sum, i) => sum + (i.productOldPrice || i.productPrice) * i.quantity, 0)),
-    [cartItems],
-  );
-  const totalUnits = useMemo(() => cartItems.reduce((sum, i) => sum + i.quantity, 0), [cartItems]);
+  const { cartTotal, originalTotal, totalUnits } = useMemo(() => {
+    let total = 0;
+    let original = 0;
+    let units = 0;
+    for (const i of cartItems) {
+      total += i.productPrice * i.quantity;
+      original += (i.productOldPrice || i.productPrice) * i.quantity;
+      units += i.quantity;
+    }
+    return { cartTotal: round2(total), originalTotal: round2(original), totalUnits: units };
+  }, [cartItems]);
 
   useEffect(() => {
     if (!showDropdown) return undefined;
     const onDown = (e) => { if (!dropRef.current?.contains(e.target)) setShowDropdown(false); };
     const onKey = (e) => { if (e.key === 'Escape') setShowDropdown(false); };
-    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerdown', onDown, { passive: true });
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('pointerdown', onDown);
@@ -973,14 +1061,14 @@ function CartContent({ darkMode }) {
     };
   }, [showDropdown]);
 
-  const rollback = (ctx) => { if (ctx?.previousCart) qc.setQueryData(cartKey, ctx.previousCart); };
-  const optimistic = (updater) => async (arg) => {
+  const rollback = useCallback((ctx) => { if (ctx?.previousCart) qc.setQueryData(cartKey, ctx.previousCart); }, [qc, cartKey]);
+  const optimistic = useCallback((updater) => async (arg) => {
     await qc.cancelQueries({ queryKey: cartKey });
     const previousCart = qc.getQueryData(cartKey);
     qc.setQueryData(cartKey, (old) => updater(Array.isArray(old) ? old : [], arg));
     return { previousCart };
-  };
-  const settle = () => qc.invalidateQueries({ queryKey: cartKey });
+  }, [qc, cartKey]);
+  const settle = useCallback(() => qc.invalidateQueries({ queryKey: cartKey }), [qc, cartKey]);
 
   const updateQuantityMut = useMutation({
     mutationFn: ({ itemId, qty }) => {
@@ -1021,7 +1109,7 @@ function CartContent({ darkMode }) {
   }, [removeItem, updateItemQty, lock, qc, cartKey]);
   const removeFromCart = useCallback((id) => { if (lock(id)) removeItem(id); }, [removeItem, lock]);
   const clearCart = useCallback(() => { if (!isClearing) clearAll(); }, [clearAll, isClearing]);
-  const openProduct = useCallback((pid) => { if (pid) navigate(productPath(pid)); }, [navigate]);
+  const openProduct = useCallback((pid) => { if (pid && ID_RE.test(String(pid))) navigate(productPath(pid)); }, [navigate]);
   const closeConfirm = useCallback(() => setConfirmOpen(false), []);
 
   const createOrder = useCallback(async () => {
@@ -1039,8 +1127,9 @@ function CartContent({ darkMode }) {
 
     setIsProcessing(true);
     try {
-      const res = await api.post('/api/users/orders', { deliveryAddressId: selectedAddress, paymentMethod: 'CASH' });
-      setOrderId(res.data?.id ?? null);
+      const res = await api.post('/api/users/orders', { deliveryAddressId: String(selectedAddress), paymentMethod: 'CASH' });
+      const newId = res.data?.id;
+      setOrderId(newId != null && ID_RE.test(String(newId)) ? String(newId) : null);
       qc.setQueryData(cartKey, []);
       window.dispatchEvent(new Event('cart:updated'));
       setCheckoutStep('complete');
@@ -1060,6 +1149,7 @@ function CartContent({ darkMode }) {
   const backToCart = useCallback(() => { setShowDropdown(false); setCheckoutStep('cart'); }, []);
   const goShopping = useCallback(() => navigate('/devices'), [navigate]);
   const goLogin = useCallback(() => navigate('/login'), [navigate]);
+  const retryCart = useCallback(() => { refetchCart(); }, [refetchCart]);
 
   const loading = isAuthenticated && checkoutStep !== 'complete' && (isCartLoading || (checkoutStep === 'checkout' && isAddressLoading));
   const headIcon = checkoutStep === 'cart' ? FiShoppingCart : checkoutStep === 'checkout' ? FiTruck : FiCheck;
@@ -1074,13 +1164,15 @@ function CartContent({ darkMode }) {
     itemsLabel: localText(language, 'itemsLabel'),
     paymentLabel: localText(language, 'paymentLabel'),
   }), [language]);
+  const showError = isCartError && cartItems.length === 0;
   const showSteps = cartItems.length > 0 || checkoutStep === 'complete';
   const showAside = !loading && ((checkoutStep === 'cart' && cartItems.length > 0) || checkoutStep === 'checkout');
   const title = checkoutStep === 'cart' ? t('yourCart') : checkoutStep === 'checkout' ? t('checkout') : t('orderConfirmed');
   const subtitle = checkoutStep === 'cart'
     ? `${cartItems.length} ${cartItems.length !== 1 ? t('items') : t('item')}`
     : checkoutStep === 'checkout' ? t('almostThere') : t('thankYou');
-  const shell = `ct ${darkMode ? 'ct-dark' : ''} min-h-screen px-4 pb-28 pt-36 sm:px-6 md:pb-14 md:pt-32`;
+  const shell = `ct ${darkMode ? 'ct-dark' : ''} min-h-screen [overflow-x:clip] px-4 pb-28 pt-36 sm:px-6 md:pb-14 md:pt-32`;
+  const gridRef = useStagger(`${checkoutStep}:${loading ? 1 : 0}:${cartItems.length > 0 ? 1 : 0}`);
 
   if (!isAuthenticated) {
     return (
@@ -1116,62 +1208,69 @@ function CartContent({ darkMode }) {
         {loading ? <CartPageSkeleton withAside={checkoutStep !== 'complete'} /> : (
           <div key={checkoutStep} className={`ct-rise grid items-start gap-6 ${showAside ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
             <div className="min-w-0 space-y-6">
-              {checkoutStep === 'cart' && (
-                cartItems.length === 0 ? (
-                  <div className={`flex flex-col items-center gap-3 px-4 py-10 text-center ${CARD}`}>
-                    <EmptyCartArt />
-                    <p className="text-lg font-extrabold">{t('empty')}</p>
-                    <p className="text-sm font-medium text-[color:var(--mut)]">{t('addProducts')}</p>
-                    <button type="button" onClick={goShopping} className={`${BTN_ACCENT} mt-2 min-h-11 px-6 py-3 text-sm`}>{t('browseDevices')}</button>
-                  </div>
-                ) : (
-                  <>
-                    <section aria-label={localText(language, 'shoppingCart')} className="space-y-6">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className={HEAD_PILL}>
-                            <FiZap className="h-4 w-4" aria-hidden="true" />
-                            {localText(language, 'fastDelivery')}
-                          </span>
-                          <h2 className="truncate text-base font-extrabold sm:text-lg">
-                            {localText(language, 'shoppingCart')} <span dir="ltr" className="text-sm font-bold opacity-80">({totalUnits})</span>
-                          </h2>
-                        </div>
-                        <button type="button" onClick={clearCart} disabled={isClearing} className={`${BTN_PLAIN} min-h-9 px-3 text-xs !text-rose-600`}>
-                          <FiTrash2 className="h-4 w-4" aria-hidden="true" />{clearLabel}
-                        </button>
-                      </div>
-                      <div className="grid items-stretch gap-6 md:grid-cols-2">
-                        {cartItems.map((item, i) => (
-                          <CartItem
-                            key={item.id}
-                            item={item}
-                            index={i}
-                            onUpdate={updateQuantity}
-                            onRemove={removeFromCart}
-                            onOpen={openProduct}
-                            t={t}
-                            viewLabel={viewLabel}
-                            eachLabel={eachLabel}
-                            deliveryLabel={deliveryLabel}
-                            busy={busyIds.includes(item.id)}
-                            darkMode={darkMode}
-                          />
-                        ))}
-                      </div>
-                    </section>
+              {checkoutStep === 'cart' && showError && (
+                <div role="alert" className={`flex flex-col items-center gap-3 px-4 py-10 text-center ${CARD}`}>
+                  <ErrorArt />
+                  <p className="text-lg font-extrabold">{localText(language, 'cartErrorTitle')}</p>
+                  <p className="max-w-md text-sm font-medium text-[color:var(--mut)]">{localText(language, 'cartErrorText')}</p>
+                  <button type="button" onClick={retryCart} className={`${BTN_ACCENT} mt-2 min-h-11 px-6 py-3 text-sm`}>
+                    <FiRefreshCw className="h-4 w-4" aria-hidden="true" />{localText(language, 'tryAgain')}
+                  </button>
+                </div>
+              )}
 
-                    {recommended.length > 0 && (
-                      <Recommended
-                        products={recommended}
-                        onOpen={openProduct}
-                        darkMode={darkMode}
-                        title={localText(language, 'recommended')}
-                        viewLabel={viewLabel}
-                      />
-                    )}
-                  </>
-                )
+              {checkoutStep === 'cart' && !showError && cartItems.length === 0 && (
+                <div className={`flex flex-col items-center gap-3 px-4 py-10 text-center ${CARD}`}>
+                  <EmptyCartArt />
+                  <p className="text-lg font-extrabold">{t('empty')}</p>
+                  <p className="max-w-md text-sm font-medium text-[color:var(--mut)]">{t('addProducts')}</p>
+                  <button type="button" onClick={goShopping} className={`${BTN_ACCENT} mt-2 min-h-11 px-6 py-3 text-sm`}>{t('browseDevices')}</button>
+                </div>
+              )}
+
+              {checkoutStep === 'cart' && cartItems.length > 0 && (
+                <>
+                  <section aria-label={localText(language, 'shoppingCart')} className="space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <h2 className="truncate text-base font-extrabold sm:text-lg">
+                          {localText(language, 'shoppingCart')} <span dir="ltr" className="text-sm font-bold opacity-80">({totalUnits})</span>
+                        </h2>
+                      </div>
+                      <button type="button" onClick={clearCart} disabled={isClearing} className={`${BTN_PLAIN} min-h-9 px-3 text-xs !text-rose-600`}>
+                        <FiTrash2 className="h-4 w-4" aria-hidden="true" />{clearLabel}
+                      </button>
+                    </div>
+                    <div ref={gridRef} className="grid items-stretch gap-6 md:grid-cols-2">
+                      {cartItems.map((item, index) => (
+                        <CartItem
+                          key={item.id}
+                          item={item}
+                          priority={index < PRIORITY_IMAGES}
+                          onUpdate={updateQuantity}
+                          onRemove={removeFromCart}
+                          onOpen={openProduct}
+                          t={t}
+                          viewLabel={viewLabel}
+                          eachLabel={eachLabel}
+                          deliveryLabel={deliveryLabel}
+                          busy={busyIds.has(item.id)}
+                          darkMode={darkMode}
+                        />
+                      ))}
+                    </div>
+                  </section>
+
+                  {recommended.length > 0 && (
+                    <Recommended
+                      products={recommended}
+                      onOpen={openProduct}
+                      darkMode={darkMode}
+                      title={localText(language, 'recommended')}
+                      viewLabel={viewLabel}
+                    />
+                  )}
+                </>
               )}
 
               {checkoutStep === 'checkout' && (
@@ -1180,7 +1279,7 @@ function CartContent({ darkMode }) {
                     <FiArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" /> {t('backToCart')}
                   </button>
 
-                  <section className={`p-3 sm:p-4 ${CARD}`}>
+                  <section className={`relative z-30 p-3 sm:p-4 ${CARD}`}>
                     <SectionTitle Icon={FiMapPin}>{t('deliveryAddress')}</SectionTitle>
                     <div ref={dropRef} className="relative px-1 pb-1">
                       <button
@@ -1196,7 +1295,8 @@ function CartContent({ darkMode }) {
                       {showDropdown && (
                         <ul
                           role="listbox"
-                          className={`ct-pop ct-sb absolute start-1 end-1 z-20 mt-3 max-h-52 overflow-y-auto overscroll-contain rounded-2xl p-1 ${CARD}`}
+                          data-lenis-prevent
+                          className={`ct-pop ct-sb absolute start-1 end-1 z-[90] mt-3 max-h-52 overflow-y-auto overscroll-contain rounded-2xl p-1 ${CARD_INNER}`}
                         >
                           {addresses.length > 0 ? addresses.map((addr) => {
                             const active = selectedAddress === addr.id;
@@ -1226,9 +1326,9 @@ function CartContent({ darkMode }) {
                     <SectionTitle Icon={FiPackage}>{t('orderSummary')}</SectionTitle>
                     <div className="space-y-3 px-1 pb-1 text-sm font-medium">
                       {cartItems.map((item) => (
-                        <div key={item.id} className="flex items-center gap-3 rounded-xl bg-[color:var(--soft)] p-2.5">
-                          <div className="w-14 flex-shrink-0 overflow-hidden rounded-xl border-2 border-[color:var(--bd)]">
-                            <ProductThumb src={item._img} name={item.productName} darkMode={darkMode} ratio="aspect-square" />
+                        <div key={item.id} className={`${DOTTED_ROW} flex items-center gap-3 p-2.5`}>
+                          <div className="w-14 flex-shrink-0 overflow-hidden rounded-xl border-2 border-dotted border-[color:var(--bd)]">
+                            <ProductThumb raw={item._img} name={item.productName} darkMode={darkMode} ratio="aspect-square" />
                           </div>
                           <span className="min-w-0 flex-1 truncate">{item.productName} <span dir="ltr" className="text-[color:var(--mut)]">×{item.quantity}</span></span>
                           <span dir="ltr" className="flex-shrink-0 font-extrabold tabular-nums">{money(round2(item.productPrice * item.quantity))}</span>
@@ -1247,7 +1347,7 @@ function CartContent({ darkMode }) {
                     <p className="mt-3 text-sm font-medium text-[color:var(--mut)]">{t('orderConfirmedMessage')}</p>
                   </div>
                   {orderId != null && <p className="text-sm font-extrabold tabular-nums" dir="ltr">#{cleanText(orderId, 8)}</p>}
-                  <p className="w-full rounded-xl bg-[color:var(--soft)] p-4 text-sm font-medium">{t('orderPreparing')}</p>
+                  <p className={`${DOTTED_ROW} w-full p-4 text-sm font-medium`}>{t('orderPreparing')}</p>
                   <button type="button" onClick={goShopping} className={`${BTN_ACCENT} min-h-12 w-full py-3.5 text-sm`}>{t('continueShopping')}</button>
                 </div>
               )}

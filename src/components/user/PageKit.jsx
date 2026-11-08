@@ -2,7 +2,7 @@ import React, { memo } from 'react';
 import { FiTag, FiChevronLeft, FiChevronRight, FiRefreshCw } from 'react-icons/fi';
 import { DeviceScene, Btn3D } from './Device3D';
 
-/* Same gradient block as the Homepage / Products banners. You can import this in Homepage too. */
+
 export const SectionBanner = memo(({ badge, title, subtitle, children, darkMode }) => (
   <div className={`relative mb-8 overflow-hidden rounded-3xl p-6 sm:p-8 ${darkMode ? 'bg-gradient-to-br from-emerald-900 via-emerald-950 to-gray-950 ring-1 ring-emerald-500/20' : 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-emerald-800'}`}>
     <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />

@@ -1,111 +1,206 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FiArrowRight, FiChevronLeft, FiChevronRight, FiMapPin, FiTag, FiCalendar } from 'react-icons/fi';
-import { RiStarFill, RiStore2Line } from 'react-icons/ri';
+import { FiArrowRight, FiCalendar, FiCheck, FiPause, FiPlay, FiSearch } from 'react-icons/fi';
+import { RiStore2Line } from 'react-icons/ri';
 import { useQuery, QueryClientProvider } from '@tanstack/react-query';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
 import api from '../../common/api/api';
 import queryClient from '../../common/utils/queryClient';
 import useAuthStore from '../../common/store/Auth';
-import { resolveImageSrc } from '../../common/utils/productutils';
 import { useAppLanguage, languageDirection } from '../../common/utils/useAppLanguage';
 import { useOnScreen, money } from './Device3D';
-import { safeImageUrl } from './ListingKit';
 
+const VIDEO_SRC = '/videos/repair-demo-fast.mp4';
+const VIDEO_POSTER = '/videos/repair-poster.webp';
+const VIDEO_SPEED = 1;
 const LOCALES = { en: 'en-US', ar: 'ar-EG', fr: 'fr-FR' };
-const MAX_ITEMS = 8;
+const MAX_TILES = 6;
+const MAX_FETCHED = 100;
 const EMPTY = [];
-const LOGO_DIR = '/uploads/shop-logos/';
+
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(ScrollTrigger);
+  ScrollTrigger.config({ ignoreMobileResize: true });
+}
+
+let lenisInstance = null;
+let lenisRefs = 0;
+let lenisTick = null;
+
+const acquireLenis = () => {
+  if (typeof window === 'undefined') return;
+  lenisRefs += 1;
+  if (lenisInstance) return;
+  lenisInstance = new Lenis({ duration: 1.1, smoothWheel: true, syncTouch: false });
+  lenisInstance.on('scroll', ScrollTrigger.update);
+  lenisTick = (time) => lenisInstance && lenisInstance.raf(time * 1000);
+  gsap.ticker.add(lenisTick);
+  gsap.ticker.lagSmoothing(0);
+};
+
+const releaseLenis = () => {
+  lenisRefs = Math.max(0, lenisRefs - 1);
+  if (lenisRefs > 0 || !lenisInstance) return;
+  gsap.ticker.remove(lenisTick);
+  gsap.ticker.lagSmoothing(500, 33);
+  lenisInstance.destroy();
+  lenisInstance = null;
+  lenisTick = null;
+};
+
+const useSmoothScroll = () => {
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (mq?.matches) return undefined;
+    acquireLenis();
+    return releaseLenis;
+  }, []);
+};
+
+const useScrollFx = ({ rootRef, copyRef, stageRef, screenRef, intro }) => {
+  useIsoLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const mm = gsap.matchMedia();
+
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      const copy = copyRef.current ? Array.from(copyRef.current.children) : [];
+      const stage = stageRef.current;
+      const base = { duration: 0.8, ease: 'power3.out', clearProps: 'transform,opacity,visibility' };
+
+      if (intro) {
+        const tl = gsap.timeline({ defaults: base });
+        if (copy.length) tl.from(copy, { y: 28, autoAlpha: 0, stagger: 0.08 });
+        if (stage) tl.from(stage, { y: 40, autoAlpha: 0, scale: 0.97 }, 0.15);
+      } else {
+        const trigger = { trigger: root, start: 'top 78%', once: true };
+        if (copy.length) gsap.from(copy, { ...base, y: 28, autoAlpha: 0, stagger: 0.08, scrollTrigger: trigger });
+        if (stage) gsap.from(stage, { ...base, y: 40, autoAlpha: 0, scale: 0.97, delay: 0.1, scrollTrigger: trigger });
+      }
+    });
+
+    mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
+      const screen = screenRef.current;
+      if (!screen) return undefined;
+      gsap.fromTo(
+        screen,
+        { yPercent: 3 },
+        {
+          yPercent: -3,
+          ease: 'none',
+          force3D: true,
+          scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom top', scrub: 0.6 },
+        },
+      );
+      return undefined;
+    });
+
+    return () => mm.revert();
+  }, [rootRef, copyRef, stageRef, screenRef, intro]);
+};
+
+const SAMPLE_META = Object.freeze([
+  { percentage: true, value: 30, days: 5 },
+  { percentage: true, value: 25, days: 7 },
+  { percentage: true, value: 20, days: 3 },
+  { percentage: false, value: 100, days: 10 },
+  { percentage: true, value: 15, days: 4 },
+  { percentage: true, value: 10, days: 6 },
+]);
+const SAMPLE_SHOPS = Object.freeze(['FixHub', 'PowerCell', 'AquaCare', 'PortPro', 'TechLab', 'GlassPro']);
 
 const TEXT = {
   en: {
-    label: 'Featured offers',
-    repairTitle: 'Fix your device',
-    repairSub: 'Book a technician in minutes',
-    repairCta: 'Book a repair',
-    trackTitle: 'Track your order',
-    trackSub: 'See where your package is now',
-    trackCta: 'Track order',
-    dealsTitle: 'Mega deals',
-    dealsSub: 'The biggest discounts right now',
-    dealsCta: 'Shop deals',
-    shopsTitle: 'Top rated shops',
-    shopsSub: 'Chosen by real customers',
-    shopsCta: 'Browse shops',
-    offersTitle: 'Latest offers',
-    offersSub: 'Fresh promotions from our shops',
+    label: 'Repair your device',
+    titleA: 'Broken device?',
+    titleB: 'Fixed fast.',
+    sub: 'Cracked screen, dead battery or a phone that won’t charge. Tell us what’s wrong, compare trusted shops and approve your price before anything starts.',
+    cta: 'Book a repair',
+    ctaAlt: 'Track your order',
+    perks: ['Free, no-obligation quotes', 'Verified repair shops', 'Live repair tracking'],
+    screen: 'Screen recording of booking a repair step by step',
+    play: 'Play video',
+    pause: 'Pause video',
+    offersLabel: 'Latest offers',
+    offersTitleA: 'Repairs for less.',
+    offersTitleB: 'Deals this week.',
+    offersSub: 'Fresh promotions from our partner shops, updated all the time. Pick a discount on repairs and devices before it ends.',
     offersCta: 'View offers',
+    offersCtaAlt: 'Browse shops',
+    offersPerks: ['New offers added daily', 'Discounts straight from shops', 'See the end date at a glance'],
+    offersScreen: 'Preview of the offers page',
+    offersBar: 'Offers',
+    search: 'Search',
     off: 'off',
     ends: 'Ends {{date}}',
     partner: 'Partner shop',
-    noDeals: 'No deals right now',
-    noShops: 'No shops yet',
-    noOffers: 'No offers right now',
-      goTo: 'Show item {{n}}',
     na: 'N/A',
-    prev: 'Previous',
-    next: 'Next',
+    samples: ['Screen replacement', 'Battery swap', 'Water damage check', 'Charging port fix', 'Data recovery', 'Back glass repair'],
   },
   ar: {
-    label: 'العروض المميزة',
-    repairTitle: 'أصلح جهازك',
-    repairSub: 'احجز فنيًا في دقائق',
-    repairCta: 'احجز إصلاحًا',
-    trackTitle: 'تتبّع طلبك',
-    trackSub: 'اعرف مكان شحنتك الآن',
-    trackCta: 'تتبّع الطلب',
-    dealsTitle: 'عروض ضخمة',
-    dealsSub: 'أكبر الخصومات الآن',
-    dealsCta: 'تسوّق العروض',
-    shopsTitle: 'متاجر الأعلى تقييمًا',
-    shopsSub: 'اختيار العملاء الحقيقيين',
-    shopsCta: 'تصفّح المتاجر',
-    offersTitle: 'أحدث العروض',
-    offersSub: 'عروض جديدة من متاجرنا',
+    label: 'أصلح جهازك',
+    titleA: 'جهازك عطلان؟',
+    titleB: 'نصلحه بسرعة.',
+    sub: 'شاشة مكسورة أو بطارية ميتة أو هاتف لا يشحن. اشرح المشكلة، قارن بين متاجر موثوقة ووافق على السعر قبل أن يبدأ أي إصلاح.',
+    cta: 'احجز إصلاحًا',
+    ctaAlt: 'تتبّع طلبك',
+    perks: ['عروض أسعار مجانية بلا التزام', 'متاجر إصلاح موثوقة', 'تتبّع الإصلاح لحظة بلحظة'],
+    screen: 'تسجيل شاشة يوضح خطوات حجز إصلاح',
+    play: 'تشغيل الفيديو',
+    pause: 'إيقاف الفيديو مؤقتًا',
+    offersLabel: 'أحدث العروض',
+    offersTitleA: 'إصلاحات بسعر أقل.',
+    offersTitleB: 'عروض هذا الأسبوع.',
+    offersSub: 'عروض جديدة من متاجرنا الشريكة تتجدد باستمرار. اختر خصمًا على الإصلاح والأجهزة قبل أن ينتهي.',
     offersCta: 'شاهد العروض',
+    offersCtaAlt: 'تصفّح المتاجر',
+    offersPerks: ['عروض جديدة كل يوم', 'خصومات مباشرة من المتاجر', 'تاريخ الانتهاء واضح من أول نظرة'],
+    offersScreen: 'معاينة لصفحة العروض',
+    offersBar: 'العروض',
+    search: 'بحث',
     off: 'خصم',
     ends: 'ينتهي {{date}}',
     partner: 'متجر شريك',
-    noDeals: 'لا توجد عروض الآن',
-    noShops: 'لا توجد متاجر بعد',
-    noOffers: 'لا توجد عروض الآن',
-    prev: 'السابق',
-    next: 'التالي',
-    goTo: 'عرض العنصر {{n}}',
     na: 'غير متاح',
+    samples: ['تغيير الشاشة', 'تبديل البطارية', 'فحص تلف المياه', 'إصلاح منفذ الشحن', 'استرجاع البيانات', 'إصلاح الزجاج الخلفي'],
   },
   fr: {
-    label: 'Offres à la une',
-    repairTitle: 'Réparez votre appareil',
-    repairSub: 'Réservez un technicien en quelques minutes',
-    repairCta: 'Réserver une réparation',
-    trackTitle: 'Suivez votre commande',
-    trackSub: 'Voyez où est votre colis maintenant',
-    trackCta: 'Suivre ma commande',
-    dealsTitle: 'Méga offres',
-    dealsSub: 'Les plus grosses remises du moment',
-    dealsCta: 'Voir les offres',
-    shopsTitle: 'Boutiques les mieux notées',
-    shopsSub: 'Choisies par de vrais clients',
-    shopsCta: 'Voir les boutiques',
-    offersTitle: 'Dernières promotions',
-    offersSub: 'Promotions récentes de nos boutiques',
+    label: 'Réparez votre appareil',
+    titleA: 'Appareil en panne ?',
+    titleB: 'Réparé vite.',
+    sub: 'Écran brisé, batterie morte ou téléphone qui ne charge plus. Décrivez le problème, comparez des boutiques de confiance et validez le prix avant tout début de réparation.',
+    cta: 'Réserver une réparation',
+    ctaAlt: 'Suivre ma commande',
+    perks: ['Devis gratuits et sans engagement', 'Boutiques de réparation vérifiées', 'Suivi de réparation en direct'],
+    screen: 'Enregistrement d’écran de la réservation d’une réparation étape par étape',
+    play: 'Lire la vidéo',
+    pause: 'Mettre la vidéo en pause',
+    offersLabel: 'Dernières promotions',
+    offersTitleA: 'Réparez pour moins.',
+    offersTitleB: 'Les offres du moment.',
+    offersSub: 'Des promotions récentes de nos boutiques partenaires, mises à jour en continu. Profitez d’une remise sur les réparations et les appareils avant la fin.',
     offersCta: 'Voir les promotions',
+    offersCtaAlt: 'Voir les boutiques',
+    offersPerks: ['Nouvelles offres chaque jour', 'Remises directes des boutiques', 'Date de fin visible d’un coup d’œil'],
+    offersScreen: 'Aperçu de la page des promotions',
+    offersBar: 'Promotions',
+    search: 'Rechercher',
     off: 'de remise',
     ends: 'Fin le {{date}}',
     partner: 'Boutique partenaire',
-    noDeals: 'Aucune offre pour le moment',
-    noShops: 'Aucune boutique pour le moment',
-    noOffers: 'Aucune promotion pour le moment',
-    prev: 'Précédent',
-    next: 'Suivant',
-    goTo: "Afficher l'élément {{n}}",
     na: 'N/D',
+    samples: ['Remplacement d’écran', 'Changement de batterie', 'Contrôle dégât des eaux', 'Réparation du port de charge', 'Récupération de données', 'Réparation vitre arrière'],
   },
 };
 
 const fill = (s, vars) => {
   let out = s;
-  if (vars) for (const k in vars) out = out.split(`{{${k}}}`).join(vars[k]);
+  if (vars) for (const k in vars) out = out.split(`{{${k}}}`).join(String(vars[k]));
   return out;
 };
 
@@ -130,457 +225,228 @@ const str = (v, max = 120) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]
 const listOf = (d) => (Array.isArray(d?.content) ? d.content : Array.isArray(d) ? d : EMPTY);
 const ts = (v) => Date.parse(v) || 0;
 
-const finalPriceOf = (p, price) => {
-  const apiFinal = num(p.finalPrice);
-  if (apiFinal && apiFinal < price) return apiFinal;
-  const dv = num(p.discountValue);
-  if (dv && p.discountType === 'PERCENTAGE') return dv < 100 ? price - (price * dv) / 100 : price;
-  if (dv && p.discountType) return dv < price ? price - dv : price;
-  const legacy = Math.min(num(p.discount), 100);
-  return legacy ? price * (1 - legacy / 100) : price;
-};
-
-const selectDeals = (raw) => {
-  const out = [];
-  for (const p of listOf(raw)) {
-    if (!p || typeof p !== 'object' || p.deleted || p.id == null || p.stock === 0) continue;
-    const price = num(p.price);
-    if (!price) continue;
-    const final = finalPriceOf(p, price);
-    const percent = Math.round(((price - final) / price) * 100);
-    if (percent < 1) continue;
-    out.push({
-      id: String(p.id).slice(0, 128),
-      name: str(p.name) || '—',
-      image: safeImageUrl(p.imageUrl),
-      price,
-      final: Math.round(final * 100) / 100,
-      percent,
-    });
-  }
-  return out.sort((a, b) => b.percent - a.percent).slice(0, MAX_ITEMS);
-};
-
-const shopLogo = (s) => {
-  const found = [s.logoUrl, s.logo, s.logoPath, s.shopLogo].find((v) => typeof v === 'string' && v.trim());
-  const raw = found ? found.trim() : '';
-  if (!raw || raw.includes('..') || /^javascript:/i.test(raw)) return '';
-  if (/^(https?:)?\/\/|^data:image\/(png|jpe?g|webp|gif|avif);|^blob:/i.test(raw)) return raw;
-  const path = raw.includes('/') ? (raw.startsWith('/') ? raw : `/${raw}`) : `${LOGO_DIR}${encodeURIComponent(raw)}`;
-  return resolveImageSrc(path) || path;
-};
-
-const selectShops = (raw) => {
-  const all = [];
-  for (const s of listOf(raw)) {
-    if (!s || typeof s !== 'object' || s.id == null) continue;
-    const name = str(s.name, 80);
-    if (!name) continue;
-    all.push({
-      id: String(s.id).slice(0, 128),
-      name,
-      logo: shopLogo(s),
-      rating: Math.min(5, num(s.rating ?? s.averageRating)),
-      reviews: num(s.reviewCount ?? s.ratingCount ?? s.reviewsCount),
-      address: [s.shopAddress?.street, s.shopAddress?.city].map((x) => str(x, 60)).filter(Boolean).join(', '),
-      created: ts(s.createdAt ?? s.created_at),
-    });
-  }
-  const rated = all.filter((s) => s.rating > 0).sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
-  const pool = rated.length ? rated : all.sort((a, b) => b.created - a.created);
-  return pool.slice(0, MAX_ITEMS);
-};
-
 const selectOffers = (raw) => {
   const out = [];
-  for (const o of listOf(raw)) {
-    if (!o || typeof o !== 'object') continue;
-    const status = str(o.status, 20).toLowerCase();
-    if (status === 'expired') continue;
-    const name = str(o.name, 100);
+  const list = listOf(raw);
+  const limit = Math.min(list.length, MAX_FETCHED);
+  for (let i = 0; i < limit; i += 1) {
+    const o = list[i];
+    if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+    if (str(o.status, 20).toLowerCase() === 'expired') continue;
+    const name = str(o.name, 80);
     if (!name) continue;
+    const percentage = o.discountType === 'PERCENTAGE';
     const value = num(o.discountValue);
     out.push({
       id: o.id != null ? String(o.id).slice(0, 128) : name,
       name,
-      description: str(o.description, 120),
-      shop: str(o.shopName, 60),
-      percentage: o.discountType === 'PERCENTAGE',
-      value: o.discountType === 'PERCENTAGE' ? Math.min(value, 100) : value,
+      shop: str(o.shopName, 40),
+      percentage,
+      value: percentage ? Math.min(value, 100) : value,
       endDate: o.endDate,
       created: ts(o.createdAt),
     });
   }
-  return out.sort((a, b) => b.created - a.created).slice(0, MAX_ITEMS);
+  return out.sort((a, b) => b.created - a.created).slice(0, MAX_TILES);
 };
 
 const retryPolicy = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
-
-const fetchProducts = async ({ signal }) => (await api.get('/api/products', { signal })).data;
-const fetchShops = async ({ signal }) =>
-  (await api.get('/api/users/shops/all', { params: { page: 0, size: 60 }, signal })).data;
 const fetchOffers = async ({ signal }) => (await api.get('/api/users/offers', { signal })).data;
-
-const queryBase = {
-  staleTime: 5 * 60 * 1000,
-  refetchOnWindowFocus: false,
-  retry: retryPolicy,
-};
-
-const useHeroData = () => {
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const userId = useAuthStore((s) => s.userId);
-  const uid = userId ?? 'anon';
-  const enabled = !!accessToken;
-  const deals = useQuery({ queryKey: ['heroProducts', uid], queryFn: fetchProducts, select: selectDeals, enabled, ...queryBase });
-  const shops = useQuery({ queryKey: ['heroShops', uid], queryFn: fetchShops, select: selectShops, enabled, ...queryBase });
-  const offers = useQuery({ queryKey: ['heroOffers', uid], queryFn: fetchOffers, select: selectOffers, enabled, ...queryBase });
-  return {
-    deals: { items: deals.data || EMPTY, loading: enabled && deals.isLoading },
-    shops: { items: shops.data || EMPTY, loading: enabled && shops.isLoading },
-    offers: { items: offers.data || EMPTY, loading: enabled && offers.isLoading },
-  };
-};
 
 const prefersReduced = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-const useCycle = (count, paused, ms) => {
-  const [index, setIndex] = useState(0);
-  useEffect(() => { setIndex((i) => (i >= count ? 0 : i)); }, [count]);
-  useEffect(() => {
-    if (count < 2 || paused || prefersReduced()) return undefined;
-    const id = setInterval(() => { if (!document.hidden) setIndex((i) => (i + 1) % count); }, ms);
-    return () => clearInterval(id);
-  }, [count, paused, ms]);
-  return [index, setIndex];
-};
-
-const dots = (base, dot) => ({
-  backgroundColor: base,
-  backgroundImage: `radial-gradient(${dot} 2px, transparent 2.5px)`,
-  backgroundSize: '18px 18px',
-});
-const grid = (base, line) => ({
-  backgroundColor: base,
-  backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px)`,
-  backgroundSize: '22px 22px',
-});
-const stripes = (base, line) => ({
-  backgroundColor: base,
-  backgroundImage: `repeating-linear-gradient(135deg, ${line} 0 2px, transparent 2px 14px)`,
-});
-
-const TONES = Object.freeze({
-  deals: { style: dots('#39ff88', 'rgba(5,46,30,.16)'), ink: 'text-emerald-950', soft: 'text-emerald-950/80', chip: 'bg-emerald-950 text-white' },
-  shops: { style: grid('#0b4a35', 'rgba(57,255,136,.16)'), ink: 'text-white', soft: 'text-white/80', chip: 'bg-[#39ff88] text-emerald-950' },
-  offers: { style: stripes('#fbbf24', 'rgba(120,53,15,.16)'), ink: 'text-amber-950', soft: 'text-amber-950/80', chip: 'bg-amber-950 text-white' },
-});
-
-const WIDE = Object.freeze({
-  repair: {
-    to: '/repair', title: 'repairTitle', sub: 'repairSub', cta: 'repairCta',
-    light: { style: grid('#ccfbf1', 'rgba(13,148,136,.2)'), ink: 'text-teal-950', soft: 'text-teal-900/80', chip: 'bg-teal-900 text-white' },
-    dark: { style: grid('#0a1f18', 'rgba(57,255,136,.12)'), ink: 'text-white', soft: 'text-white/70', chip: 'bg-[#39ff88] text-emerald-950' },
-  },
-  track: {
-    to: '/track', title: 'trackTitle', sub: 'trackSub', cta: 'trackCta',
-    light: { style: stripes('#ecfccb', 'rgba(77,124,15,.16)'), ink: 'text-lime-950', soft: 'text-lime-900/80', chip: 'bg-lime-900 text-white' },
-    dark: { style: stripes('#1a2410', 'rgba(190,242,100,.12)'), ink: 'text-white', soft: 'text-white/70', chip: 'bg-lime-300 text-lime-950' },
-  },
-});
 
 const THEMES = {
   light: { '--hs-bg': '#ffffff', '--hs-card': '#ffffff', '--hs-ink': '#052e1e', '--hs-line': '#000000', '--hs-sh': '#000000' },
   dark: { '--hs-bg': '#141414', '--hs-card': '#1c1c1e', '--hs-ink': '#ffffff', '--hs-line': 'rgba(255,255,255,.2)', '--hs-sh': '#0b4a35' },
 };
 
-const CARD =
-  'relative flex overflow-hidden rounded-2xl border-[3px] border-[var(--hs-line)] outline-none sm:rounded-3xl [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--hs-sh)] sm:[box-shadow:calc(var(--dx)*6px)_6px_0_0_var(--hs-sh)]';
+const STAGE_GREEN = Object.freeze({
+  backgroundColor: '#39ff88',
+  backgroundImage: 'radial-gradient(rgba(5,46,30,.16) 2px, transparent 2.5px)',
+  backgroundSize: '18px 18px',
+});
+const STAGE_AMBER = Object.freeze({
+  backgroundColor: '#fbbf24',
+  backgroundImage: 'repeating-linear-gradient(135deg, rgba(120,53,15,.16) 0 2px, transparent 2px 14px)',
+});
+
+const PATTERN_LIGHT = Object.freeze({
+  backgroundImage:
+    'radial-gradient(rgba(5,46,30,.18) 1.5px, transparent 2px), linear-gradient(rgba(5,46,30,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(5,46,30,.06) 1px, transparent 1px), radial-gradient(60% 50% at 85% 20%, rgba(57,255,136,.35), transparent 70%), radial-gradient(45% 40% at 5% 90%, rgba(251,191,36,.28), transparent 70%)',
+  backgroundSize: '24px 24px, 48px 48px, 48px 48px, 100% 100%, 100% 100%',
+  backgroundPosition: '0 0, 0 0, 0 0, 0 0, 0 0',
+  maskImage: 'linear-gradient(to bottom, #000 70%, transparent 100%)',
+  WebkitMaskImage: 'linear-gradient(to bottom, #000 70%, transparent 100%)',
+});
+const PATTERN_DARK = Object.freeze({
+  backgroundImage:
+    'radial-gradient(rgba(255,255,255,.14) 1.5px, transparent 2px), linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px), radial-gradient(60% 50% at 85% 20%, rgba(57,255,136,.18), transparent 70%), radial-gradient(45% 40% at 5% 90%, rgba(251,191,36,.12), transparent 70%)',
+  backgroundSize: '24px 24px, 48px 48px, 48px 48px, 100% 100%, 100% 100%',
+  backgroundPosition: '0 0, 0 0, 0 0, 0 0, 0 0',
+  maskImage: 'linear-gradient(to bottom, #000 70%, transparent 100%)',
+  WebkitMaskImage: 'linear-gradient(to bottom, #000 70%, transparent 100%)',
+});
+
+const TILE_TONES = Object.freeze(['bg-white', 'bg-[#39ff88]', 'bg-[#fbbf24]', 'bg-[#ccfbf1]', 'bg-[#ecfccb]', 'bg-white']);
+
 const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#39ff88]';
-const CTA = 'mt-1 inline-flex w-fit items-center gap-1.5 rounded-lg border-2 border-black px-3 py-1.5 text-xs font-bold sm:rounded-xl sm:border-[3px] sm:px-4 sm:py-2 sm:text-sm';
+const BTN = 'inline-flex items-center justify-center gap-2 rounded-xl border-[3px] border-black px-5 py-3 text-sm font-extrabold text-emerald-950 outline-none transition-transform [box-shadow:calc(var(--dx)*4px)_4px_0_0_#000] hover:-translate-y-0.5 active:translate-y-0.5 motion-reduce:transition-none sm:px-7 sm:py-3.5 sm:text-base';
+const STAGE =
+  'relative overflow-hidden rounded-2xl border-[3px] border-[var(--hs-line)] px-6 pb-8 pt-8 [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--hs-sh)] sm:rounded-3xl sm:px-12 sm:pb-12 sm:pt-12 sm:[box-shadow:calc(var(--dx)*6px)_6px_0_0_var(--hs-sh)]';
+const COPY = 'flex flex-col items-center gap-5 text-center sm:gap-6 lg:items-start lg:text-start';
+const H1 = 'flex flex-col items-center gap-3 text-4xl font-black leading-[1.05] [text-wrap:balance] sm:text-6xl lg:items-start xl:text-6xl 2xl:text-7xl';
+const MARK =
+  'inline-block -rotate-1 rounded-2xl border-[3px] border-black bg-[#39ff88] px-4 py-1 text-emerald-950 [box-shadow:calc(var(--dx)*5px)_5px_0_0_#000] rtl:rotate-1';
+const LEAD = 'max-w-xl text-sm font-semibold leading-relaxed opacity-80 [text-wrap:pretty] sm:text-lg';
+const GRID = 'mx-auto grid w-full max-w-[90rem] items-center gap-8 px-4 py-6 sm:px-6 sm:py-10 lg:gap-12 lg:py-14';
 
-const RepairArt = memo(({ className }) => (
-  <svg className={className} viewBox="0 0 160 140" fill="none" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" focusable="false">
-    <circle cx="30" cy="40" r="19" stroke="#39ff88" strokeWidth="5" strokeDasharray="6 5.2" />
-    <circle cx="30" cy="40" r="13" fill="#39ff88" stroke="#000" strokeWidth="3" />
-    <circle cx="30" cy="40" r="4.5" fill="#052e1e" />
-    <rect x="46" y="14" width="60" height="108" rx="10" fill="#fff" stroke="#000" strokeWidth="3" />
-    <rect x="53" y="28" width="46" height="78" rx="4" fill="#0b4a35" />
-    <rect x="68" y="19" width="16" height="3" rx="1.5" fill="#000" />
-    <path d="M62 30l11 26-9 14 20 30" stroke="#39ff88" strokeWidth="3" />
-    <path d="M120 112l16-50" stroke="#000" strokeWidth="15" />
-    <path d="M120 112l16-50" stroke="#fbbf24" strokeWidth="9" />
-    <circle cx="138" cy="56" r="12" fill="#fbbf24" stroke="#000" strokeWidth="3" />
-    <circle cx="138" cy="52" r="4.5" fill="#052e1e" />
-  </svg>
-));
-
-const TrackArt = memo(({ className }) => (
-  <svg className={className} viewBox="0 0 160 140" fill="none" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" focusable="false">
-    <rect x="14" y="28" width="132" height="98" rx="10" fill="#fff" stroke="#000" strokeWidth="3" />
-    <path d="M14 60h132M14 92h132M56 28v98M102 28v98" stroke="#e5e7eb" strokeWidth="3" />
-    <path d="M30 108C46 58 84 126 124 68" stroke="#0b4a35" strokeWidth="4" strokeDasharray="1 9" />
-    <circle cx="30" cy="108" r="7" fill="#fbbf24" stroke="#000" strokeWidth="3" />
-    <rect x="62" y="74" width="32" height="28" rx="3" fill="#fbbf24" stroke="#000" strokeWidth="3" />
-    <path d="M78 74v28M62 86h32" stroke="#000" strokeWidth="3" />
-    <path d="M126 10a16 16 0 0 1 16 16c0 14-16 40-16 40S110 40 110 26a16 16 0 0 1 16-16z" fill="#10b981" stroke="#000" strokeWidth="3" />
-    <circle cx="126" cy="26" r="5.5" fill="#fff" stroke="#000" strokeWidth="3" />
-  </svg>
-));
-
-const WIDE_ART = { repair: RepairArt, track: TrackArt };
-
-const WideCard = memo(({ id, t, darkMode }) => {
-  const cfg = WIDE[id];
-  const v = darkMode ? cfg.dark : cfg.light;
-  const Art = WIDE_ART[id];
-  return (
-    <Link
-      to={cfg.to}
-      draggable={false}
-      style={v.style}
-      className={`${CARD} ${FOCUS} min-h-0 flex-1 flex-row items-center justify-between gap-3 p-4 sm:p-6 lg:p-8`}
-    >
-      <div className="relative z-10 flex min-w-0 flex-col items-start gap-1 sm:gap-2">
-        <h3 className={`text-xl font-black leading-tight sm:text-3xl lg:text-4xl ${v.ink}`}>{t[cfg.title]}</h3>
-        <p className={`text-xs font-semibold leading-snug sm:text-base ${v.soft}`}>{t[cfg.sub]}</p>
-        <span className={`${CTA} ${v.chip}`}>
-          {t[cfg.cta]}
-          <FiArrowRight className="h-3.5 w-3.5 flex-shrink-0 rtl:rotate-180" aria-hidden="true" />
+const Perks = memo(({ items }) => (
+  <ul className="flex flex-col items-start gap-2 text-sm font-bold sm:text-base">
+    {items.map((perk) => (
+      <li key={perk} className="flex items-center gap-2.5">
+        <span className="grid h-5 w-5 flex-none place-items-center rounded-full border-2 border-black bg-[#39ff88] text-emerald-950 sm:h-6 sm:w-6">
+          <FiCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={3.5} aria-hidden="true" />
         </span>
-      </div>
-      <Art className="h-20 w-20 flex-none drop-shadow-[0_6px_10px_rgba(0,0,0,.25)] sm:h-32 sm:w-32 lg:h-44 lg:w-44" />
-    </Link>
-  );
-});
-
-const hideBroken = (e) => { e.currentTarget.style.visibility = 'hidden'; };
-
-const near = (i, index, n) => {
-  const d = Math.abs(i - index);
-  return d <= 1 || d === n - 1;
-};
-
-const PILL = 'rounded-xl border-[3px] border-black bg-white px-3 py-2 text-emerald-950 [box-shadow:calc(var(--dx)*3px)_3px_0_0_#000]';
-const SLIDE = 'flex h-full w-full flex-col gap-3 pb-7 outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#39ff88]';
-const LOGO_BOX = 'grid h-32 w-32 place-items-center overflow-hidden rounded-3xl border-[3px] border-black bg-white [box-shadow:calc(var(--dx)*4px)_4px_0_0_#000] sm:h-40 sm:w-40 lg:h-48 lg:w-48';
-
-const ProductSlide = memo(({ item, current, eager, language, t }) => (
-  <Link to={`/device/${encodeURIComponent(item.id)}`} tabIndex={current ? 0 : -1} draggable={false} className={SLIDE}>
-    <div className="relative min-h-0 flex-1">
-      <span className="absolute start-0 top-0 z-10 rounded-lg border-2 border-black bg-white px-2 py-1 text-xs font-extrabold leading-none text-emerald-950">
-        {fmtNum(language, item.percent)}% {t.off}
-      </span>
-      {item.image ? (
-        <img
-          src={item.image}
-          alt=""
-          width={400}
-          height={400}
-          loading={eager ? 'eager' : 'lazy'}
-          fetchPriority={eager ? 'high' : 'auto'}
-          decoding="async"
-          draggable={false}
-          referrerPolicy="no-referrer"
-          onError={hideBroken}
-          className="absolute inset-0 h-full w-full object-contain drop-shadow-[0_14px_16px_rgba(0,0,0,.3)]"
-        />
-      ) : (
-        <FiTag className="absolute inset-0 m-auto h-16 w-16 opacity-50" aria-hidden="true" />
-      )}
-    </div>
-    <div className={PILL}>
-      <h4 className="line-clamp-1 text-sm font-bold">{item.name}</h4>
-      <p dir="ltr" className="mt-0.5 flex items-baseline gap-2">
-        <span className="text-lg font-black tabular-nums">{money(item.final)}</span>
-        <span className="text-xs font-medium tabular-nums line-through opacity-60">{money(item.price)}</span>
-      </p>
-    </div>
-  </Link>
+        {perk}
+      </li>
+    ))}
+  </ul>
 ));
 
-const ShopSlide = memo(({ item, current, eager }) => {
-  const [bad, setBad] = useState(false);
-  useEffect(() => { setBad(false); }, [item.logo]);
+const LaptopFrame = memo(({ children }) => (
+  <div className="relative mx-auto w-full max-w-[44rem]">
+    <div className="relative rounded-t-[1.1rem] border-[3px] border-black bg-[#0a0a0a] p-2 sm:rounded-t-[1.5rem] sm:p-3.5 [box-shadow:calc(var(--dx)*6px)_0_0_0_#000]">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-md bg-[#fffffc] [container-type:inline-size] sm:rounded-lg">
+        {children}
+      </div>
+    </div>
+    <div className="relative -mx-[4%] h-3 rounded-b-[1.25rem] border-[3px] border-black bg-[#d1fae5] [box-shadow:calc(var(--dx)*6px)_6px_0_0_#000] sm:h-4">
+      <span aria-hidden="true" className="absolute start-1/2 top-0 h-1.5 w-1/5 -translate-x-1/2 rounded-b-lg border-x-2 border-b-2 border-black bg-[#6ee7b7] rtl:translate-x-1/2" />
+    </div>
+  </div>
+));
+
+const VideoScreen = memo(({ active, t }) => {
+  const videoRef = useRef(null);
+  const [paused, setPaused] = useState(prefersReduced);
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
+
+  const applySpeed = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultPlaybackRate = VIDEO_SPEED;
+    video.playbackRate = VIDEO_SPEED;
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    applySpeed();
+    if (active && visible && !paused) {
+      const attempt = video.play();
+      if (attempt && typeof attempt.catch === 'function') attempt.catch(() => {});
+    } else {
+      video.pause();
+    }
+  }, [active, visible, paused, applySpeed]);
+
+  const toggle = useCallback(() => setPaused((p) => !p), []);
+
   return (
-    <Link to={`/shops/${encodeURIComponent(item.id)}`} tabIndex={current ? 0 : -1} draggable={false} className={SLIDE}>
-      <div className="grid min-h-0 flex-1 place-items-center">
-        <div className={LOGO_BOX}>
-          {item.logo && !bad ? (
-            <img
-              src={item.logo}
-              alt=""
-              width={240}
-              height={240}
-              loading={eager ? 'eager' : 'lazy'}
-              decoding="async"
-              draggable={false}
-              referrerPolicy="no-referrer"
-              onError={() => setBad(true)}
-              className="h-full w-full object-contain p-3"
-            />
-          ) : (
-            <span className="text-5xl font-black text-emerald-950">{item.name.charAt(0).toUpperCase()}</span>
-          )}
-        </div>
-      </div>
-      <div className={PILL}>
-        <div className="flex items-center justify-between gap-2">
-          <h4 className="line-clamp-1 text-sm font-bold">{item.name}</h4>
-          {item.rating > 0 && (
-            <span dir="ltr" className="flex flex-none items-center gap-1 text-sm font-bold">
-              <RiStarFill className="h-4 w-4 text-amber-500" aria-hidden="true" />
-              <span className="tabular-nums">{item.rating.toFixed(1)}</span>
-            </span>
-          )}
-        </div>
-        {item.address && (
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold opacity-70">
-            <FiMapPin className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-            <span className="line-clamp-1">{item.address}</span>
-          </p>
-        )}
-      </div>
-    </Link>
+    <LaptopFrame>
+      <video
+        ref={videoRef}
+        src={VIDEO_SRC}
+        poster={VIDEO_POSTER}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        tabIndex={-1}
+        disablePictureInPicture
+        disableRemotePlayback
+        controlsList="nodownload noremoteplayback nofullscreen"
+        aria-label={t.screen}
+        onLoadedMetadata={applySpeed}
+        onPlay={applySpeed}
+        className="pointer-events-none absolute inset-0 m-auto h-full w-full select-none bg-[#fffffc] object-contain object-center"
+      />
+      <span aria-hidden="true" className="absolute start-1/2 top-0 h-2 w-14 -translate-x-1/2 rounded-b-lg bg-[#0a0a0a] rtl:translate-x-1/2 sm:h-3 sm:w-20" />
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={paused ? t.play : t.pause}
+        className={`absolute bottom-2 end-2 grid h-8 w-8 cursor-pointer place-items-center rounded-full border-2 border-black bg-white text-emerald-950 [box-shadow:2px_2px_0_0_#000] active:scale-95 sm:bottom-3 sm:end-3 sm:h-10 sm:w-10 ${FOCUS}`}
+      >
+        {paused ? <FiPlay className="h-4 w-4" aria-hidden="true" /> : <FiPause className="h-4 w-4" aria-hidden="true" />}
+      </button>
+    </LaptopFrame>
   );
 });
 
-const OfferSlide = memo(({ item, current, language, t }) => {
+const OfferTile = memo(({ item, tone, language, t }) => {
   const date = fmtDate(language, item.endDate);
   const big = item.value > 0 ? (item.percentage ? `${fmtNum(language, item.value)}%` : money(item.value)) : null;
   return (
-    <Link to="/offers" tabIndex={current ? 0 : -1} draggable={false} className={SLIDE}>
-      <div className="grid min-h-0 flex-1 place-items-center">
-        {big ? (
-          <div dir="ltr" className="flex items-center gap-2 rounded-xl border-[3px] border-black bg-white px-3 py-1.5 text-emerald-950 [box-shadow:calc(var(--dx)*3px)_3px_0_0_#000]">
-            <span className="text-2xl font-black leading-none tabular-nums sm:text-3xl">{big}</span>
-            <span className="text-xs font-extrabold leading-none">{t.off}</span>
-          </div>
-        ) : (
-          <FiTag className="h-12 w-12 opacity-60" aria-hidden="true" />
-        )}
+    <div className={`flex min-w-0 flex-col justify-between rounded-[1.6cqw] border-[0.5cqw] border-black p-[1.8cqw] text-emerald-950 [box-shadow:calc(var(--dx)*0.6cqw)_0.6cqw_0_0_#000] ${tone}`}>
+      <div dir="ltr" className="flex items-baseline gap-[0.8cqw]">
+        {big && <span className="text-[5.4cqw] font-black leading-none tabular-nums">{big}</span>}
+        {big && <span className="text-[1.9cqw] font-extrabold leading-none">{t.off}</span>}
       </div>
-      <div className={PILL}>
-        <h4 className="line-clamp-1 text-sm font-bold">{item.name}</h4>
-        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-semibold opacity-70">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <RiStore2Line className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
-            <span className="truncate">{item.shop || t.partner}</span>
-          </span>
-          <span className="flex items-center gap-1">
-            <FiCalendar className="h-3 w-3 flex-none" aria-hidden="true" />
-            {date ? fill(t.ends, { date }) : t.na}
-          </span>
+      <div className="min-w-0">
+        <p className="line-clamp-2 text-[2.3cqw] font-bold leading-tight">{item.name}</p>
+        <p className="mt-[0.8cqw] flex items-center gap-[0.8cqw] text-[1.8cqw] font-semibold opacity-75">
+          <RiStore2Line className="h-[2.2cqw] w-[2.2cqw] flex-none" aria-hidden="true" />
+          <span className="truncate">{item.shop || t.partner}</span>
+        </p>
+        <p className="mt-[0.4cqw] flex items-center gap-[0.8cqw] text-[1.8cqw] font-semibold opacity-75">
+          <FiCalendar className="h-[2cqw] w-[2cqw] flex-none" aria-hidden="true" />
+          <span className="truncate">{date ? fill(t.ends, { date }) : t.na}</span>
+        </p>
+      </div>
+    </div>
+  );
+});
+
+const OffersScreen = memo(({ items, language, t }) => (
+  <LaptopFrame>
+    <Link
+      to="/offers"
+      draggable={false}
+      aria-label={t.offersCta}
+      className={`absolute inset-0 flex flex-col gap-[2cqw] p-[2.6cqw] outline-none ${FOCUS}`}
+    >
+      <div className="flex items-center justify-between gap-[2cqw]">
+        <div className="flex items-center gap-[1.4cqw]">
+          <span aria-hidden="true" className="h-[3.6cqw] w-[3.6cqw] rounded-[1cqw] border-[0.4cqw] border-black bg-[#39ff88]" />
+          <span className="text-[3cqw] font-black leading-none text-emerald-950">{t.offersBar}</span>
         </div>
+        <span aria-hidden="true" className="flex w-[24cqw] items-center gap-[1cqw] rounded-full border-[0.4cqw] border-black bg-white px-[1.6cqw] py-[1cqw] text-[1.9cqw] font-semibold text-emerald-950/60">
+          <FiSearch className="h-[2.2cqw] w-[2.2cqw] flex-none" />
+          {t.search}
+        </span>
+      </div>
+      <div aria-hidden="true" className="grid min-h-0 flex-1 grid-cols-3 grid-rows-2 gap-[2cqw]">
+        {items.map((item, i) => (
+          <OfferTile key={item.id} item={item} tone={TILE_TONES[i % TILE_TONES.length]} language={language} t={t} />
+        ))}
       </div>
     </Link>
-  );
-});
-
-const SliderCard = memo(({ kind, tone, title, sub, cta, to, items, loading, empty, active, ms, language, t }) => {
-  const [hovered, setHovered] = useState(false);
-  const [index, setIndex] = useCycle(items.length, hovered || !active, ms);
-  const v = TONES[tone];
-  const on = useCallback(() => setHovered(true), []);
-  const off = useCallback(() => setHovered(false), []);
-  const Slide = kind === 'deals' ? ProductSlide : kind === 'shops' ? ShopSlide : OfferSlide;
-
-  return (
-    <article
-      style={v.style}
-      onMouseEnter={on}
-      onMouseLeave={off}
-      onFocus={on}
-      onBlur={off}
-      aria-roledescription="carousel"
-      aria-label={title}
-      className={`${CARD} h-full w-[17rem] flex-none snap-start flex-col p-4 sm:w-[21rem] sm:p-6 lg:w-[24rem] ${v.ink}`}
-    >
-      <div className="relative z-10 flex flex-col items-start gap-1 sm:gap-1.5">
-        <h3 className="text-2xl font-black leading-[1.15] [text-wrap:balance] sm:text-3xl">{title}</h3>
-        <p className={`text-xs font-semibold leading-snug sm:text-sm ${v.soft}`}>{sub}</p>
-        <Link to={to} draggable={false} className={`${CTA} ${v.chip} ${FOCUS}`}>
-          {cta}
-          <FiArrowRight className="h-3.5 w-3.5 flex-shrink-0 rtl:rotate-180" aria-hidden="true" />
-        </Link>
-      </div>
-
-      <div className="relative mt-3 min-h-0 flex-1 sm:mt-4">
-        {loading ? (
-          <div aria-hidden="true" className="absolute inset-0 animate-pulse rounded-2xl bg-black/10 motion-reduce:animate-none" />
-        ) : items.length === 0 ? (
-          <p className="absolute inset-0 grid place-items-center px-4 text-center text-sm font-bold">{empty}</p>
-        ) : (
-          <div aria-live={hovered ? 'polite' : 'off'}>
-            {items.map((item, i) => (
-              <div
-                key={item.id}
-                aria-hidden={i !== index}
-                className={`absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none ${i === index ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-              >
-                {near(i, index, items.length) ? (
-                  <Slide item={item} current={i === index} eager={i === 0 && kind === 'deals'} language={language} t={t} />
-                ) : null}
-              </div>
-            ))}
-            {items.length > 1 && (
-              <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center gap-1.5">
-                {items.map((item, i) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setIndex(i)}
-                    aria-label={fill(t.goTo, { n: i + 1 })}
-                    aria-current={i === index}
-                    className={`h-2.5 rounded-full border-2 border-black transition-[width,background-color] duration-200 motion-reduce:transition-none ${FOCUS} ${i === index ? 'w-6 bg-white' : 'w-2.5 bg-black/30'}`}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </article>
-  );
-});
-
-const ARROW =
-  'absolute top-[calc(50%-1.5rem)] z-20 hidden h-12 w-12 cursor-pointer place-items-center rounded-full border-[3px] border-black bg-white text-emerald-950 [box-shadow:3px_3px_0_0_#000] active:scale-95 sm:grid';
+  </LaptopFrame>
+));
 
 const FONT_URL = 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap';
 const FONT_STACK = "'Poppins', 'Cairo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
 
-const ensurePoppins = () => {
-  if (typeof document === 'undefined' || document.getElementById('navbar-font')) return;
-  const link = document.createElement('link');
-  link.id = 'navbar-font';
-  link.rel = 'stylesheet';
-  link.href = FONT_URL;
-  link.crossOrigin = 'anonymous';
-  document.head.appendChild(link);
-};
-
-const HeroShowcaseContent = ({ darkMode = false, navOffset = 150, navOffsetSm = 132 }) => {
-  const language = useAppLanguage();
-  const dir = languageDirection(language);
-  const isAr = language === 'ar';
-  const t = TEXT[language] || TEXT.en;
-  const data = useHeroData();
-  const [wrapRef, onScreen] = useOnScreen();
-  const railRef = useRef(null);
-
-  useEffect(() => { ensurePoppins(); }, []);
-
-  const scrollBy = useCallback((d) => {
-    const el = railRef.current;
-    if (!el) return;
-    el.scrollBy({ left: d * (isAr ? -1 : 1) * el.clientWidth * 0.7, behavior: prefersReduced() ? 'auto' : 'smooth' });
-  }, [isAr]);
-  const goPrev = useCallback(() => scrollBy(-1), [scrollBy]);
-  const goNext = useCallback(() => scrollBy(1), [scrollBy]);
-
-  const rootStyle = useMemo(
+const useRootStyle = (darkMode, navOffset, navOffsetSm) =>
+  useMemo(
     () => ({
       ...(darkMode ? THEMES.dark : THEMES.light),
       backgroundColor: 'var(--hs-bg)',
@@ -591,53 +457,172 @@ const HeroShowcaseContent = ({ darkMode = false, navOffset = 150, navOffsetSm = 
     [darkMode, navOffset, navOffsetSm],
   );
 
+const ensurePoppins = () => {
+  if (typeof document === 'undefined' || document.getElementById('navbar-font')) return;
+  const link = document.createElement('link');
+  link.id = 'navbar-font';
+  link.rel = 'stylesheet';
+  link.href = FONT_URL;
+  link.crossOrigin = 'anonymous';
+  link.referrerPolicy = 'no-referrer';
+  link.onload = () => ScrollTrigger.refresh();
+  document.head.appendChild(link);
+};
+
+const RepairSection = memo(({ darkMode, navOffset, navOffsetSm, language, t }) => {
+  const [wrapRef, onScreen] = useOnScreen();
+  const rootRef = useRef(null);
+  const copyRef = useRef(null);
+  const stageRef = useRef(null);
+  const screenRef = useRef(null);
+  const rootStyle = useRootStyle(darkMode, navOffset, navOffsetSm);
+
+  const setRoot = useCallback((node) => {
+    rootRef.current = node;
+    if (typeof wrapRef === 'function') wrapRef(node);
+    else if (wrapRef) wrapRef.current = node;
+  }, [wrapRef]);
+
+  useScrollFx({ rootRef, copyRef, stageRef, screenRef, intro: true });
+
   return (
     <section
-      ref={wrapRef}
-      dir={dir}
+      ref={setRoot}
+      dir={languageDirection(language)}
+      lang={language}
       aria-label={t.label}
       style={rootStyle}
-      className="relative w-full pt-[var(--hs-nav)] [--dx:1] sm:pt-[var(--hs-nav-sm)] rtl:[--dx:-1]"
+      className="relative isolate w-full overflow-x-clip pt-[var(--hs-nav)] text-[var(--hs-ink)] [--dx:1] sm:pt-[var(--hs-nav-sm)] rtl:[--dx:-1]"
     >
-      <div className="relative mx-auto w-full max-w-[120rem] py-4 sm:py-6">
-        <div
-          ref={railRef}
-          role="group"
-          aria-roledescription="carousel"
-          aria-label={t.label}
-          className="flex h-[30rem] max-h-[calc(100svh-var(--hs-nav)-2rem)] min-h-[26rem] snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 pb-3 pt-1 [overscroll-behavior-x:contain] [scrollbar-width:none] sm:h-[34rem] sm:max-h-[calc(100svh-var(--hs-nav-sm)-3rem)] sm:gap-5 sm:px-6 lg:h-[36rem] [&::-webkit-scrollbar]:hidden"
-        >
-          <SliderCard
-            kind="deals" tone="deals" to="/offers"
-            title={t.dealsTitle} sub={t.dealsSub} cta={t.dealsCta} empty={t.noDeals}
-            items={data.deals.items} loading={data.deals.loading}
-            active={onScreen} ms={4500} language={language} t={t}
-          />
-          <SliderCard
-            kind="shops" tone="shops" to="/shops"
-            title={t.shopsTitle} sub={t.shopsSub} cta={t.shopsCta} empty={t.noShops}
-            items={data.shops.items} loading={data.shops.loading}
-            active={onScreen} ms={5500} language={language} t={t}
-          />
-          <SliderCard
-            kind="offers" tone="offers" to="/offers"
-            title={t.offersTitle} sub={t.offersSub} cta={t.offersCta} empty={t.noOffers}
-            items={data.offers.items} loading={data.offers.loading}
-            active={onScreen} ms={6500} language={language} t={t}
-          />
-          <div className="flex h-full w-[20rem] flex-none snap-start flex-col gap-3 sm:w-[30rem] sm:gap-5 lg:w-[37.5rem]">
-            <WideCard id="repair" t={t} darkMode={darkMode} />
-            <WideCard id="track" t={t} darkMode={darkMode} />
+      <div
+        aria-hidden="true"
+        style={darkMode ? PATTERN_DARK : PATTERN_LIGHT}
+        className="pointer-events-none absolute inset-0 -z-10 select-none"
+      />
+      <div className={`${GRID} lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]`}>
+        <div ref={copyRef} className={COPY}>
+          <h1 className={H1}>
+            <span>{t.titleA}</span>
+            <span className={MARK}>{t.titleB}</span>
+          </h1>
+          <p className={LEAD}>{t.sub}</p>
+          <Perks items={t.perks} />
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:gap-4">
+            <Link to="/repair" draggable={false} className={`${BTN} ${FOCUS} bg-[#39ff88]`}>
+              {t.cta}
+              <FiArrowRight className="h-4 w-4 flex-none rtl:rotate-180" aria-hidden="true" />
+            </Link>
+            <Link to="/track" draggable={false} className={`${BTN} ${FOCUS} bg-white`}>
+              {t.ctaAlt}
+            </Link>
           </div>
         </div>
-        <button type="button" aria-label={t.prev} onClick={goPrev} className={`${ARROW} ${FOCUS} start-3`}>
-          <FiChevronLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
-        </button>
-        <button type="button" aria-label={t.next} onClick={goNext} className={`${ARROW} ${FOCUS} end-3`}>
-          <FiChevronRight className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
-        </button>
+        <div ref={stageRef} style={STAGE_GREEN} className={STAGE}>
+          <div ref={screenRef}>
+            <VideoScreen active={onScreen} t={t} />
+          </div>
+        </div>
       </div>
     </section>
+  );
+});
+
+const OffersSection = memo(({ darkMode, language, t }) => {
+  const [wrapRef, onScreen] = useOnScreen();
+  const [seen, setSeen] = useState(false);
+  const rootRef = useRef(null);
+  const copyRef = useRef(null);
+  const stageRef = useRef(null);
+  const screenRef = useRef(null);
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const userId = useAuthStore((s) => s.userId);
+  const rootStyle = useRootStyle(darkMode, 0, 0);
+
+  const setRoot = useCallback((node) => {
+    rootRef.current = node;
+    if (typeof wrapRef === 'function') wrapRef(node);
+    else if (wrapRef) wrapRef.current = node;
+  }, [wrapRef]);
+
+  useScrollFx({ rootRef, copyRef, stageRef, screenRef, intro: false });
+
+  useEffect(() => { if (onScreen) setSeen(true); }, [onScreen]);
+
+  const query = useQuery({
+    queryKey: ['heroOffers', userId ?? 'anon'],
+    queryFn: fetchOffers,
+    select: selectOffers,
+    enabled: !!accessToken && seen,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: retryPolicy,
+  });
+
+  const samples = useMemo(() => {
+    const now = Date.now();
+    return SAMPLE_META.map((m, i) => ({
+      id: `sample-${i}`,
+      name: t.samples[i],
+      shop: SAMPLE_SHOPS[i],
+      percentage: m.percentage,
+      value: m.value,
+      endDate: new Date(now + m.days * 86400000).toISOString(),
+    }));
+  }, [t]);
+
+  const real = query.data || EMPTY;
+  const items = real.length ? real : samples;
+
+  return (
+    <section
+      ref={setRoot}
+      dir={languageDirection(language)}
+      lang={language}
+      aria-label={t.offersLabel}
+      style={rootStyle}
+      className="relative w-full overflow-x-clip text-[var(--hs-ink)] [--dx:1] rtl:[--dx:-1]"
+    >
+      <div className={`${GRID} lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]`}>
+        <div ref={stageRef} style={STAGE_AMBER} className={`${STAGE} order-2 lg:order-1`}>
+          <div ref={screenRef}>
+            <OffersScreen items={items} language={language} t={t} />
+          </div>
+        </div>
+        <div ref={copyRef} className={`${COPY} order-1 lg:order-2`}>
+          <h2 className={H1}>
+            <span>{t.offersTitleA}</span>
+            <span className={MARK}>{t.offersTitleB}</span>
+          </h2>
+          <p className={LEAD}>{t.offersSub}</p>
+          <Perks items={t.offersPerks} />
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:gap-4">
+            <Link to="/offers" draggable={false} className={`${BTN} ${FOCUS} bg-[#fbbf24]`}>
+              {t.offersCta}
+              <FiArrowRight className="h-4 w-4 flex-none rtl:rotate-180" aria-hidden="true" />
+            </Link>
+            <Link to="/shops" draggable={false} className={`${BTN} ${FOCUS} bg-white`}>
+              {t.offersCtaAlt}
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+});
+
+const HeroShowcaseContent = ({ darkMode = false, navOffset = 150, navOffsetSm = 132 }) => {
+  const language = useAppLanguage();
+  const t = TEXT[language] || TEXT.en;
+
+  useSmoothScroll();
+  useEffect(() => { ensurePoppins(); }, []);
+
+  return (
+    <>
+      <RepairSection darkMode={darkMode} navOffset={navOffset} navOffsetSm={navOffsetSm} language={language} t={t} />
+      <OffersSection darkMode={darkMode} language={language} t={t} />
+    </>
   );
 };
 

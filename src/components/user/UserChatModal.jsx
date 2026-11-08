@@ -1185,8 +1185,8 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
 
   return (
     <div role="dialog" aria-label={N.media} className={`${K.surface} absolute inset-0 z-30 flex flex-col`}>
-      <div className={`${K.line} flex items-center justify-between gap-3 border-b-[3px] px-4 py-4 sm:px-6`}>
-        <h3 className="text-base font-extrabold uppercase"><span className="nc-ul">{N.media}</span></h3>
+      <div className={`nc-neon ${K.line} flex items-center justify-between gap-3 border-b-[3px] px-4 py-4 sm:px-6`}>
+        <h3 className="text-base font-extrabold uppercase">{N.media}</h3>
         <button type="button" onClick={onClose} aria-label={N.close} className={`${K.btn} h-10 w-10`}>
           <FiX size={18} aria-hidden="true" />
         </button>
@@ -1245,13 +1245,15 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
   );
 });
 
-const HL_LIGHT = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M3 5Q50 1 100 4T197 4' fill='none' stroke='%2310b981' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E\")";
-const HL_DARK = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M3 5Q50 1 100 4T197 4' fill='none' stroke='%2339ff88' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E\")";
+const HL_LIGHT = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M3 5Q50 1 100 4T197 4' fill='none' stroke='%2339ff88' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E\")";
+const HL_DARK = HL_LIGHT;
 
 const NC_CSS = `
-.nc{--nc-dx:1;--nc-bg:#f9fafb;--nc-card:#ffffff;--nc-ink:#022c22;--nc-muted:#4b5563;--nc-line:#022c22;--nc-shadow:#022c22;--nc-gray:#f3f4f6;--nc-accent:#34d399;--nc-btn:#34d399;--nc-on:#022c22;--nc-p1:rgba(4,38,26,.13);--nc-p2:rgba(16,185,129,.12);--nc-hl:${HL_LIGHT};color:var(--nc-ink)}
+.nc{--nc-dx:1;--nc-bg:#ffffff;--nc-card:#ffffff;--nc-ink:#052e1e;--nc-muted:rgba(5,46,30,.68);--nc-line:#000000;--nc-shadow:#000000;--nc-gray:#f3f4f6;--nc-accent:#059669;--nc-btn:#39ff88;--nc-on:#022c22;--nc-p1:rgba(5,46,30,.14);--nc-p2:rgba(5,46,30,.05);--nc-hl:${HL_LIGHT};color:var(--nc-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .nc[dir=rtl]{--nc-dx:-1}
-.dark .nc,.nc.nc-dark{--nc-bg:#141414;--nc-card:#2a2a2a;--nc-ink:#ffffff;--nc-muted:#a3a3a3;--nc-line:#000;--nc-shadow:#000;--nc-gray:#1e1e1e;--nc-accent:#39ff88;--nc-btn:#39ff88;--nc-on:#022c22;--nc-p1:rgba(57,255,136,.14);--nc-p2:rgba(57,255,136,.06);--nc-hl:${HL_DARK}}
+.dark .nc,.nc.nc-dark{--nc-bg:#111113;--nc-card:#1c1c1e;--nc-ink:#ffffff;--nc-muted:rgba(255,255,255,.66);--nc-line:rgba(255,255,255,.16);--nc-shadow:#000000;--nc-gray:#2a2a2e;--nc-accent:#39ff88;--nc-btn:#39ff88;--nc-on:#022c22;--nc-p1:rgba(255,255,255,.1);--nc-p2:rgba(57,255,136,.05);--nc-hl:${HL_DARK}}
+.nc-poppins{font-family:'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
+.nc-neon{--nc-line:#000000;--nc-accent:#059669;--nc-muted:rgba(2,44,34,.78);--nc-card:#ffffff;--nc-ink:#022c22;--nc-gray:#ecfdf5;--nc-btn:#ffffff;--nc-on:#022c22;--nc-hl:none;background-color:#39ff88;background-image:radial-gradient(rgba(5,46,30,.16) 2px,transparent 2.5px);background-size:18px 18px;color:#022c22}
 .nc-panel{background:var(--nc-bg);border:3px solid var(--nc-line);border-radius:1rem;box-shadow:calc(var(--nc-dx)*8px) 8px 0 var(--nc-shadow)}
 .nc-surface{background:var(--nc-card)}
 .nc-gray{background:var(--nc-gray)}
@@ -1260,20 +1262,21 @@ const NC_CSS = `
 .nc-bar{display:inline-block;width:48px;height:14px;border-radius:9999px;background:var(--nc-accent);border:2px solid var(--nc-line)}
 .nc-ul{padding-bottom:.2em;background-image:var(--nc-hl);background-position:left bottom;background-repeat:no-repeat;background-size:100% .3em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .nc-chip{display:inline-flex;align-items:center;justify-content:center;background:var(--nc-btn);color:var(--nc-on);border:2px solid var(--nc-line);border-radius:.75rem;font-weight:800;line-height:1.4}
-.nc-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:var(--nc-card);color:var(--nc-ink);border:2px solid var(--nc-line);border-radius:.75rem;box-shadow:calc(var(--nc-dx)*3px) 3px 0 var(--nc-shadow);font-weight:800;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
+.nc-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:var(--nc-card);color:var(--nc-ink);border:2px solid var(--nc-line);border-radius:.75rem;box-shadow:calc(var(--nc-dx)*3px) 3px 0 var(--nc-shadow);font-weight:800;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease}
+@media (hover:hover){.nc-btn:hover:not(:disabled){transform:translate3d(0,-1px,0);box-shadow:calc(var(--nc-dx)*4px) 4px 0 var(--nc-shadow)}}
 .nc-btn:active:not(:disabled){transform:translate(calc(var(--nc-dx)*3px),3px);box-shadow:0 0 0 0 var(--nc-shadow)}
 .nc-btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
 .nc-btn:focus-visible,.nc-field:focus-within,.nc-row:focus-visible{outline:3px solid var(--nc-accent);outline-offset:2px}
 .nc-btn-a{background:var(--nc-btn);color:var(--nc-on)}
 .nc-btn-r{background:#dc2626;color:#fff}
 .nc-field{background:var(--nc-card);color:var(--nc-ink);border:2px solid var(--nc-line);border-radius:.75rem}
-.nc-row{background:var(--nc-card);border:3px solid var(--nc-line);border-radius:1rem;box-shadow:calc(var(--nc-dx)*6px) 6px 0 var(--nc-shadow);transition:transform .2s ease,box-shadow .2s ease}
-@media (hover:hover){.nc-row:hover{transform:translateY(-4px);box-shadow:calc(var(--nc-dx)*8px) 10px 0 var(--nc-shadow)}}
+.nc-row{background:var(--nc-card);border:3px solid var(--nc-line);border-radius:1rem;box-shadow:calc(var(--nc-dx)*4px) 4px 0 var(--nc-shadow);transition:transform .2s ease,box-shadow .2s ease}
+@media (hover:hover){.nc-row:hover{transform:translateY(-4px);box-shadow:calc(var(--nc-dx)*6px) 6px 0 var(--nc-shadow)}}
 .nc-row:active{transform:translate(calc(var(--nc-dx)*2px),2px);box-shadow:calc(var(--nc-dx)*3px) 3px 0 var(--nc-shadow)}
 .nc-row-on{background:var(--nc-btn);color:var(--nc-on)}
 .nc-bubble{border:3px solid var(--nc-line);border-radius:1rem;box-shadow:calc(var(--nc-dx)*4px) 4px 0 var(--nc-shadow)}
 .nc-own{background:var(--nc-card);color:var(--nc-ink);border-end-end-radius:.375rem}
-.nc-shop{background:var(--nc-btn);color:var(--nc-on);border-end-start-radius:.375rem}
+.nc-shop{--nc-accent:#022c22;background:var(--nc-btn);color:var(--nc-on);border-end-start-radius:.375rem}
 .nc-fail{background:#fee2e2;color:#991b1b;border-color:#dc2626;box-shadow:calc(var(--nc-dx)*4px) 4px 0 #dc2626}
 .dark .nc-fail,.nc-dark .nc-fail{background:#450a0a;color:#fecaca}
 .nc-dots{background-color:var(--nc-bg);background-image:radial-gradient(circle at 2px 2px,var(--nc-p1) 1.6px,transparent 1.8px),repeating-linear-gradient(135deg,var(--nc-p2) 0 2px,transparent 2px 18px);background-size:22px 22px,auto}
@@ -1284,7 +1287,7 @@ const NC_CSS = `
 .nc-scroll::-webkit-scrollbar-track{background:var(--nc-gray)}
 .nc-scroll::-webkit-scrollbar-thumb{background:var(--nc-accent);border:3px solid var(--nc-line)}
 }
-@media (prefers-reduced-motion:reduce){.nc-btn,.nc-row{transition:none}.nc-row:hover,.nc-row:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.nc-btn,.nc-row{transition:none}.nc-row:hover,.nc-row:active,.nc-btn:hover{transform:none}}
 `;
 let ncStylesInjected = false;
 const injectNcStylesOnce = () => {
@@ -2385,7 +2388,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <div
-          className={clsx('nc fixed inset-0 z-[1000] flex items-center justify-center p-0 text-start sm:p-6', darkMode && 'nc-dark', isAr ? font.className : 'font-jakarta')}
+          className={clsx('nc fixed inset-0 z-[1000] flex items-center justify-center p-0 text-start sm:p-6', darkMode && 'nc-dark', isAr ? font.className : 'nc-poppins')}
           style={isAr ? font.style : undefined}
           dir={dir} role="dialog" aria-modal="true" aria-label={t('chat.dialogLabel')}
         >
@@ -2399,13 +2402,13 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
               'nc-dots nc-line flex min-h-0 w-full shrink-0 flex-col border-e-[3px] sm:w-96',
               !isSidebarOpen && 'hidden sm:flex'
             )}>
-              <div className="nc-surface nc-line space-y-3 border-b-[3px] p-5 sm:p-6">
+              <div className="nc-neon nc-line space-y-3 border-b-[3px] p-5 sm:p-6">
                 <div className="flex items-center justify-between">
                   <p className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wide rtl:tracking-normal"><span className="nc-bar" aria-hidden="true" />{t('chat.supportHub')}</p>
                   <button type="button" onClick={onClose} aria-label={t('chat.closeMessages')} className="nc-btn h-9 w-9 sm:hidden"><FiX size={16} aria-hidden="true" /></button>
                 </div>
                 <div className="flex items-center gap-3">
-                  <h2 className="text-3xl font-extrabold uppercase leading-[1.18] tracking-[-0.04em] rtl:leading-[1.4] rtl:tracking-normal"><span className="nc-ul">{t('chat.title')}</span></h2>
+                  <h2 className="text-3xl font-extrabold uppercase leading-[1.18] tracking-[-0.04em] rtl:leading-[1.4] rtl:tracking-normal">{t('chat.title')}</h2>
                   {totalUnread > 0 && <span className="nc-chip h-6 min-w-[24px] !rounded-full px-1.5 text-[11px]">{totalUnread}</span>}
                 </div>
                 <div className="flex items-center justify-between gap-3 pe-1">
@@ -2474,12 +2477,12 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
 
               {activeSession ? (
                 <>
-                  <div className="nc-surface nc-line sticky top-0 z-40 flex items-center justify-between gap-2 border-b-[3px] px-3 py-4 sm:gap-3 sm:px-6">
+                  <div className="nc-neon nc-line sticky top-0 z-40 flex items-center justify-between gap-2 border-b-[3px] px-3 py-4 sm:gap-3 sm:px-6">
                     <div className="flex min-w-0 items-center gap-2 sm:gap-4">
                       <button type="button" onClick={openSidebar} aria-label={t('chat.backToChats')} className="nc-btn h-10 w-10 shrink-0 sm:hidden"><FiArrowLeft size={18} className="rtl:rotate-180" aria-hidden="true" /></button>
                       <div className="nc-chip h-10 w-10 shrink-0 text-sm sm:h-12 sm:w-12 sm:text-base">{initial(activeName)}</div>
                       <div className="min-w-0">
-                        <h3 className="truncate text-sm font-extrabold uppercase sm:text-base" dir="auto"><span className="nc-ul">{activeName}</span></h3>
+                        <h3 className="truncate text-sm font-extrabold uppercase sm:text-base" dir="auto">{activeName}</h3>
                         <div className="mt-1.5 flex items-center gap-2">
                           <span className={clsx('h-2.5 w-2.5 rounded-full border-2 nc-line', isConnected ? 'bg-[color:var(--nc-accent)]' : 'bg-gray-400')} />
                           <span className="nc-muted text-[10px] font-extrabold uppercase">{isConnected ? t('chat.connected') : t('chat.offline')}</span>

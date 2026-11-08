@@ -6,7 +6,7 @@ import {
   FiActivity, FiZap, FiShoppingBag, FiTool, FiRefreshCw, FiCalendar,
   FiAlertCircle, FiChevronLeft, FiChevronRight, FiPackage, FiBox, FiTag,
   FiCreditCard, FiBarChart2, FiTarget, FiFilter, FiDollarSign, FiAlertTriangle,
-  FiMessageSquare, FiStar, FiCheckCircle,
+  FiMessageSquare, FiCheckCircle,
 } from "react-icons/fi";
 import api from "../common/api/api";
 import { chatApi, parseCount } from "../common/services/chatApi";
@@ -16,38 +16,33 @@ import { UI3D_CSS, Defs3D } from "../components/user/Ui3D";
 import { EXTRAS_CSS, Toaster } from "../components/user/UiExtras";
 import {
   BTN_ICON, BTN_MD, BTN_PRIMARY, CARD, PANEL, SCROLL_CSS,
-  useDarkMode, useShopLocale, IconTile,
+  useDarkMode, useShopLocale, IconTile, EmptyIllustration,
 } from "../components/shop/TableKit";
 import {
   INK, FOCUS, REDUCED, LocaleCtx, useL, getFmt, toNum, normStatus,
   useDateRange, useRangeResource, useInView,
-  Panel, Metric, StatTile, StatusChip, SkeletonBlock, EmptyBlock, LoadingBlock, RetryBlock,
-  DateFilter, ScoreCard, InsightList, SectionTitle, Meter,
+  Panel, Metric, StatTile, StatusChip, SkeletonBlock, LoadingBlock, RetryBlock,
+  DateFilter, ScoreCard, InsightList, SectionTitle,
 } from "../components/shop/DashboardKit";
 import { pickReportText } from "../components/shop/reportsText";
 import { ensureShopAssets } from "../common/utils/shopFonts";
 
 ensureShopAssets();
 
-const PAGE_CSS = UI3D_CSS + EXTRAS_CSS + SCROLL_CSS;
+const PAGE_CSS = UI3D_CSS + EXTRAS_CSS + SCROLL_CSS + ".nb-page .nb-ul{text-decoration:none!important}";
 const POLL_MS = 60000;
-const RATING_POLL_MS = 300000;
 const REPORTS_PATH = "/shop/reports";
 const UNREAD_EVENT = "shopChatUnread";
 const DEFAULT_THRESHOLD = 5;
 
-/* Endpoints (same ones used by the Orders / RepairRequests / Inventory pages) */
 const ORDERS_PATH = "/api/shops/orders/control";
 const REPAIRS_PATH = "/api/shops/repair-request";
 const INVENTORY_PATH = "/api/shop/inventory/search";
-const RATING_PATH = "/api/shops/reviews/summary"; // adjust if your backend uses another path
 
-/* Module-level constants keep hook dependencies stable (no refetch loops) */
 const LIST_PARAMS = Object.freeze({ page: 0, size: 500, sort: "createdAt,desc" });
 const INVENTORY_PARAMS = Object.freeze({ query: "", page: 0, size: 500 });
 const EMPTY_RANGE = Object.freeze({ startDate: "", endDate: "" });
 
-/* Local copy for the new sections (no locale-file change needed) */
 const ACTION_TEXT = {
   en: {
     title: "Action center",
@@ -62,13 +57,6 @@ const ACTION_TEXT = {
       quotes: { label: "Quotes", desc: "Sent or rejected quotes to follow up" },
       stock: { label: "Low stock", desc: "Products running low or out of stock" },
       messages: { label: "Unread messages", desc: "Customer chats waiting for a reply" },
-    },
-    rating: {
-      title: "Shop rating",
-      caption: "Average customer rating",
-      reviews: "{n} reviews",
-      outOf: "/ 5",
-      noData: "No ratings yet",
     },
     statsTitle: "Performance",
     statsSubtitle: "Sales, orders and repairs at a glance",
@@ -87,24 +75,17 @@ const ACTION_TEXT = {
       stock: { label: "مخزون منخفض", desc: "منتجات على وشك النفاد أو نفدت" },
       messages: { label: "رسائل غير مقروءة", desc: "محادثات العملاء بانتظار الرد" },
     },
-    rating: {
-      title: "تقييم المتجر",
-      caption: "متوسط تقييم العملاء",
-      reviews: "{n} تقييم",
-      outOf: "/ 5",
-      noData: "لا توجد تقييمات بعد",
-    },
     statsTitle: "الأداء",
     statsSubtitle: "المبيعات والطلبات والتصليحات في لمحة",
   },
 };
 
 const ACTIONS = [
-  { key: "orders",   path: "/shop/orders",          icon: FiShoppingBag,  tone: "sky", hex: "#38bdf8" },
-  { key: "repairs",  path: "/shop/repair-requests", icon: FiTool,         tone: "am",  hex: "#fbbf24" },
-  { key: "quotes",   path: "/shop/repair-requests", icon: FiDollarSign,   tone: "te",  hex: "#2dd4bf" },
-  { key: "stock",    path: "/shop/inventory",       icon: FiAlertTriangle, tone: "ro", hex: "#fb7185" },
-  { key: "messages", path: "/shop/chats",           icon: FiMessageSquare, tone: "vi", hex: "#a78bfa" },
+  { key: "orders",   path: "/shop/orders",          icon: FiShoppingBag,   tone: "sky", hex: "#38bdf8" },
+  { key: "repairs",  path: "/shop/repair-requests", icon: FiTool,          tone: "am",  hex: "#fbbf24" },
+  { key: "quotes",   path: "/shop/repair-requests", icon: FiDollarSign,    tone: "te",  hex: "#2dd4bf" },
+  { key: "stock",    path: "/shop/inventory",       icon: FiAlertTriangle, tone: "ro",  hex: "#fb7185" },
+  { key: "messages", path: "/shop/chats",           icon: FiMessageSquare, tone: "vi",  hex: "#a78bfa" },
 ];
 
 const tpl = (str, vars) => String(str).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
@@ -123,6 +104,13 @@ const BarChart = lazy(async () => {
 
 const ChartFallback = () => <div className="nb-gray nb-line h-full w-full animate-pulse border-2 motion-reduce:animate-none" />;
 
+const EmptyBlock = memo(({ text, className = "" }) => (
+  <div role="status" className={`flex h-full flex-col items-center justify-center gap-1 py-2 text-center ${className}`}>
+    <EmptyIllustration className="h-28 w-auto max-h-full" />
+    <p className="nb-muted text-[11px] font-extrabold uppercase rtl:tracking-normal">{text}</p>
+  </div>
+));
+
 const STAT_META = {
   totalSales:   { icon: FiActivity,    tone: "em",  color: "#34d399", to: "/shop/transactions" },
   todaySales:   { icon: FiZap,         tone: "te",  color: "#2dd4bf", to: "/shop/transactions" },
@@ -140,9 +128,6 @@ const QUICK_LINKS = [
   { key: "transactions", path: "/shop/transactions",    icon: FiCreditCard,  tone: "te" },
 ];
 
-/* ------------------------------------------------------------------ data hooks */
-
-/** Polled list loader: aborts stale requests, pauses while the tab is hidden. */
 const useList = (path, params, mapList, pollMs = POLL_MS) => {
   const [state, setState] = useState({ items: [], loading: true, error: false });
   const abortRef = useRef(null);
@@ -202,23 +187,6 @@ const useUnread = () => {
   return { ...state, refresh: load };
 };
 
-/** Accepts several backend shapes for the rating summary. */
-const pickRating = (d) => {
-  if (typeof d === "number") return Number.isFinite(d) && d > 0 ? { avg: d, count: 0 } : null;
-  if (!d || typeof d !== "object") return null;
-  const avg = Number(d.averageRating ?? d.average ?? d.avgRating ?? d.rating);
-  const count = toNum(d.totalReviews ?? d.reviewsCount ?? d.reviewCount ?? d.totalRatings ?? d.count);
-  if (!Number.isFinite(avg) || (avg <= 0 && count === 0)) return null;
-  return { avg: Math.max(0, Math.min(5, avg)), count: Math.max(0, Math.floor(count)) };
-};
-
-const fetchRating = async (_range, signal) => {
-  const res = await api.get(RATING_PATH, { signal });
-  return pickRating(res.data);
-};
-
-/* ------------------------------------------------------------------ action center */
-
 const ActionCard = memo(({ item, x, count, loading, failed, onOpen }) => {
   const { f } = useL();
   const text = x.items[item.key];
@@ -265,6 +233,7 @@ const ActionCard = memo(({ item, x, count, loading, failed, onOpen }) => {
 const ActionCenter = memo(({ x, counts, loading, failed, onOpen }) => {
   const { f } = useL();
   const total = counts.orders + counts.repairs + counts.quotes + counts.stock + counts.messages;
+  const busy = Object.values(loading).some(Boolean);
   return (
     <section aria-labelledby="action-center-title" className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -272,11 +241,11 @@ const ActionCenter = memo(({ x, counts, loading, failed, onOpen }) => {
           <div id="action-center-title"><SectionTitle icon={FiZap}>{x.title}</SectionTitle></div>
           <p className="nb-muted mt-1.5 text-[11px] font-semibold">{x.subtitle}</p>
         </div>
-        {total > 0 && !loading && (
+        {total > 0 && !busy && (
           <span className="nb-chip !normal-case" role="status">{tpl(x.pendingTotal, { n: f.num.format(total) })}</span>
         )}
       </div>
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" aria-busy={loading}>
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" aria-busy={busy}>
         {ACTIONS.map((a) => (
           <ActionCard
             key={a.key}
@@ -292,62 +261,6 @@ const ActionCenter = memo(({ x, counts, loading, failed, onOpen }) => {
     </section>
   );
 });
-
-/* ------------------------------------------------------------------ rating */
-
-const Stars = memo(({ value }) => {
-  const filled = Math.round(value);
-  return (
-    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-      {[1, 2, 3, 4, 5].map((i) => (
-        <FiStar
-          key={i}
-          size={16}
-          className={i <= filled ? "text-amber-400" : "nb-muted opacity-40"}
-          style={i <= filled ? { fill: "currentColor" } : undefined}
-        />
-      ))}
-    </span>
-  );
-});
-
-const RatingCard = memo(({ x, rating, loading }) => {
-  const { f } = useL();
-  const r = x.rating;
-  if (loading) return <SkeletonBlock className="h-[124px] sm:col-span-2" />;
-  return (
-    <section className={`${CARD} min-w-0 p-4 sm:col-span-2`} aria-label={r.title}>
-      <div className="flex items-center gap-3">
-        <IconTile icon={FiStar} tone="am" className="h-11 w-11 flex-shrink-0" size={19} />
-        <div className="min-w-0 flex-1">
-          <p className="nb-muted truncate text-[10px] font-bold uppercase rtl:tracking-normal">{r.title}</p>
-          {rating ? (
-            <p className="flex items-baseline gap-1.5 text-xl font-extrabold leading-tight tabular-nums">
-              {f.dec.format(rating.avg)}
-              <span className="nb-muted text-xs font-bold">{r.outOf}</span>
-            </p>
-          ) : (
-            <p className="nb-muted text-sm font-extrabold">{r.noData}</p>
-          )}
-        </div>
-        {rating && <Stars value={rating.avg} />}
-      </div>
-      {rating && (
-        <>
-          <div className="mt-3 flex items-center gap-2">
-            <Meter pct={(rating.avg / 5) * 100} color="#fbbf24" className="h-2.5 flex-1" />
-            <span className="w-9 text-end text-[10px] font-extrabold tabular-nums">{f.num.format(Math.round((rating.avg / 5) * 100))}%</span>
-          </div>
-          <p className="nb-muted mt-2 truncate text-[11px] font-semibold">
-            {r.caption}{rating.count > 0 ? ` · ${tpl(r.reviews, { n: f.num.format(rating.count) })}` : ""}
-          </p>
-        </>
-      )}
-    </section>
-  );
-});
-
-/* ------------------------------------------------------------------ calendar / quick links */
 
 const QuickLink = memo(({ item, title, desc, onOpen }) => (
   <li>
@@ -389,7 +302,7 @@ const MiniCalendar = memo(() => {
         <button type="button" onClick={() => shift(-1)} aria-label={t.calendar.prev} className={BTN_ICON}>
           <FiChevronLeft size={15} className="rtl:rotate-180" />
         </button>
-        <h3 className="text-sm font-extrabold uppercase"><span className="nb-ul">{title}</span></h3>
+        <h3 className="text-sm font-extrabold uppercase">{title}</h3>
         <button type="button" onClick={() => shift(1)} aria-label={t.calendar.next} className={BTN_ICON}>
           <FiChevronRight size={15} className="rtl:rotate-180" />
         </button>
@@ -417,8 +330,6 @@ const MiniCalendar = memo(() => {
     </section>
   );
 });
-
-/* ------------------------------------------------------------------ orders chart */
 
 const bucketKey = (d, period) => {
   const p = (n) => String(n).padStart(2, "0");
@@ -566,8 +477,6 @@ const OrdersChartCard = memo(({ orders, loading, doneRate }) => {
   );
 });
 
-/* ------------------------------------------------------------------ latest tables */
-
 const TH = "px-3 py-2.5 text-[10px] font-extrabold uppercase rtl:tracking-normal";
 const ROW_CLS = "nb-line border-b-2 last:border-b-0";
 const PRICE_CLS = "whitespace-nowrap px-5 py-3 text-end text-xs font-extrabold tabular-nums";
@@ -576,7 +485,7 @@ const TableShell = ({ icon, tone, title, children }) => (
   <section className={`${CARD} min-w-0 overflow-hidden`}>
     <div className="nb-gray nb-line flex items-center gap-2.5 border-b-2 px-5 py-3.5">
       <IconTile icon={icon} tone={tone} className="h-9 w-9 flex-shrink-0" size={16} />
-      <h3 className="text-sm font-extrabold uppercase"><span className="nb-ul">{title}</span></h3>
+      <h3 className="text-sm font-extrabold uppercase">{title}</h3>
     </div>
     <div className="slim-scroll min-h-[260px] overflow-x-auto">{children}</div>
   </section>
@@ -665,8 +574,6 @@ const LatestRepairsTable = memo(({ repairs: all, loading, error, onRetry }) => {
   );
 });
 
-/* ------------------------------------------------------------------ page */
-
 const ShopDashboard = ({ darkMode: darkModeProp }) => {
   const navigate = useNavigate();
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -695,9 +602,7 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
 
   const overview = useRangeResource(fetchOverview, range.applied, { pollMs: POLL_MS });
   const today = useRangeResource(fetchToday, EMPTY_RANGE, { pollMs: POLL_MS });
-  const ratingRes = useRangeResource(fetchRating, EMPTY_RANGE, { pollMs: RATING_POLL_MS });
 
-  // One request per resource; shared by the Action Center, chart and latest tables.
   const ordersQ = useList(ORDERS_PATH, LIST_PARAMS, listOf);
   const repairsQ = useList(REPAIRS_PATH, LIST_PARAMS, listOf);
   const stockQ = useList(INVENTORY_PATH, INVENTORY_PARAMS, mapInventory);
@@ -705,7 +610,6 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
 
   const { reload: reloadOverview } = overview;
   const { reload: reloadToday } = today;
-  const { reload: reloadRating } = ratingRes;
   const { refresh: refreshOrders } = ordersQ;
   const { refresh: refreshRepairs } = repairsQ;
   const { refresh: refreshStock } = stockQ;
@@ -714,12 +618,11 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
   const refreshAll = useCallback(() => {
     reloadOverview();
     reloadToday();
-    reloadRating();
     refreshOrders();
     refreshRepairs();
     refreshStock();
     refreshUnread();
-  }, [reloadOverview, reloadToday, reloadRating, refreshOrders, refreshRepairs, refreshStock, refreshUnread]);
+  }, [reloadOverview, reloadToday, refreshOrders, refreshRepairs, refreshStock, refreshUnread]);
 
   const goTo = useCallback((to) => navigate(to), [navigate]);
 
@@ -760,11 +663,6 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
     return ordersQ.items.length ? Math.round((done / ordersQ.items.length) * 100) : 0;
   }, [ov, ordersQ.items]);
 
-  const rating = useMemo(
-    () => ratingRes.data ?? pickRating(ov?.shopRating ?? ov?.rating),
-    [ratingRes.data, ov],
-  );
-
   const statCards = useMemo(() => {
     const price = (v) => `${f.num.format(toNum(v))} ${t.currency}`;
     const pct = (a, b) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
@@ -793,7 +691,7 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
 
   return (
     <LocaleCtx.Provider value={ctx}>
-      <div dir={dir} lang={language} style={font} className="nb-page min-h-screen py-6 lg:ps-64 mt-16 text-start">
+      <div dir={dir} lang={language} style={font} className="nb-page min-h-screen py-6 lg:ps-52 mt-16 text-start">
         <style>{PAGE_CSS}</style>
         <Defs3D />
         <Toaster darkMode={darkMode} />
@@ -806,7 +704,7 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
                 <FiCalendar size={12} aria-hidden="true" /> {f.todayLong.format(new Date())}
               </p>
               <h1 className="mt-2 text-2xl font-extrabold leading-[1.15] tracking-tight rtl:tracking-normal sm:text-3xl">
-                <span className="nb-ul">{t.title}</span>
+                {t.title}
               </h1>
               <p className="nb-muted mt-2 text-xs font-semibold">{t.subtitle}</p>
             </div>
@@ -832,19 +730,6 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
             </div>
           </div>
 
-          {hasError && (
-            <div role="alert" className="nb-card flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 !border-red-500">
-              <p className="flex items-center gap-2 text-[11px] font-bold text-red-600 dark:text-red-300">
-                <FiAlertCircle size={14} className="flex-shrink-0" aria-hidden="true" />
-                {t.errors.partial}
-              </p>
-              <button type="button" onClick={refreshAll} className={`${BTN_MD} h-8 uppercase`}>{t.retry}</button>
-            </div>
-          )}
-
-          {/* 1) Action center */}
-          <ActionCenter x={x} counts={counts} loading={actionLoading} failed={actionFailed} onOpen={goTo} />
-
           {showFilter && (
             <div id="date-filter-panel">
               <DateFilter
@@ -860,7 +745,18 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
             </div>
           )}
 
-          {/* 2) Stats + rating + calendar */}
+          {hasError && (
+            <div role="alert" className="nb-card flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 !border-red-500">
+              <p className="flex items-center gap-2 text-[11px] font-bold text-red-600 dark:text-red-300">
+                <FiAlertCircle size={14} className="flex-shrink-0" aria-hidden="true" />
+                {t.errors.partial}
+              </p>
+              <button type="button" onClick={refreshAll} className={`${BTN_MD} h-8 uppercase`}>{t.retry}</button>
+            </div>
+          )}
+
+          <ActionCenter x={x} counts={counts} loading={actionLoading} failed={actionFailed} onOpen={goTo} />
+
           <section aria-labelledby="stats-title" className="space-y-3">
             <div>
               <div id="stats-title"><SectionTitle icon={FiActivity}>{x.statsTitle}</SectionTitle></div>
@@ -871,7 +767,6 @@ const ShopDashboard = ({ darkMode: darkModeProp }) => {
                 {showSkeleton
                   ? [...Array(5)].map((_, i) => <SkeletonBlock key={i} className={`h-[124px] ${i === 4 ? "sm:col-span-2" : ""}`} />)
                   : statCards.map(({ key, ...c }) => <StatTile key={key} {...c} onNavigate={goTo} />)}
-             
               </div>
               <MiniCalendar />
             </div>

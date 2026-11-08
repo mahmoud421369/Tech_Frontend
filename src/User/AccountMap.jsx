@@ -57,7 +57,7 @@ const nominatim = async (path, signal) => {
   return res.json();
 };
 
-const clean = (v, max = 160) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+const clean = (v, max = 160) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
 
 const validPoint = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 
@@ -108,6 +108,9 @@ const MAP_CSS = `.gp-map .leaflet-container{font-family:inherit;outline:none;bac
 .gp-map .leaflet-control-attribution{font-size:10px}
 .dark .gp-map .leaflet-control-attribution{background:rgba(17,24,39,.8);color:#9ca3af}
 .dark .gp-map .leaflet-control-attribution a{color:#6ee7b7}`;
+
+const PIN = '#39ff88';
+const INK = '#000000';
 
 const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, darkMode, labels }) => {
   const L = labels ? { ...DEFAULT_LABELS, ...labels } : DEFAULT_LABELS;
@@ -342,7 +345,7 @@ const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, d
     setQuery(clean(s.display_name, MAX_QUERY));
     setSuggestions([]);
   }, [emit]);
-  const onQueryChange = useCallback((e) => setQuery(e.target.value.slice(0, MAX_QUERY)), []);
+  const onQueryChange = useCallback((e) => setQuery(e.target.value.replace(/[<>\u0000-\u001f\u007f]/g, '').slice(0, MAX_QUERY)), []);
   const onQueryKeyDown = useCallback((e) => { if (e.key === 'Escape') setSuggestions([]); }, []);
   const zoomIn = useCallback(() => map.current?.zoomIn(), []);
   const zoomOut = useCallback(() => map.current?.zoomOut(), []);
@@ -354,12 +357,15 @@ const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, d
 
   const muted = darkMode ? 'text-gray-400' : 'text-gray-500';
   const panel = darkMode ? 'border-gray-700 bg-gray-800 text-gray-100' : 'border-gray-200 bg-white text-gray-800';
+  const shell = darkMode
+    ? 'border-white/15 bg-[#1c1c1e] text-white [box-shadow:4px_4px_0_0_#000]'
+    : 'border-black bg-white text-[#052e1e] [box-shadow:4px_4px_0_0_#000]';
   const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500';
   const stackBtn = `flex h-11 w-11 items-center justify-center transition-colors ${focus} ${darkMode ? 'hover:text-emerald-400' : 'hover:text-emerald-600'}`;
   const showControls = ready && !mapError;
 
   return (
-    <div className={`overflow-hidden rounded-2xl border shadow-sm ${panel}`}>
+    <div className={`overflow-hidden rounded-2xl border-[3px] ${shell}`}>
       <style>{MAP_CSS}</style>
 
       <div className={`gp-map relative ${darkMode && !satellite ? 'gp-dark' : ''}`}>
@@ -442,12 +448,12 @@ const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, d
                 style={{ transitionTimingFunction: 'cubic-bezier(.34,1.56,.64,1)' }}
                 className={`absolute bottom-0 left-0 flex w-max -translate-x-1/2 flex-col items-center whitespace-nowrap transition-transform duration-200 motion-reduce:transition-none ${lifting ? '-translate-y-3' : ''}`}
               >
-                <span className="rounded-lg bg-gray-900 px-3 py-2 text-xs font-bold text-white shadow-lg">{L.pinTip}</span>
-                <span className="-mt-1 mb-1 h-2.5 w-2.5 rotate-45 bg-gray-900" />
-                <svg width="30" height="54" viewBox="0 0 30 54" fill="none" focusable="false" className="drop-shadow-[0_4px_4px_rgba(0,0,0,0.3)]">
-                  <line x1="15" y1="28" x2="15" y2="53" stroke="#111827" strokeWidth="3" strokeLinecap="round" />
-                  <circle cx="15" cy="15" r="13" fill="#111827" stroke="#fff" strokeWidth="2" />
-                  <circle cx="15" cy="15" r="4.5" fill="#fff" />
+                <span className="rounded-lg border-2 border-black bg-[#39ff88] px-3 py-2 text-xs font-bold text-[#022c22] [box-shadow:2px_2px_0_0_#000]">{L.pinTip}</span>
+                <span className="-mt-[7px] mb-1 h-2.5 w-2.5 rotate-45 border-b-2 border-r-2 border-black bg-[#39ff88]" />
+                <svg width="32" height="56" viewBox="0 0 32 56" fill="none" focusable="false" className="drop-shadow-[0_4px_4px_rgba(0,0,0,0.3)]">
+                  <line x1="16" y1="29" x2="16" y2="54" stroke={INK} strokeWidth="3.5" strokeLinecap="round" />
+                  <circle cx="16" cy="16" r="13.5" fill={PIN} stroke={INK} strokeWidth="3" />
+                  <circle cx="16" cy="16" r="5" fill={INK} />
                 </svg>
               </span>
             </div>
@@ -456,7 +462,7 @@ const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, d
 
         {!ready && !mapError && (
           <div className={`absolute inset-0 flex items-center justify-center ${darkMode ? 'bg-gray-800/90' : 'bg-gray-50/90'}`}>
-            <span className="h-7 w-7 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent motion-reduce:animate-none" role="status" aria-label={L.mapLoading} />
+            <span className="h-7 w-7 animate-spin rounded-full border-4 border-[#39ff88] border-t-transparent motion-reduce:animate-none" role="status" aria-label={L.mapLoading} />
           </div>
         )}
         {mapError && (
@@ -468,14 +474,14 @@ const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, d
       </div>
 
       {showControls && (
-        <div className={`flex items-center gap-3 border-t p-3 sm:gap-4 sm:p-4 ${darkMode ? 'border-gray-700' : 'border-gray-100'}`}>
-          <span aria-hidden="true" className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl ${darkMode ? 'bg-gray-700' : 'bg-gray-100'}`}>
+        <div className={`flex items-center gap-3 border-t-[3px] p-3 sm:gap-4 sm:p-4 ${darkMode ? 'border-white/15' : 'border-black'}`}>
+          <span aria-hidden="true" className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border-2 ${darkMode ? 'border-white/15 bg-[#2a2a2e]' : 'border-black bg-[#f3f4f6]'}`}>
             <FiMapPin className="h-6 w-6" />
           </span>
           <div className="min-w-0 flex-1" aria-live="polite">
             {hasPoint ? (
               <>
-                <p className="text-xs font-bold text-emerald-600">{L.currentLocation}</p>
+                <p className={`text-xs font-bold ${darkMode ? 'text-[#39ff88]' : 'text-emerald-600'}`}>{L.currentLocation}</p>
                 {place ? (
                   <>
                     <p className={`truncate text-sm font-extrabold sm:text-base ${resolving ? 'opacity-60' : ''}`}>{place.title}</p>
@@ -493,10 +499,11 @@ const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, d
             <a
               href={directionsUrl(latNum, lngNum, origin?.lat, origin?.lng)}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noopener noreferrer nofollow"
+              referrerPolicy="no-referrer"
               aria-label={L.directions}
               title={L.directions}
-              className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border transition-colors ${focus} ${darkMode ? 'border-gray-700 hover:bg-gray-700' : 'border-gray-200 hover:bg-gray-50'}`}
+              className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl border-2 transition-colors ${focus} ${darkMode ? 'border-white/15 hover:bg-[#2a2a2e]' : 'border-black hover:bg-[#f3f4f6]'}`}
             >
               <FiExternalLink className="h-5 w-5" aria-hidden="true" />
             </a>
@@ -506,7 +513,7 @@ const MapPicker = memo(({ latitude, longitude, onChange, onAddress, onConfirm, d
               type="button"
               onClick={confirm}
               disabled={!hasPoint}
-              className={`inline-flex h-12 flex-shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-extrabold text-white shadow-sm transition-[background-color,transform] hover:bg-emerald-700 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:min-w-[200px] ${focus}`}
+              className={`inline-flex h-12 flex-shrink-0 items-center justify-center gap-2 rounded-xl border-[3px] border-black bg-[#39ff88] px-5 text-sm font-extrabold text-[#022c22] [box-shadow:3px_3px_0_0_#000] transition-[background-color,transform,box-shadow] hover:bg-[#7dffb0] active:translate-y-0.5 active:[box-shadow:none] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:min-w-[200px] ${focus}`}
             >
               <FiCheck className="h-5 w-5" aria-hidden="true" />
               {L.confirm}

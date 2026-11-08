@@ -10,7 +10,7 @@ import api from '../common/api/api';
 import { UI3D_CSS, Defs3D } from '../components/user/Ui3D';
 import { EXTRAS_CSS, Toaster, toast, EmptyState3D, Dropdown } from '../components/user/UiExtras';
 import {
-  SEARCH_MAX, BTN, BTN_MD, BTN_ICON, BTN_PRIMARY, CARD, PANEL, TH, SCROLL_CSS, LABEL,
+  SEARCH_MAX, BTN, BTN_MD, BTN_ICON, BTN_PRIMARY, CARD, PANEL, TH, SCROLL_CSS,
   toTs, fmt, num, tpl, renderTpl, sanitizeSearch, isSafeId, shortId, errText,
   confirmDialog, useDarkMode, useEscape, useShopLocale,
   StatCard, RowsDropdown, SortTh, Pagination, Overlay, FilterPanel, IconTile,
@@ -54,6 +54,9 @@ const INPUT = 'nb-input w-full px-3.5 py-2.5 text-sm font-semibold';
 const HEAD_CLS = 'sticky top-0 z-10 nb-gray shadow-[0_2px_0_0_var(--nb-line)]';
 const ACTION_BTN = `${BTN} h-8 px-2.5 text-[11px] uppercase rtl:tracking-normal`;
 
+const FLOAT_BASE = 'nb-muted pointer-events-none absolute start-3 z-[1] max-w-[calc(100%-1.5rem)] -translate-y-1/2 truncate px-1 font-bold transition-all duration-150 motion-reduce:transition-none';
+const FLOAT_REST = 'top-[21px] text-sm group-focus-within:top-0 group-focus-within:text-[10px] group-focus-within:uppercase group-focus-within:bg-[var(--nb-card)] group-focus-within:text-[color:var(--nb-accent)] rtl:group-focus-within:tracking-normal';
+const FLOAT_UP = 'top-0 text-[10px] uppercase bg-[var(--nb-card)] rtl:tracking-normal group-focus-within:text-[color:var(--nb-accent)]';
 
 const DATEPICKER_CSS = `
 .react-datepicker-wrapper{width:100%}
@@ -77,6 +80,11 @@ const SORTERS = {
 };
 
 const isValidDate = (d) => d instanceof Date && !Number.isNaN(d.getTime());
+const toDateOrNull = (v) => {
+  if (v == null || v === '') return null;
+  const d = new Date(v);
+  return isValidDate(d) ? d : null;
+};
 
 const normType = (v) => {
   const s = String(v ?? '').toUpperCase();
@@ -119,8 +127,6 @@ const buildPayload = (f) => ({
   startDate: f.startDate.toISOString(),
   endDate: f.endDate.toISOString(),
 });
-
-
 
 const StatusPill = memo(({ status, labels }) => {
   const m = STATUS_STYLE[status] || FALLBACK_STATUS;
@@ -206,7 +212,7 @@ const OfferDetailsModal = memo(({ offer, busy, loc, onClose, onCopy, onToggle, o
           <div className="flex min-w-0 items-center gap-2.5">
             <IconTile icon={FiTag} tone="am" className="h-9 w-9 flex-shrink-0" size={16} />
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold uppercase rtl:tracking-normal"><span className="nb-ul">{d.title}</span></h3>
+              <h3 className="text-sm font-extrabold uppercase rtl:tracking-normal">{d.title}</h3>
               <p dir="ltr" className="nb-muted mt-1 flex items-center gap-1.5 text-[10px] font-bold tabular-nums">
                 #{shortId(offer.id)}
                 <button type="button" aria-label={t.copyAria} onClick={copy} className="hover:text-[color:var(--nb-accent)]"><FiCopy size={10} /></button>
@@ -263,13 +269,15 @@ const OfferDetailsModal = memo(({ offer, busy, loc, onClose, onCopy, onToggle, o
   );
 });
 
-const Field = memo(({ label, htmlFor, error, className = '', children }) => (
+const Field = ({ label, htmlFor, error, filled = false, className = '', children }) => (
   <div className={className}>
-    <label htmlFor={htmlFor} className={LABEL}>{label}</label>
-    {children}
+    <div className="group relative">
+      {children}
+      <label htmlFor={htmlFor} className={`${FLOAT_BASE} ${filled ? FLOAT_UP : FLOAT_REST}`}>{label}</label>
+    </div>
     {error && <p role="alert" className="mt-1.5 text-[11px] font-bold text-red-500">{error}</p>}
   </div>
-));
+);
 
 const PICKER_FALLBACK = <div className={`${INPUT} h-[42px]`} aria-hidden="true" />;
 const POPPER_PROPS = { strategy: 'fixed' };
@@ -291,8 +299,8 @@ const AddEditModal = memo(({ editingOffer, formData, errors, saving, loc, darkMo
   const setName = useCallback((e) => onChange((p) => ({ ...p, name: cleanText(e.target.value, NAME_MAX) })), [onChange]);
   const setValue = useCallback((e) => onChange((p) => ({ ...p, discountValue: sanitizeNumber(e.target.value) })), [onChange]);
   const setDesc = useCallback((e) => onChange((p) => ({ ...p, description: cleanText(e.target.value, DESC_MAX) })), [onChange]);
-  const setStart = useCallback((v) => onChange((p) => ({ ...p, startDate: v })), [onChange]);
-  const setEnd = useCallback((v) => onChange((p) => ({ ...p, endDate: v })), [onChange]);
+  const setStart = useCallback((v) => onChange((p) => ({ ...p, startDate: isValidDate(v) ? v : null })), [onChange]);
+  const setEnd = useCallback((v) => onChange((p) => ({ ...p, endDate: isValidDate(v) ? v : null })), [onChange]);
   const setType = useCallback(() => onChange((p) => (p.discountType === FIXED ? p : { ...p, discountType: FIXED })), [onChange]);
 
   const typeOptions = useMemo(() => [{ value: FIXED, label: f.typeFixed }], [f.typeFixed]);
@@ -315,19 +323,19 @@ const AddEditModal = memo(({ editingOffer, formData, errors, saving, loc, darkMo
         <div className="nb-gray nb-line flex flex-shrink-0 items-center justify-between border-b-2 px-6 py-4">
           <div className="flex items-center gap-3">
             <IconTile icon={FiTag} tone="am" className="h-10 w-10" size={18} />
-            <h3 className="text-base font-extrabold uppercase rtl:tracking-normal"><span className="nb-ul">{editingOffer ? f.titleEdit : f.titleAdd}</span></h3>
+            <h3 className="text-base font-extrabold uppercase rtl:tracking-normal">{editingOffer ? f.titleEdit : f.titleAdd}</h3>
           </div>
           <button type="button" onClick={onClose} aria-label={f.close} className={BTN_ICON}><FiX size={15} /></button>
         </div>
 
-        <div className="slim-scroll grid grid-cols-1 gap-4 overflow-y-auto p-6 md:grid-cols-2">
-          <Field label={f.name} htmlFor="offer-name" error={errors.name} className="md:col-span-2">
+        <div className="slim-scroll grid grid-cols-1 gap-5 overflow-y-auto p-6 md:grid-cols-2">
+          <Field label={f.name} htmlFor="offer-name" error={errors.name} filled={formData.name.length > 0} className="md:col-span-2">
             <input id="offer-name" type="text" value={formData.name} maxLength={NAME_MAX} autoComplete="off" aria-invalid={!!errors.name} onChange={setName} className={`${INPUT} ${errors.name ? '!border-red-500' : ''}`} />
           </Field>
-          <Field label={valueLabel} htmlFor="offer-value" error={errors.discountValue}>
+          <Field label={valueLabel} htmlFor="offer-value" error={errors.discountValue} filled={formData.discountValue.length > 0}>
             <input id="offer-value" type="text" inputMode="decimal" value={formData.discountValue} autoComplete="off" aria-invalid={!!errors.discountValue} onChange={setValue} className={`${INPUT} ${errors.discountValue ? '!border-red-500' : ''}`} dir="ltr" />
           </Field>
-          <Field label={f.type} error={errors.discountType}>
+          <Field label={f.type} error={errors.discountType} filled>
             <Dropdown
               value={FIXED}
               onChange={setType}
@@ -338,13 +346,13 @@ const AddEditModal = memo(({ editingOffer, formData, errors, saving, loc, darkMo
               darkMode={darkMode}
             />
           </Field>
-          <Field label={f.start} htmlFor="offer-start" error={errors.startDate}>
+          <Field label={f.start} htmlFor="offer-start" error={errors.startDate} filled={isValidDate(formData.startDate)}>
             <PickerSlot id="offer-start" selected={formData.startDate} onChange={setStart} showTimeSelect dateFormat="dd/MM/yyyy HH:mm" locale={dateLocale} autoComplete="off" popperProps={POPPER_PROPS} className={`${INPUT} ${errors.startDate ? '!border-red-500' : ''}`} />
           </Field>
-          <Field label={f.end} htmlFor="offer-end" error={errors.endDate}>
+          <Field label={f.end} htmlFor="offer-end" error={errors.endDate} filled={isValidDate(formData.endDate)}>
             <PickerSlot id="offer-end" selected={formData.endDate} onChange={setEnd} showTimeSelect minDate={formData.startDate || undefined} dateFormat="dd/MM/yyyy HH:mm" locale={dateLocale} autoComplete="off" popperProps={POPPER_PROPS} className={`${INPUT} ${errors.endDate ? '!border-red-500' : ''}`} />
           </Field>
-          <Field label={descLabel} htmlFor="offer-desc" className="md:col-span-2">
+          <Field label={descLabel} htmlFor="offer-desc" filled={formData.description.length > 0} className="md:col-span-2">
             <textarea id="offer-desc" value={formData.description} maxLength={DESC_MAX} rows="3" onChange={setDesc} className={`${INPUT} resize-none`} />
           </Field>
         </div>
@@ -360,8 +368,6 @@ const AddEditModal = memo(({ editingOffer, formData, errors, saving, loc, darkMo
     </Overlay>
   );
 });
-
-
 
 const ShopOffers = () => {
   const darkMode = useDarkMode();
@@ -431,11 +437,11 @@ const ShopOffers = () => {
     setFormData({
       name: cleanText(offer.name, NAME_MAX),
       description: cleanText(offer.description, DESC_MAX),
-      discountValue: String(offer.discountValue ?? ''),
+      discountValue: sanitizeNumber(offer.discountValue),
       discountType: FIXED,
       status: STATUSES.includes(offer.status) ? offer.status : 'ACTIVE',
-      startDate: new Date(offer.startDate),
-      endDate: new Date(offer.endDate),
+      startDate: toDateOrNull(offer.startDate),
+      endDate: toDateOrNull(offer.endDate),
     });
     setFormErrors({});
     setShowAddEdit(true);
@@ -500,8 +506,8 @@ const ShopOffers = () => {
       (prev) => prev.map((o) => (o.id === offer.id ? { ...o, status: next } : o)),
       (prev) => prev.map((o) => (o.id === offer.id ? { ...o, status: offer.status } : o)),
       () => api.put(`/api/shop/offers/${encodeURIComponent(offer.id)}`, {
-        name: offer.name,
-        description: offer.description || '',
+        name: cleanText(offer.name, NAME_MAX),
+        description: cleanText(offer.description, DESC_MAX),
         discountValue: num(offer.discountValue),
         discountType: offer.discountType || FIXED,
         startDate: offer.startDate,
@@ -649,7 +655,7 @@ const ShopOffers = () => {
           <div className="min-w-0">
             <span className="nb-bar" aria-hidden="true" />
             <h1 className="mt-2 text-2xl font-extrabold leading-[1.15] tracking-tight rtl:tracking-normal sm:text-3xl">
-              <span className="nb-ul">{t.title[0]}{t.title[1]}</span>
+              {t.title[0]}{t.title[1]}
             </h1>
             <p className="nb-muted mt-2 text-xs font-semibold">{t.subtitle}</p>
           </div>

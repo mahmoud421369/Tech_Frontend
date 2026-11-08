@@ -13,6 +13,7 @@ import {
   sanitizeSearch, isSafeId, errText, confirmDialog, useDarkMode, useEscape, useShopLocale,
 } from '../components/shop/TableKit';
 import { ensureShopAssets } from '../common/utils/shopFonts';
+import { useResolvedImage } from '../common/utils/productutils';
 
 ensureShopAssets();
 
@@ -22,10 +23,10 @@ const DEFAULT_THRESHOLD = 5;
 const STOCK_MAX = 1_000_000;
 const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 const FETCH_SIZE = 500;
-const SKELETON_COLS = [0, 1, 2, 3, 4];
-const ROW_OPTIONS = [5, 10, 25, 50];
-const IMPORT_SYNC_DELAYS = [0, 1500, 4000];
-const LIST_KEYS = ['content', 'items', 'data', 'products', 'inventory', 'results', 'rows'];
+const SKELETON_COLS = Object.freeze([0, 1, 2, 3, 4]);
+const ROW_OPTIONS = Object.freeze([5, 10, 25, 50]);
+const IMPORT_SYNC_DELAYS = Object.freeze([0, 1500, 4000]);
+const LIST_KEYS = Object.freeze(['content', 'items', 'data', 'products', 'inventory', 'results', 'rows']);
 
 const TABLE_FALLBACK = {
   en: {
@@ -96,8 +97,6 @@ const PG_CSS = `
 .pg-card{background:var(--pg-card);border:2px solid var(--pg-line);box-shadow:3px 3px 0 var(--pg-shadow)}
 .pg-lift{transition:transform .15s ease,box-shadow .15s ease}
 .pg-lift:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--pg-shadow)}
-.pg-bar{display:inline-block;width:40px;height:12px;background:var(--pg-accent);border:2px solid var(--pg-line)}
-.pg-ul{text-decoration:underline;text-decoration-color:var(--pg-accent);text-decoration-thickness:3px;text-underline-offset:4px;text-decoration-skip-ink:none}
 .pg-chip{display:inline-flex;align-items:center;gap:6px;background:var(--pg-card);color:var(--pg-ink);border:2px solid var(--pg-line);padding:1px 8px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.6;white-space:nowrap}
 .pg-chip-a{background:var(--pg-accent);color:#04261a}
 .pg-tile{display:inline-flex;align-items:center;justify-content:center;flex:none;border:2px solid var(--pg-line);background:var(--pg-accent);color:#04261a}
@@ -114,7 +113,7 @@ const PG_CSS = `
 .pg-th{background:var(--pg-gray);border-bottom:2px solid var(--pg-line);padding:12px;text-align:start;font-size:11px;font-weight:800;text-transform:uppercase;white-space:nowrap}
 .pg-td{border-top:2px dotted var(--pg-dot)}
 tbody tr:first-child .pg-td{border-top:0}
-.pg-tr{transition:background-color .12s ease}
+.pg-tr{transition:background-color .12s ease;content-visibility:auto;contain-intrinsic-size:auto 64px}
 .pg-tr:hover{background:var(--pg-gray)}
 .pg-scroll{scrollbar-width:thin;scrollbar-color:var(--pg-accent) transparent}
 .pg-scroll::-webkit-scrollbar{width:6px;height:6px}
@@ -129,10 +128,12 @@ tbody tr:first-child .pg-td{border-top:0}
 const PAGE_CSS = PG_CSS + EXTRAS_CSS;
 const STYLE_EL = <style>{PAGE_CSS}</style>;
 
-const TABS = ['all', 'ok', 'low', 'out'];
-const SORT_VALUES = ['name', 'highest_price', 'lowest_price', 'highest_stock', 'lowest_stock'];
-const STATUS_DOT = { ok: 'bg-emerald-500', low: 'bg-amber-400', out: 'bg-red-500' };
-const TONES = { sky: '#22d3ee', am: '#facc15', ro: '#fb7185', vi: '#2dd4bf', em: '#34d399' };
+const TABS = Object.freeze(['all', 'ok', 'low', 'out']);
+const SORT_VALUES = Object.freeze(['name', 'highest_price', 'lowest_price', 'highest_stock', 'lowest_stock']);
+const STATUS_DOT = Object.freeze({ ok: 'bg-emerald-500', low: 'bg-amber-400', out: 'bg-red-500' });
+const TONES = Object.freeze({ sky: '#22d3ee', am: '#facc15', ro: '#fb7185', vi: '#2dd4bf', em: '#34d399' });
+const AMBER_STYLE = Object.freeze({ background: TONES.am });
+const SKY_STYLE = Object.freeze({ background: TONES.sky });
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -145,6 +146,78 @@ const pickList = (raw) => {
     if (v && typeof v === 'object' && Array.isArray(v.content)) return v.content;
   }
   return [];
+};
+
+const imageValue = (i) => {
+  if (typeof i === 'string') return i;
+  if (!i || typeof i !== 'object') return '';
+  const v = i.url || i.imageUrl || i.path || i.src || i.location || i.fileName || i.name || '';
+  return typeof v === 'string' ? v : '';
+};
+
+const cleanImage = (v) => {
+  let s = imageValue(v);
+  if (typeof s !== 'string') return '';
+  s = s.trim().replace(/^["']+|["']+$/g, '');
+  if (!s) return '';
+  if (/^https?%3A/i.test(s)) {
+    try { s = decodeURIComponent(s); } catch {}
+  }
+  s = s.replace(/(https?:)\/+(?=[^/])/i, '$1//');
+  const at = s.search(/https?:\/\//i);
+  if (at > 0) s = s.slice(at);
+  else if (s.startsWith('//')) s = `https:${s}`;
+  return s;
+};
+
+const COVER_KEYS = Object.freeze([
+  'imageUrl', 'imagePath', 'image', 'imageName', 'imageFileName', 'image_url', 'imageURL',
+  'mainImage', 'primaryImage', 'coverImage', 'cover', 'thumbnail', 'thumbnailUrl', 'thumb', 'photo', 'picture', 'img',
+]);
+const IMAGE_LIST_KEYS = Object.freeze(['images', 'imageUrls', 'gallery', 'photos', 'pictures', 'imagePaths']);
+const IMAGE_KEY = /(image|img|photo|picture|thumb|cover)/i;
+const SKIP_KEY = /(count|size|width|height|type|alt|ratio|index|enabled|has)/i;
+
+const firstFromList = (list) => {
+  if (!Array.isArray(list)) return '';
+  for (const item of list) {
+    const v = cleanImage(item);
+    if (v) return v;
+  }
+  return '';
+};
+
+const pickCover = (i) => {
+  if (!i || typeof i !== 'object') return '';
+  for (const k of COVER_KEYS) {
+    const v = cleanImage(i[k]);
+    if (v) return v;
+  }
+  for (const k of IMAGE_LIST_KEYS) {
+    const v = firstFromList(i[k]);
+    if (v) return v;
+  }
+  for (const k of Object.keys(i)) {
+    if (!IMAGE_KEY.test(k) || SKIP_KEY.test(k)) continue;
+    const raw = i[k];
+    const v = Array.isArray(raw) ? firstFromList(raw) : cleanImage(raw);
+    if (v) return v;
+  }
+  return '';
+};
+
+const makeCompactFormat = (nf) => {
+  try {
+    const o = nf.resolvedOptions();
+    return new Intl.NumberFormat(o.locale, {
+      notation: 'compact',
+      compactDisplay: 'short',
+      maximumFractionDigits: 1,
+      numberingSystem: o.numberingSystem,
+    });
+  } catch {
+    return nf;
+  }
 };
 
 const statusOf = (i) => (i.stock <= 0 ? 'out' : i.stock < i.threshold ? 'low' : 'ok');
@@ -162,15 +235,9 @@ const discountBadge = (i, nf, priceLabel) => {
     : `-${nf.format(Math.max(1, Math.round(discountPct(i))))}%`;
 };
 
-const pickCover = (i) => {
-  const first = (v) => (Array.isArray(v) && v.length ? v[0] : null);
-  const url = i.imageUrl || i.image || first(i.images) || first(i.imageUrls) || '';
-  return typeof url === 'string' ? url.trim() : '';
-};
-
 const toSpecList = (v) => {
-  if (Array.isArray(v)) return v.map((s) => String(s ?? '').trim()).filter(Boolean);
-  if (typeof v === 'string') return v.split(/[\n,،]/).map((s) => s.trim()).filter(Boolean);
+  if (Array.isArray(v)) return v.map((s) => String(s ?? '').trim().slice(0, 300)).filter(Boolean).slice(0, 100);
+  if (typeof v === 'string') return v.split(/[\n,،]/).map((s) => s.trim().slice(0, 300)).filter(Boolean).slice(0, 100);
   return [];
 };
 
@@ -191,7 +258,7 @@ const normalize = (raw, idx) => {
   return {
     ...i,
     id,
-    name: i.name ?? i.productName ?? i.title ?? '',
+    name: String(i.name ?? i.productName ?? i.title ?? ''),
     stock: Math.max(0, num(i.stock ?? i.stockQuantity ?? i.quantity)),
     price,
     finalPrice,
@@ -232,21 +299,21 @@ const StatusPill = memo(({ status, label }) => (
   </span>
 ));
 
-const ProductThumb = memo(({ src, className, iconSize, icon: Icon = FiBox }) => {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [src]);
-  const onError = useCallback(() => setFailed(true), []);
+const ProductThumb = memo(({ raw, className, iconSize, icon: Icon = FiBox }) => {
+  const { src, failed, onError } = useResolvedImage(raw);
   if (!src || failed) {
     return <span className={`pg-tile ${className}`}><Icon size={iconSize} aria-hidden="true" /></span>;
   }
   return (
     <span className={`pg-thumb ${className}`}>
       <img
+        key={src}
         src={src}
         alt=""
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
+        draggable={false}
         onError={onError}
         className="h-full w-full object-contain"
       />
@@ -254,25 +321,79 @@ const ProductThumb = memo(({ src, className, iconSize, icon: Icon = FiBox }) => 
   );
 });
 
-const StatCard = memo(({ label, value, description, icon: Icon, tone }) => (
-  <div className="pg-card pg-lift p-4 sm:p-5 flex items-center gap-3 min-w-0">
-    <span className="pg-tile w-11 h-11" style={{ background: TONES[tone] || TONES.em }}>
-      <Icon size={20} aria-hidden="true" />
-    </span>
-    <div className="min-w-0">
-      <p className="pg-muted text-[11px] font-bold uppercase truncate">{label}</p>
-      <p className="text-2xl font-extrabold tracking-tight leading-tight tabular-nums truncate">{value}</p>
-      <p className="pg-muted text-xs font-semibold truncate">{description}</p>
+const VALUE_CLS = 'text-xl sm:text-2xl font-extrabold tracking-tight leading-tight tabular-nums truncate';
+
+const StatCard = memo(({ label, value, description, icon: Icon, tone, full }) => {
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const wrapRef = useRef(null);
+  const show = hovered || pinned;
+
+  useEffect(() => {
+    if (!pinned) return undefined;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setPinned(false);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setPinned(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pinned]);
+
+  const togglePin = useCallback(() => setPinned((p) => !p), []);
+  const enter = useCallback(() => setHovered(true), []);
+  const leave = useCallback(() => setHovered(false), []);
+
+  return (
+    <div className="pg-card pg-lift p-3 sm:p-5 flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <span className="pg-tile w-9 h-9 sm:w-11 sm:h-11" style={{ background: TONES[tone] || TONES.em }}>
+        <Icon size={18} aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="pg-muted text-[10px] sm:text-[11px] font-bold uppercase truncate">{label}</p>
+        {full ? (
+          <div ref={wrapRef} className="relative" onMouseEnter={enter} onMouseLeave={leave}>
+            <button
+              type="button"
+              onClick={togglePin}
+              onFocus={enter}
+              onBlur={leave}
+              aria-expanded={show}
+              aria-label={full}
+              className={`${VALUE_CLS} block w-full cursor-pointer text-start`}
+            >
+              {value}
+            </button>
+            {show && (
+              <span
+                role="tooltip"
+                className="pg-card pg-in absolute start-0 top-full z-20 mt-1.5 max-w-[80vw] px-2.5 py-1.5 text-sm font-extrabold tabular-nums whitespace-nowrap"
+              >
+                {full}
+              </span>
+            )}
+          </div>
+        ) : (
+          <p className={VALUE_CLS}>{value}</p>
+        )}
+        <p className="pg-muted text-[11px] sm:text-xs font-semibold truncate">{description}</p>
+      </div>
     </div>
-  </div>
-));
+  );
+});
 
 const RowsSelect = memo(({ value, onChange, label, formatNumber }) => {
   const options = ROW_OPTIONS.includes(value) ? ROW_OPTIONS : [...ROW_OPTIONS, value].sort((a, b) => a - b);
   return (
     <select
       value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
+      onChange={(e) => {
+        const n = Number(e.target.value);
+        if (ROW_OPTIONS.includes(n)) onChange(n);
+      }}
       aria-label={tpl(label, { n: '' }).trim()}
       className="pg-field h-10 px-3 text-sm font-bold cursor-pointer"
     >
@@ -339,7 +460,7 @@ const FilterPanel = memo(({ title, note, groups, onReset, onClose, labels }) => 
       <div className="pg-fade absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       <aside role="dialog" aria-modal="true" aria-label={title} className="pg-card pg-in relative w-full max-w-xs h-full flex flex-col !shadow-none border-y-0 border-e-0">
         <div className="pg-gray pg-line px-5 py-4 border-b-2 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{title}</span></h3>
+          <h3 className="text-sm font-extrabold uppercase">{title}</h3>
           <button type="button" onClick={onClose} aria-label={labels.close} className="pg-btn h-8 w-8"><FiX size={15} aria-hidden="true" /></button>
         </div>
         <div className="flex-1 overflow-y-auto pg-scroll p-5 space-y-5">
@@ -371,16 +492,15 @@ const FilterPanel = memo(({ title, note, groups, onReset, onClose, labels }) => 
   );
 });
 
-const InventoryRow = memo(({ item, busy, L, onDetails, onUpdateStock }) => {
+const InventoryRow = memo(({ item, busy, L, fm, onDetails, onUpdateStock }) => {
   const t = L.inventory;
-  const fm = getFormats(L.locale);
   const status = statusOf(item);
   const discounted = hasDiscount(item);
   return (
     <tr className="pg-tr">
       <td className="pg-td px-3 py-2.5 whitespace-nowrap">
         <div className="flex items-center gap-2.5">
-          <ProductThumb src={item.cover} className="w-10 h-10" iconSize={16} />
+          <ProductThumb raw={item.cover} className="w-10 h-10" iconSize={16} />
           <div className="min-w-0">
             <p className="text-xs font-extrabold uppercase truncate max-w-[260px]">{item.name || '—'}</p>
             <p className="pg-muted text-[10px] font-semibold truncate max-w-[260px]">{item.category || item.categoryName || t.row.uncategorized}</p>
@@ -413,10 +533,9 @@ const InventoryRow = memo(({ item, busy, L, onDetails, onUpdateStock }) => {
   );
 });
 
-const DetailsModal = memo(({ item, L, X, onClose }) => {
+const DetailsModal = memo(({ item, L, X, fm, onClose }) => {
   useEscape(onClose);
   const t = L.inventory;
-  const fm = getFormats(L.locale);
   const status = statusOf(item);
   const discounted = hasDiscount(item);
   const saved = discounted ? item.price - item.finalPrice : 0;
@@ -430,15 +549,15 @@ const DetailsModal = memo(({ item, L, X, onClose }) => {
       <div role="dialog" aria-modal="true" aria-label={t.details.title} className="pg-card pg-in relative flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden">
         <div className="pg-gray pg-line px-5 py-3.5 border-b-2 flex flex-shrink-0 items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="pg-tile h-9 w-9" style={{ background: TONES.sky }}><FiInfo size={16} aria-hidden="true" /></span>
-            <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{t.details.title}</span></h3>
+            <span className="pg-tile h-9 w-9" style={SKY_STYLE}><FiInfo size={16} aria-hidden="true" /></span>
+            <h3 className="text-sm font-extrabold uppercase">{t.details.title}</h3>
           </div>
           <button type="button" onClick={onClose} aria-label={L.table.close} className="pg-btn h-8 w-8"><FiX size={15} aria-hidden="true" /></button>
         </div>
 
         <div className="pg-scroll flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
           <div className="flex items-center gap-3">
-            <ProductThumb src={item.cover} className="h-16 w-16" iconSize={24} icon={FiPackage} />
+            <ProductThumb raw={item.cover} className="h-16 w-16" iconSize={24} icon={FiPackage} />
             <div className="min-w-0">
               <h4 className="text-sm font-extrabold uppercase break-words">{item.name || '—'}</h4>
               <p className="pg-muted text-[11px] font-semibold">{item.category || item.categoryName || t.row.uncategorized}</p>
@@ -522,10 +641,9 @@ const DetailsModal = memo(({ item, L, X, onClose }) => {
   );
 });
 
-const StockModal = memo(({ item, busy, L, onClose, onSubmit }) => {
+const StockModal = memo(({ item, busy, L, nf, onClose, onSubmit }) => {
   useEscape(onClose);
   const t = L.inventory;
-  const nf = getFormats(L.locale).number;
   const [value, setValue] = useState(String(item.stock));
   const [error, setError] = useState('');
 
@@ -546,7 +664,7 @@ const StockModal = memo(({ item, busy, L, onClose, onSubmit }) => {
         <div className="pg-gray pg-line px-5 py-4 border-b-2 flex items-center gap-3">
           <span className="pg-tile h-10 w-10"><FiLayers size={16} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{t.stockModal.title}</span></h3>
+            <h3 className="text-sm font-extrabold uppercase">{t.stockModal.title}</h3>
             <p className="pg-muted mt-1 text-[11px] font-semibold truncate">{tpl(t.stockModal.current, { name: item.name, n: nf.format(item.stock) })}</p>
           </div>
         </div>
@@ -563,7 +681,7 @@ const StockModal = memo(({ item, busy, L, onClose, onSubmit }) => {
             value={value}
             aria-invalid={!!error}
             aria-describedby={error ? 'inv-stock-err' : undefined}
-            onChange={(e) => { setValue(toDigits(e.target.value)); setError(''); }}
+            onChange={(e) => { setValue(toDigits(e.target.value).slice(0, 7)); setError(''); }}
             className="pg-field w-full h-12 text-lg font-extrabold text-center tabular-nums"
           />
           {error && <p id="inv-stock-err" role="alert" className="text-[11px] font-bold text-red-500">{error}</p>}
@@ -582,6 +700,7 @@ const Inventory = () => {
   const { language, isAr, dir, font, L, fm } = useShopLocale();
   const t = L.inventory;
   const nf = fm.number;
+  const compactNf = useMemo(() => makeCompactFormat(nf), [nf]);
   const tl = useMemo(() => mergeLabels(L.table, isAr ? TABLE_FALLBACK.ar : TABLE_FALLBACK.en), [L.table, isAr]);
   const X = isAr ? EXTRA.ar : EXTRA.en;
 
@@ -613,6 +732,7 @@ const Inventory = () => {
   const fileInputRef = useRef(null);
   const mountedRef = useRef(true);
   const syncTokenRef = useRef(0);
+  const importingRef = useRef(false);
   inventoryRef.current = inventory;
   useEffect(() => { document.title = t.docTitle; }, [t.docTitle]);
 
@@ -650,7 +770,7 @@ const Inventory = () => {
       });
       if (controller.signal.aborted) return -1;
       const raw = res.data;
-      const list = pickList(raw);
+      const list = pickList(raw).slice(0, FETCH_SIZE);
       const total = num(raw?.totalElements ?? raw?.total);
       setInventory(list.map(normalize));
       setTruncated(total > list.length || (!total && list.length >= FETCH_SIZE));
@@ -697,6 +817,7 @@ const Inventory = () => {
 
   const updateStock = useCallback(async (id, next) => {
     if (!isSafeId(id) || inflight.current.has(id)) return;
+    if (!Number.isInteger(next) || next < 0 || next > STOCK_MAX) return;
     const old = inventoryRef.current.find((i) => i.id === id)?.stock;
     inflight.current.add(id);
     setBusy();
@@ -711,7 +832,7 @@ const Inventory = () => {
       toast({ icon: 'error', title: tRef.current.inventory.toasts.stockFail, text: errText(err) });
     } finally {
       inflight.current.delete(id);
-      setBusy();
+      if (mountedRef.current) setBusy();
     }
   }, [fetchTotalValue, setBusy]);
 
@@ -732,33 +853,47 @@ const Inventory = () => {
     } catch (err) {
       toast({ icon: 'error', title: tt.exportFail, text: errText(err) });
     } finally {
-      setExporting(false);
+      if (mountedRef.current) setExporting(false);
     }
   }, [exporting]);
 
   const handleImport = useCallback(async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || importing) return;
+    if (!file || importingRef.current) return;
     const cur = tRef.current;
     const tt = cur.inventory.toasts;
     if (!/\.csv$/i.test(file.name)) { toast({ icon: 'error', ...tt.unsupported }); return; }
+    if (file.type && !/^(text\/csv|text\/plain|application\/vnd\.ms-excel|application\/csv)$/i.test(file.type)) {
+      toast({ icon: 'error', ...tt.unsupported });
+      return;
+    }
     if (file.size === 0) { toast({ icon: 'error', title: tt.emptyFile }); return; }
     if (file.size > IMPORT_MAX_BYTES) {
       toast({ icon: 'error', title: tt.tooLarge.title, text: tpl(tt.tooLarge.text, { n: getFormats(cur.locale).number.format(IMPORT_MAX_BYTES / 1024 / 1024) }) });
       return;
     }
 
+    importingRef.current = true;
     const c = cur.inventory.importConfirm;
-    const { isConfirmed } = await confirmDialog({
-      title: c.title,
-      text: tpl(c.text, { name: file.name.slice(0, 60) }),
-      icon: 'question',
-      confirmButtonText: c.button,
-      cancelButtonText: cur.table.cancel,
-      confirmButtonColor: '#059669',
-    });
-    if (!isConfirmed) return;
+    let isConfirmed = false;
+    try {
+      ({ isConfirmed } = await confirmDialog({
+        title: c.title,
+        text: tpl(c.text, { name: file.name.slice(0, 60) }),
+        icon: 'question',
+        confirmButtonText: c.button,
+        cancelButtonText: cur.table.cancel,
+        confirmButtonColor: '#059669',
+      }));
+    } catch {
+      importingRef.current = false;
+      return;
+    }
+    if (!isConfirmed) {
+      importingRef.current = false;
+      return;
+    }
 
     setImporting(true);
     let ok = false;
@@ -772,16 +907,17 @@ const Inventory = () => {
     } catch (err) {
       toast({ icon: 'error', title: tt.importFail, text: errText(err) });
     } finally {
-      setImporting(false);
+      importingRef.current = false;
+      if (mountedRef.current) setImporting(false);
     }
-    if (ok) {
+    if (ok && mountedRef.current) {
       setSearch('');
       setStatusFilter('all');
       setSortBy('name');
       setCurrentPage(1);
       syncAfterImport();
     }
-  }, [importing, syncAfterImport]);
+  }, [syncAfterImport]);
 
   const index = useMemo(() => inventory.map((i) => ({
     i,
@@ -826,12 +962,22 @@ const Inventory = () => {
   const page = Math.min(currentPage, totalPages);
   const paginated = useMemo(() => filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage), [filtered, page, rowsPerPage]);
 
-  const statCards = useMemo(() => [
-    { label: t.stats.total.label, value: nf.format(counts.all), description: t.stats.total.desc, icon: FiBox, tone: 'sky' },
-    { label: t.stats.low.label, value: nf.format(counts.low), description: t.stats.low.desc, icon: FiAlertTriangle, tone: 'am' },
-    { label: t.stats.out.label, value: nf.format(counts.out), description: t.stats.out.desc, icon: FiXCircle, tone: 'ro' },
-    { label: t.stats.value.label, value: formatPrice(totalValue ?? computedValue, L.table.price, nf), description: t.stats.value.desc, icon: FiDollarSign, tone: 'vi' },
-  ], [counts, totalValue, computedValue, t, nf, L.table.price]);
+  const statCards = useMemo(() => {
+    const value = totalValue ?? computedValue;
+    return [
+      { label: t.stats.total.label, value: nf.format(counts.all), description: t.stats.total.desc, icon: FiBox, tone: 'sky' },
+      { label: t.stats.low.label, value: nf.format(counts.low), description: t.stats.low.desc, icon: FiAlertTriangle, tone: 'am' },
+      { label: t.stats.out.label, value: nf.format(counts.out), description: t.stats.out.desc, icon: FiXCircle, tone: 'ro' },
+      {
+        label: t.stats.value.label,
+        value: formatPrice(value, L.table.price, compactNf),
+        full: formatPrice(value, L.table.price, nf),
+        description: t.stats.value.desc,
+        icon: FiDollarSign,
+        tone: 'vi',
+      },
+    ];
+  }, [counts, totalValue, computedValue, t, nf, compactNf, L.table.price]);
 
   const filterGroups = useMemo(() => [
     [t.filter.sortBy, SORT_VALUES.map((v) => ({ value: v, label: t.sort[v] })), sortBy, setSortBy],
@@ -875,7 +1021,7 @@ const Inventory = () => {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <header className="px-0.5">
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.15]">
-              {t.title[0]}<span className="pg-ul">{t.title[1]}</span>
+              {t.title[0]}{t.title[1]}
             </h1>
             <p className="pg-muted mt-2 text-sm font-medium">{t.subtitle}</p>
           </header>
@@ -894,13 +1040,13 @@ const Inventory = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
           {statCards.map((s) => <StatCard key={s.label} {...s} />)}
         </div>
 
         {truncated && (
           <div role="status" className="pg-card flex items-center gap-2.5 px-4 py-2.5 text-xs font-bold">
-            <span className="pg-tile h-7 w-7" style={{ background: TONES.am }}><FiAlertTriangle size={14} aria-hidden="true" /></span>
+            <span className="pg-tile h-7 w-7" style={AMBER_STYLE}><FiAlertTriangle size={14} aria-hidden="true" /></span>
             {tpl(t.truncated, { n: nf.format(FETCH_SIZE) })}
           </div>
         )}
@@ -982,7 +1128,7 @@ const Inventory = () => {
                     <td colSpan={5} className="px-6 py-14">
                       <div className="flex flex-col items-center text-center gap-3">
                         <span className="pg-tile h-16 w-16"><FiBox size={28} aria-hidden="true" /></span>
-                        <p className="text-base font-extrabold uppercase"><span className="pg-ul">{t.empty.title}</span></p>
+                        <p className="text-base font-extrabold uppercase">{t.empty.title}</p>
                         <p className="pg-muted text-xs font-semibold max-w-xs">{t.empty.subtitle}</p>
                       </div>
                     </td>
@@ -994,6 +1140,7 @@ const Inventory = () => {
                       item={i}
                       busy={busyIds.has(i.id)}
                       L={L}
+                      fm={fm}
                       onDetails={handleDetails}
                       onUpdateStock={handleStock}
                     />
@@ -1018,7 +1165,7 @@ const Inventory = () => {
         </section>
       </div>
 
-      {detailsItem && <DetailsModal item={detailsItem} L={L} X={X} onClose={closeDetails} />}
+      {detailsItem && <DetailsModal item={detailsItem} L={L} X={X} fm={fm} onClose={closeDetails} />}
 
       {showFilterPanel && (
         <FilterPanel title={t.filter.title} note={t.filter.note} groups={filterGroups} onReset={resetFilters} onClose={closeFilter} labels={tl} />
@@ -1030,6 +1177,7 @@ const Inventory = () => {
           item={stockItem}
           busy={busyIds.has(stockItem.id)}
           L={L}
+          nf={nf}
           onClose={closeStock}
           onSubmit={submitStock}
         />

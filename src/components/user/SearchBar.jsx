@@ -1,8 +1,7 @@
 import React, { useRef, useEffect, useCallback, memo } from 'react';
 import { FiSearch, FiX } from 'react-icons/fi';
 
-/* Shared modern search field: light-gray, turns white with an emerald ring on focus.
-   "/" focuses it from anywhere (outside inputs), Esc clears it, spinner shows while filtering is deferred. */
+
 export const SearchBar = memo(({ value, onChange, placeholder, ariaLabel = 'Search', clearLabel = 'Clear search', pending = false, darkMode }) => {
   const inputRef = useRef(null);
 

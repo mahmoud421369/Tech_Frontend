@@ -19,7 +19,7 @@ const NS = {
 
 const t = (language, key, vars) => {
   let s = NS[language]?.[key] || NS.en?.[key] || key;
-  if (vars) for (const k in vars) s = s.split(`{{${k}}}`).join(vars[k]);
+  if (vars) for (const k in vars) s = s.split(`{{${k}}}`).join(String(vars[k]));
   return s;
 };
 
@@ -32,14 +32,19 @@ const numFmt = (language) =>
   numFmts[language] || (numFmts[language] = new Intl.NumberFormat(LOCALES[language] || LOCALES.en, { maximumFractionDigits: 2 }));
 
 const MAX_OFFERS = 12;
+const MAX_FETCHED = 100;
 const AUTOPLAY_MS = 5500;
 const EMPTY = [];
+const SKELETONS = [1, 2, 3];
+const FONT_LATIN = 'font-[Poppins,ui-sans-serif,system-ui,sans-serif]';
 
 const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
 
 const fetchOffers = async ({ signal }) => {
   const { data } = await api.get('/api/users/offers', { signal });
-  return Array.isArray(data?.content) ? data.content.filter((o) => o && typeof o === 'object') : [];
+  return Array.isArray(data?.content)
+    ? data.content.filter((o) => o && typeof o === 'object' && !Array.isArray(o)).slice(0, MAX_FETCHED)
+    : [];
 };
 
 const selectLatest = (list) => {
@@ -101,8 +106,20 @@ const OF_CSS = `
 .of-twinkle-b{transform-box:fill-box;transform-origin:center;animation:ofTwinkle 2.8s ease-in-out infinite;animation-delay:-1.4s}
 .of-fade-in{animation:ofFade .2s ease-out both}
 .of-empty{background-image:radial-gradient(color-mix(in srgb,var(--of-accent) 22%,transparent) 1.4px,transparent 1.4px);background-size:20px 20px}
+.anim-paused .of-float,.anim-paused .of-float-slow,.anim-paused .of-twinkle,.anim-paused .of-twinkle-b{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.of-ticket,.of-btn,.of-pip{transition:none}.of-float,.of-float-slow,.of-twinkle,.of-twinkle-b,.of-fade-in{animation:none}}
 `;
+
+let ofStylesInjected = false;
+const injectOfStylesOnce = () => {
+  if (ofStylesInjected || typeof document === 'undefined') return;
+  const tag = document.createElement('style');
+  tag.setAttribute('data-offers-styles', 'true');
+  tag.textContent = OF_CSS;
+  document.head.appendChild(tag);
+  ofStylesInjected = true;
+};
+injectOfStylesOnce();
 
 const OfferDefs = memo(({ gid }) => (
   <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
@@ -157,7 +174,6 @@ const Sparkle = ({ x, y, s = 1, fill, className }) => (
 const EmptyOffersArt = memo(({ darkMode }) => {
   const p = useId().replace(/:/g, '');
   const accent = darkMode ? '#39FF88' : '#34D399';
-  const accentDeep = darkMode ? '#17C964' : '#047857';
   const accentSoft = darkMode ? '#39FF88' : '#6EE7B7';
   const surface = darkMode ? '#2A2A2A' : '#FFFFFF';
   const bg = darkMode ? '#1E1E1E' : '#F3F4F6';
@@ -343,6 +359,7 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
     select: selectLatest,
     enabled: !!accessToken,
     staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     retry: shouldRetry,
     refetchOnWindowFocus: false,
   });
@@ -380,9 +397,9 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
     <section
       ref={wrapRef}
       dir={languageDirection(language)}
-      className={`of-root ${darkMode ? 'of-dark' : ''} relative overflow-hidden py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px] ${onScreen ? '' : 'anim-paused'} ${isAr ? 'font-cairo' : 'font-jakarta'}`}
+      lang={language}
+      className={`of-root ${darkMode ? 'of-dark' : ''} relative overflow-hidden py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px] ${onScreen ? '' : 'anim-paused'} ${isAr ? 'font-cairo' : FONT_LATIN}`}
     >
-      <style>{OF_CSS}</style>
       {standalone && <Defs3D />}
       <Device3DStyles />
       <OfferDefs gid={gid} />
@@ -401,18 +418,18 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
           {showArrows && (
             <div className="flex gap-3 pb-2 pe-2">
               <button type="button" onClick={goPrev} disabled={atStart} aria-label={t(language, 'previous')} className="of-btn h-11 w-11">
-                <FiChevronLeft className={`h-5 w-5 ${isRtl ? 'rotate-180' : ''}`} />
+                <FiChevronLeft className={`h-5 w-5 ${isRtl ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
               <button type="button" onClick={goNext} disabled={atEnd} aria-label={t(language, 'next')} className="of-btn h-11 w-11">
-                <FiChevronRight className={`h-5 w-5 ${isRtl ? 'rotate-180' : ''}`} />
+                <FiChevronRight className={`h-5 w-5 ${isRtl ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
             </div>
           )}
         </header>
 
         {isLoading ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {[1, 2, 3].map((i) => <SkeletonCard key={i} className={i === 3 ? 'hidden xl:block' : i === 2 ? 'hidden md:block' : ''} />)}
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+            {SKELETONS.map((i) => <SkeletonCard key={i} className={i === 3 ? 'hidden xl:block' : i === 2 ? 'hidden md:block' : ''} />)}
           </div>
         ) : offers.length === 0 ? (
           <div className="of-gray of-empty of-fade-in flex flex-col items-center gap-3 border-[3px] border-dashed border-[color:var(--of-accent)]/50 px-5 py-10 text-center sm:py-14">

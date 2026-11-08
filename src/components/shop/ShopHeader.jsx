@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, memo, useRef } from "react";
+import React, { useState, useEffect, useCallback, useMemo, memo, useRef, useId } from "react";
 import {
   FiLogOut, FiMenu, FiX, FiBox, FiTool, FiSearch, FiBell,
   FiGrid, FiTag, FiMessageSquare, FiShoppingBag, FiCreditCard, FiPackage,
@@ -19,10 +19,15 @@ import shopEn from "../../common/ShopLocales/shopEn";
 ensureShopAssets();
 
 const ICON = 18;
+const NAV_ICON = 16;
 const POLL_MS = 30_000;
 const MAX_BACKOFF_STEPS = 4;
 const MAX_RENDERED_NOTIFS = 50;
+const MAX_STORED_NOTIFS = 200;
 const SEARCH_MAX = 40;
+const NOTIF_TITLE_MAX = 120;
+const NOTIF_TEXT_MAX = 400;
+const MAX_TIMEOUT = 2 ** 31 - 1;
 const YEAR = new Date().getFullYear();
 const UNREAD_EVENT = "shopChatUnread";
 const BADGE_EVENT = "shopBadgeCounts";
@@ -35,6 +40,8 @@ const REPAIRS_PATH = "/api/shops/repair-request";
 const INVENTORY_PATH = "/api/shop/inventory/search";
 const LIST_PARAMS = Object.freeze({ page: 0, size: 500, sort: "createdAt,desc" });
 const INVENTORY_PARAMS = Object.freeze({ query: "", page: 0, size: 500 });
+const SAFE_ID = /^[\w-]{1,64}$/;
+const UNSAFE_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069<>]/g;
 
 const listOf = (d) => (Array.isArray(d) ? d : Array.isArray(d?.content) ? d.content : []);
 const upperStatus = (s) => String(s ?? "").toUpperCase();
@@ -63,7 +70,7 @@ const applyBadges = (prev, patch) => {
   if (!patch || typeof patch !== "object") return prev;
   let next = prev;
   for (const k of BADGE_KEYS) {
-    if (!(k in patch)) continue;
+    if (!Object.prototype.hasOwnProperty.call(patch, k)) continue;
     const n = Number(patch[k]);
     if (!Number.isFinite(n)) continue;
     const v = Math.max(0, Math.floor(n));
@@ -116,14 +123,18 @@ const MENU_GROUPS = [
   },
 ];
 const ALL_ITEMS = MENU_GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g.key })));
+const ALLOWED_PATHS = new Set(ALL_ITEMS.map((i) => i.path));
 const PATH_KEY = Object.fromEntries(ALL_ITEMS.map((i) => [i.path, i.key]));
 PATH_KEY["/shop/profile"] = "profile";
 
-const sanitizeSearch = (v) =>
+const cleanText = (v, max) =>
   String(v ?? "")
-    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069<>]/g, "")
+    .replace(UNSAFE_CHARS, "")
     .replace(/\s{2,}/g, " ")
-    .slice(0, SEARCH_MAX);
+    .trim()
+    .slice(0, max);
+
+const sanitizeSearch = (v) => cleanText(v, SEARCH_MAX);
 
 const tpl = (str, vars) => String(str).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
 
@@ -150,7 +161,7 @@ const readStorage = (key) => { try { return localStorage.getItem(key); } catch {
 const writeStorage = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
 
 const isTokenExpired = (token) => {
-  if (!token) return true;
+  if (!token || typeof token !== "string") return true;
   try {
     const d = jwtDecode(token);
     return !d.exp || d.exp < Date.now() / 1000;
@@ -159,19 +170,55 @@ const isTokenExpired = (token) => {
   }
 };
 
+const readTokenExpiryMs = (token) => {
+  try {
+    const exp = Number(jwtDecode(token).exp);
+    return Number.isFinite(exp) ? exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+};
+
 const readProfileName = (token) => {
   if (!token) return "";
   try {
     const d = jwtDecode(token);
     const name = d.name || d.fullName || d.username || d.sub || d.email || "";
-    return String(name).split("@")[0];
+    return cleanText(String(name).split("@")[0], 40);
   } catch {
     return "";
   }
 };
 
-const countUnread = (list) => list.reduce((c, n) => c + (n.read ? 0 : 1), 0);
-const notifSignature = (list) => list.map((n) => `${n.id}:${n.read ? 1 : 0}`).join("|");
+const normalizeNotifs = (data) => {
+  const out = [];
+  for (const n of data) {
+    if (out.length >= MAX_STORED_NOTIFS) break;
+    if (!n || typeof n !== "object") continue;
+    const id = String(n.id ?? "");
+    if (!SAFE_ID.test(id)) continue;
+    out.push({
+      id,
+      read: !!n.read,
+      type: cleanText(n.type || n.category, 40),
+      title: cleanText(n.title, NOTIF_TITLE_MAX),
+      message: cleanText(n.message, NOTIF_TEXT_MAX),
+      timestamp: n.timestamp || n.createdAt || null,
+    });
+  }
+  return out;
+};
+
+const countUnread = (list) => {
+  let c = 0;
+  for (const n of list) if (!n.read) c += 1;
+  return c;
+};
+const notifSignature = (list) => {
+  let s = "";
+  for (const n of list) s += `${n.id}:${n.read ? 1 : 0}|`;
+  return s;
+};
 const badgeText = (n) => (n > 99 ? "99+" : String(n));
 
 const useMediaQuery = (query) => {
@@ -207,7 +254,12 @@ const usePoller = (task, baseMs, enabled) => {
         controller?.abort();
         const c = new AbortController();
         controller = c;
-        const ok = await taskRef.current(c.signal);
+        let ok = false;
+        try {
+          ok = await taskRef.current(c.signal);
+        } catch {
+          ok = false;
+        }
         if (stopped || mine !== generation) return;
         fails = ok ? 0 : Math.min(fails + 1, MAX_BACKOFF_STEPS);
       }
@@ -247,14 +299,14 @@ const META = {
   order: { Icon: FiShoppingBag, tone: "" },
   repair: { Icon: FiTool, tone: "" },
   payment: { Icon: FiCreditCard, tone: "" },
-  warning: { Icon: FiAlertTriangle, tone: "nb-tile-warn" },
-  error: { Icon: FiAlertCircle, tone: "nb-tile-danger" },
+  warning: { Icon: FiAlertTriangle, tone: "nb-nt-yellow" },
+  error: { Icon: FiAlertCircle, tone: "nb-nt-red" },
   message: { Icon: FiMessageSquare, tone: "" },
   info: { Icon: FiInfo, tone: "" },
 };
 
-const getNotifMeta = (n) => {
-  const t = String(n.type || n.category || "").toLowerCase();
+const getNotifMeta = (type) => {
+  const t = String(type || "").toLowerCase();
   if (t.includes("order") || t.includes("طلب")) return META.order;
   if (t.includes("repair") || t.includes("تصليح")) return META.repair;
   if (t.includes("payment") || t.includes("دفع") || t.includes("معاملة")) return META.payment;
@@ -268,57 +320,54 @@ const STYLES = `
 html[lang="ar"] body{font-family:'Cairo',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
 html[lang="en"] body{font-family:'Space Grotesk',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
 html,body{overflow-x:hidden;max-width:100vw}
-.nb{--nb-bg:#f9fafb;--nb-card:#ffffff;--nb-ink:#04261a;--nb-muted:#4b6b5c;--nb-line:#e6eae8;--nb-shadow:#e6eae8;--nb-gray:#f1f3f2;--nb-dot:#e6eae8;--nb-accent:#10b981;--nb-btn:#059669;--nb-on:#ffffff;background:var(--nb-bg);color:var(--nb-ink)}
-.nb-dark{--nb-bg:#141414;--nb-card:#2a2a2a;--nb-ink:#ffffff;--nb-muted:#a3a3a3;--nb-line:#000000;--nb-shadow:#000000;--nb-gray:#1e1e1e;--nb-dot:#3f3f3f;--nb-accent:#39ff88;--nb-btn:#39ff88;--nb-on:#022c22}
+.nb{--nb-bg:#f9fafb;--nb-card:#ffffff;--nb-ink:#04261a;--nb-muted:#4b6b5c;--nb-line:#e6eae8;--nb-shadow:#e6eae8;--nb-gray:#f1f3f2;--nb-dot:#e6eae8;--nb-accent:#10b981;--nb-btn:#059669;--nb-on:#ffffff;--nb-g1:#10b981;--nb-g2:#047857;--nb-grad:linear-gradient(135deg,var(--nb-g1) 0%,var(--nb-g2) 100%);background:var(--nb-bg);color:var(--nb-ink)}
+.nb-dark{--nb-bg:#141414;--nb-card:#2a2a2a;--nb-ink:#ffffff;--nb-muted:#a3a3a3;--nb-line:#000000;--nb-shadow:#000000;--nb-gray:#1e1e1e;--nb-dot:#3f3f3f;--nb-accent:#39ff88;--nb-btn:#39ff88;--nb-on:#022c22;--nb-g1:#6bffa8;--nb-g2:#22d36b;--nb-grad:linear-gradient(135deg,var(--nb-g1) 0%,var(--nb-g2) 100%)}
 .nb[dir="rtl"] *{letter-spacing:0!important}
 .nb-surface{background:var(--nb-card);color:var(--nb-ink)}
 .nb-gray{background:var(--nb-gray)}
 .nb-muted{color:var(--nb-muted)}
 .nb-line{border-color:var(--nb-line)}
 .nb-accent-bg{background:var(--nb-accent)}
-.nb-ul{text-decoration:underline;text-decoration-color:var(--nb-accent);text-decoration-thickness:3px;text-underline-offset:4px;text-decoration-skip-ink:none}
-.nb-row{border-bottom:2px dotted var(--nb-dot)}
-.nb-row:last-child{border-bottom:0}
+.nb-accent-text{color:var(--nb-accent)}
 :where(.nb-tile){display:inline-flex}
 .nb-tile{align-items:center;justify-content:center;flex:none;border:2px solid var(--nb-line);color:var(--nb-on);background:var(--nb-btn)}
-.nb-tile-warn{background:#facc15;color:#000}
-.nb-tile-danger{background:#ef4444;color:#fff}
-.nb-avatar{background:#ec4899;color:#fff;border-radius:9999px}
+.nb-avatar{background:linear-gradient(135deg,#f472b6,#db2777);color:#fff;border-radius:9999px}
 :where(.nb-btn){display:inline-flex}
 .nb-btn{align-items:center;justify-content:center;gap:6px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow);font-weight:700;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease}
 .nb-btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--nb-shadow)}
 .nb-btn:active:not(:disabled){transform:translate(1px,1px);box-shadow:0 0 0 var(--nb-shadow)}
 .nb-btn:disabled{opacity:.45;cursor:not-allowed}
-.nb-btn-a,.nb-btn-on{background:var(--nb-btn);color:var(--nb-on)}
-.nb-btn-danger:hover:not(:disabled){background:#ef4444;color:#fff}
-.nb-btn-logout{background:#ef4444;color:#fff;border-color:#000;box-shadow:3px 3px 0 #000}
-.nb-btn-logout:hover:not(:disabled){background:#dc2626;color:#fff;box-shadow:4px 4px 0 #000}
+.nb-btn-logout,.nb-btn-logout:hover:not(:disabled){background:linear-gradient(135deg,#fb7185 0%,#e11d48 100%);color:#fff;border:2px solid #000;box-shadow:3px 3px 0 #000}
+.nb-btn-logout:hover:not(:disabled){background:linear-gradient(135deg,#fda4af 0%,#f43f5e 100%);box-shadow:4px 4px 0 #000}
 .nb-btn-logout:active:not(:disabled){box-shadow:0 0 0 #000}
-.nb-bell,.nb-bell:hover:not(:disabled){background:#6366f1;color:#fff;border-radius:9999px}
-.nb-bell-open,.nb-bell-open:hover:not(:disabled){background:#f59e0b;color:#1f1300}
+.nb-bell,.nb-bell:hover:not(:disabled){background:linear-gradient(135deg,#818cf8,#6366f1);color:#fff;border-radius:9999px}
+.nb-bell-open,.nb-bell-open:hover:not(:disabled){background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1f1300}
 .nb-btn:focus-visible,.nb-field:focus-within,.nb-field:focus-visible,.nb-link:focus-visible,.nb-orb:focus-visible{outline:3px solid var(--nb-accent);outline-offset:2px}
 .nb-field{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow)}
 .nb-field-link{transition:transform .12s ease,box-shadow .12s ease}
 .nb-field-link:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--nb-shadow)}
-.nb-pill{display:flex;align-items:center;gap:4px;padding:3px;background:var(--nb-card);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow);border-radius:9999px;flex:none}
-.nb-orb{display:inline-grid;place-items:center;flex:none;border-radius:9999px;border:2px solid transparent;background:transparent;color:var(--nb-ink);font-weight:800;line-height:1;cursor:pointer;transition:transform .12s ease,background-color .12s ease,color .12s ease}
-.nb-orb:hover{background:var(--nb-gray)}
-.nb-orb:active{transform:scale(.92)}
-.nb-orb-sun,.nb-orb-sun:hover{background:#f59e0b;color:#1f1300;border-color:var(--nb-line)}
-.nb-orb-moon,.nb-orb-moon:hover{background:#6366f1;color:#ffffff;border-color:var(--nb-line)}
-.nb-orb-lang,.nb-orb-lang:hover{background:#ec4899;color:#ffffff;border-color:var(--nb-line)}
 .nb-menu{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:3px 3px 0 var(--nb-shadow)}
 :where(.nb-opt){display:flex}
 .nb-opt{width:100%;align-items:center;gap:10px;padding:9px 12px;font-size:12px;font-weight:700;text-transform:uppercase;text-align:start;cursor:pointer}
 .nb-opt:hover{background:var(--nb-btn);color:var(--nb-on)}
 :where(.nb-link){display:flex}
-.nb-link{align-items:center;gap:12px;padding:9px 12px;border:2px solid transparent;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;color:var(--nb-ink);transition:transform .12s ease,background-color .12s ease}
+.nb-link{align-items:center;gap:10px;padding:7px 10px;border:2px solid transparent;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;color:var(--nb-ink);transition:transform .12s ease,background-color .12s ease,box-shadow .12s ease}
 .nb-link:hover{background:var(--nb-gray);border:2px dotted var(--nb-dot)}
-.nb-link-on,.nb-link-on:hover{background:var(--nb-btn);color:var(--nb-on);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow)}
+.nb-link-on,.nb-link-on:hover{background:var(--nb-grad);color:var(--nb-on);border:2px solid #000;box-shadow:3px 3px 0 #000}
 .nb-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:9999px;font-size:9px;font-weight:800;line-height:1;color:#fff;background:#ef4444;border:2px solid var(--nb-line);font-variant-numeric:tabular-nums}
 .nb-badge-orders{background:#3b82f6;color:#fff}
 .nb-badge-repairs{background:#f59e0b;color:#1f1300}
 .nb-badge-stock{background:#8b5cf6;color:#fff}
+.nb-notif{position:relative;display:flex;align-items:flex-start;gap:12px;padding:12px 14px;background:#ffffff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.06);content-visibility:auto;contain-intrinsic-size:auto 76px;transition:opacity .2s ease,transform .2s ease,box-shadow .15s ease}
+.nb-notif:hover{box-shadow:0 6px 16px rgba(15,23,42,.1)}
+.nb-notif-unread{border-color:var(--nb-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--nb-accent) 22%,transparent)}
+.nb-notif-dot{display:inline-block;flex:none;width:8px;height:8px;border-radius:9999px;background:var(--nb-grad)}
+.nb-notif-del{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:9999px;background:#f1f5f9;color:#64748b;border:0;cursor:pointer;transition:background-color .12s ease,color .12s ease}
+.nb-notif-del:hover{background:#fee2e2;color:#dc2626}
+.nb-notif-del:focus-visible{outline:3px solid var(--nb-accent);outline-offset:2px}
+.nb-nt{display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:12px;background:var(--nb-grad);color:var(--nb-on);box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
+.nb-nt-yellow{background:linear-gradient(135deg,#fde047,#eab308);color:#422006}
+.nb-nt-red{background:linear-gradient(135deg,#fb7185,#dc2626);color:#fff}
 .custom-scrollbar-thin{scrollbar-width:thin;scrollbar-color:rgba(52,211,153,.6) transparent}
 .custom-scrollbar-thin::-webkit-scrollbar{width:5px}
 .custom-scrollbar-thin::-webkit-scrollbar-track{background:transparent}
@@ -328,32 +377,58 @@ html,body{overflow-x:hidden;max-width:100vw}
 @keyframes nbPop{0%{transform:scale(.4);opacity:0}65%{transform:scale(1.25)}100%{transform:scale(1);opacity:1}}
 @keyframes nbWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(14deg)}75%{transform:rotate(-14deg)}}
 @keyframes nbFade{from{opacity:0}to{opacity:1}}
+@keyframes nbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 .notif-panel{animation:nbIn .16s ease-out both;transform-origin:top}
 .badge-pop{animation:nbPop .3s ease-out both}
 .bell-ring{animation:nbWiggle .5s ease-in-out 3;transform-origin:50% 0}
 .lang-fade{animation:nbFade .2s ease-out both}
+.empty-float{animation:nbFloat 3.2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){
-  .nb-btn,.nb-link,.nb-field-link,.nb-orb{transition:none}
-  .notif-panel,.badge-pop,.bell-ring,.lang-fade{animation:none}
+  .nb-btn,.nb-link,.nb-field-link,.nb-notif,.nb-notif-del{transition:none}
+  .notif-panel,.badge-pop,.bell-ring,.lang-fade,.empty-float{animation:none}
 }
 `;
-const STYLE_HTML = { __html: STYLES };
 
-const AllCaughtUp = memo(() => (
-  <svg viewBox="0 0 160 160" fill="none" className="w-full h-full" aria-hidden="true">
-    <circle cx="80" cy="80" r="70" style={{ fill: "var(--nb-gray)" }} />
-    <path
-      d="M80 40c-14 0-22 11-22 25v16l-9 13h62l-9-13V65c0-14-8-25-22-25z"
-      style={{ fill: "var(--nb-accent)", stroke: "var(--nb-ink)" }}
-      strokeWidth="4"
-      strokeLinejoin="round"
-    />
-    <rect x="74" y="28" width="12" height="10" style={{ fill: "var(--nb-ink)" }} />
-    <path d="M70 100a10 10 0 0020 0" style={{ stroke: "var(--nb-ink)" }} strokeWidth="4" strokeLinecap="round" />
-    <rect x="96" y="36" width="32" height="32" style={{ fill: "var(--nb-card)", stroke: "var(--nb-ink)" }} strokeWidth="3" />
-    <path d="M104 52l6 6 11-12" style={{ stroke: "var(--nb-ink)" }} strokeWidth="4" strokeLinecap="square" />
-  </svg>
-));
+const ShopStyles = memo(() => <style>{STYLES}</style>);
+
+const AllCaughtUp = memo(() => {
+  const uid = useId().replace(/[^\w-]/g, "");
+  const bell = `${uid}-bell`;
+  return (
+    <svg viewBox="0 0 160 160" fill="none" className="w-full h-full" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={bell} x1="52" y1="34" x2="112" y2="104" gradientUnits="userSpaceOnUse">
+          <stop style={{ stopColor: "var(--nb-g1)" }} />
+          <stop offset="1" style={{ stopColor: "var(--nb-g2)" }} />
+        </linearGradient>
+      </defs>
+      <circle cx="80" cy="80" r="72" style={{ fill: "color-mix(in srgb, var(--nb-accent) 16%, var(--nb-gray))" }} />
+      <ellipse cx="80" cy="128" rx="30" ry="5" style={{ fill: "var(--nb-ink)" }} opacity=".1" />
+      <g className="empty-float">
+        <circle cx="80" cy="33" r="5" style={{ fill: "color-mix(in srgb, var(--nb-g2) 60%, #000)" }} />
+        <path
+          d="M80 38c-18 0-30 13-30 31v18c0 6-3 11-8 15h76c-5-4-8-9-8-15V69c0-18-12-31-30-31z"
+          fill={`url(#${bell})`}
+        />
+        <path d="M60 70c0-10 6-19 15-22" stroke="#fff" strokeOpacity=".55" strokeWidth="4" strokeLinecap="round" />
+        <path d="M70 106a10 10 0 0020 0z" style={{ fill: "color-mix(in srgb, var(--nb-g2) 60%, #000)" }} />
+        <circle cx="116" cy="52" r="17" style={{ fill: "var(--nb-card)" }} />
+        <circle cx="116" cy="52" r="14" style={{ fill: "color-mix(in srgb, var(--nb-g2) 55%, #000)" }} />
+        <path
+          d="M109 52l5 5 9-10"
+          style={{ stroke: "var(--nb-g1)" }}
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+      <path d="M32 54l2.4 6.1 6.1 2.4-6.1 2.4-2.4 6.1-2.4-6.1-6.1-2.4 6.1-2.4z" style={{ fill: "var(--nb-accent)" }} />
+      <path d="M124 108l1.8 4.6 4.6 1.8-4.6 1.8-1.8 4.6-1.8-4.6-4.6-1.8 4.6-1.8z" style={{ fill: "var(--nb-btn)" }} />
+      <circle cx="40" cy="104" r="3" style={{ fill: "var(--nb-accent)" }} opacity=".6" />
+      <circle cx="132" cy="84" r="2.5" style={{ fill: "var(--nb-btn)" }} opacity=".6" />
+    </svg>
+  );
+});
 
 const SidebarLink = memo(({ item, label, active, badge, badgeCls, onClick }) => {
   const Icon = item.icon;
@@ -362,9 +437,10 @@ const SidebarLink = memo(({ item, label, active, badge, badgeCls, onClick }) => 
       to={item.path}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
+      title={label}
       className={`nb-link ${active ? "nb-link-on" : ""}`}
     >
-      <Icon size={ICON} aria-hidden="true" className="flex-shrink-0" />
+      <Icon size={NAV_ICON} aria-hidden="true" className="flex-shrink-0" />
       <span className="flex-1 truncate">{label}</span>
       {badge > 0 && <span className={`nb-badge flex-shrink-0 ${badgeCls}`}>{badgeText(badge)}</span>}
     </Link>
@@ -374,7 +450,7 @@ const SidebarLink = memo(({ item, label, active, badge, badgeCls, onClick }) => 
 const SidebarNav = memo(({ t, pathname, chatUnread, badges, onClick }) => (
   <nav
     aria-label={t.navAria}
-    className="lang-fade flex-1 overflow-y-auto overscroll-contain px-3 py-4 flex flex-col gap-1.5 custom-scrollbar-thin"
+    className="lang-fade flex-1 overflow-y-auto overscroll-contain px-2 py-3 flex flex-col gap-1 custom-scrollbar-thin"
   >
     {ALL_ITEMS.map((item) => {
       const b = BADGE_BY_PATH[item.path];
@@ -395,11 +471,11 @@ const SidebarNav = memo(({ t, pathname, chatUnread, badges, onClick }) => (
 ));
 
 const SidebarFooter = memo(({ t, onLogout }) => (
-  <div className="nb-line p-3 flex flex-col gap-2.5 flex-shrink-0 border-t-2">
-    <button type="button" onClick={onLogout} className="nb-btn nb-btn-logout w-full py-2 text-xs uppercase">
+  <div className="nb-line p-2.5 flex flex-col gap-2 flex-shrink-0 border-t-2">
+    <button type="button" onClick={onLogout} className="nb-btn nb-btn-logout w-full py-1.5 text-xs uppercase">
       <FiLogOut size={14} aria-hidden="true" className="rtl:rotate-180" /> {t.logout}
     </button>
-    <p className="nb-muted pt-0.5 text-center text-[10px] font-semibold">© {YEAR} Tech &amp; Restore</p>
+    <p className="nb-muted text-center text-[10px] font-semibold">© {YEAR} Tech &amp; Restore</p>
   </div>
 ));
 
@@ -484,7 +560,7 @@ const SearchBox = memo(({ t, onNavigate }) => {
 });
 
 const NotifItem = memo(({ notif, t, locale, onDelete }) => {
-  const { Icon, tone } = useMemo(() => getNotifMeta(notif), [notif]);
+  const { Icon, tone } = useMemo(() => getNotifMeta(notif.type), [notif.type]);
   const [exit, setExit] = useState(false);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -498,24 +574,24 @@ const NotifItem = memo(({ notif, t, locale, onDelete }) => {
 
   return (
     <div
-      className={`nb-row group relative flex items-start gap-2.5 px-3.5 py-3 transition duration-200 motion-reduce:transition-none
-        ${exit ? "opacity-0 ltr:-translate-x-2 rtl:translate-x-2" : ""}
-        ${notif.read ? "" : "nb-gray"}`}
+      className={`nb-notif group ${notif.read ? "" : "nb-notif-unread"}
+        ${exit ? "opacity-0 ltr:-translate-x-2 rtl:translate-x-2" : ""}`}
     >
-      {!notif.read && <span aria-hidden="true" className="nb-accent-bg absolute end-0 top-0 bottom-0 w-1" />}
-
-      <span className={`nb-tile w-8 h-8 mt-0.5 ${tone}`}>
-        <Icon size={14} aria-hidden="true" />
+      <span className={`nb-nt ${tone}`}>
+        <Icon size={16} aria-hidden="true" />
       </span>
 
       <div className="flex-1 min-w-0">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-[13px] font-extrabold leading-snug truncate">{notif.title}</p>
-          <span className="nb-muted shrink-0 text-[10px] font-bold">
-            {formatTime(notif.timestamp || notif.createdAt, t, locale)}
+        <div className="flex items-center justify-between gap-2">
+          <p className={`flex items-center gap-1.5 min-w-0 text-[13px] leading-snug text-slate-900 ${notif.read ? "font-bold" : "font-extrabold"}`}>
+            {!notif.read && <span aria-hidden="true" className="nb-notif-dot" />}
+            <span className="truncate">{notif.title}</span>
+          </p>
+          <span className="shrink-0 text-[10px] font-bold text-slate-400">
+            {formatTime(notif.timestamp, t, locale)}
           </span>
         </div>
-        <p className="nb-muted mt-0.5 text-xs font-semibold leading-5 line-clamp-2">{notif.message}</p>
+        <p className="mt-0.5 text-xs font-medium leading-5 line-clamp-2 text-slate-500">{notif.message}</p>
       </div>
 
       <button
@@ -523,10 +599,11 @@ const NotifItem = memo(({ notif, t, locale, onDelete }) => {
         onClick={handleDelete}
         title={t.notifications.delete}
         aria-label={t.notifications.delete}
-        className="nb-btn nb-btn-danger shrink-0 h-6 w-6 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
+        className="nb-notif-del sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
       >
-        <FiX size={12} aria-hidden="true" />
+        <FiX size={13} aria-hidden="true" />
       </button>
+
     </div>
   );
 });
@@ -543,49 +620,47 @@ const NotificationPanel = memo(({ t, locale, notifications, loading, unreadCount
       role="dialog"
       aria-label={n.title}
       onClick={(e) => e.stopPropagation()}
-      className="notif-panel nb-menu fixed top-[4.25rem] inset-x-3 sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-3 sm:w-[360px] overflow-hidden z-50"
+      className="notif-panel nb-menu fixed top-[4.25rem] inset-x-3 sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-3 sm:w-[380px] overflow-hidden z-50"
     >
       <div className="nb-line flex items-center justify-between gap-2 px-3.5 py-2.5 border-b-2">
         <div className="flex items-baseline gap-2 min-w-0">
-          <h2 className="text-sm font-extrabold uppercase">
-            <span className="nb-ul">{n.title}</span>
-          </h2>
+          <h2 className="text-sm font-extrabold uppercase">{n.title}</h2>
           {unreadCount > 0 && (
             <span className="nb-muted text-[11px] font-bold">{tpl(n.newCount, { n: unreadCount })}</span>
           )}
         </div>
       </div>
 
-      <div className="max-h-[min(400px,60vh)] overflow-y-auto custom-scrollbar-thin overscroll-contain">
+      <div className="nb-gray max-h-[min(420px,60vh)] overflow-y-auto custom-scrollbar-thin overscroll-contain">
         {loading ? (
-          <div className="p-3 space-y-3" role="status" aria-label={t.loadingAria}>
+          <div className="p-2.5 space-y-2" role="status" aria-label={t.loadingAria}>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="flex gap-2.5 animate-pulse motion-reduce:animate-none">
-                <div className="nb-gray nb-line w-8 h-8 border-2" />
-                <div className="flex-1 space-y-1.5 pt-0.5">
-                  <div className="nb-gray h-2.5 w-2/3" />
-                  <div className="nb-gray h-2 w-full" />
+              <div key={i} className="nb-notif animate-pulse motion-reduce:animate-none">
+                <div className="w-9 h-9 rounded-xl bg-slate-200" />
+                <div className="flex-1 space-y-2 pt-1">
+                  <div className="h-2.5 w-2/3 rounded bg-slate-200" />
+                  <div className="h-2 w-full rounded bg-slate-100" />
                 </div>
               </div>
             ))}
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center py-8 gap-1.5">
-            <div className="w-20 h-20"><AllCaughtUp /></div>
+            <div className="w-28 h-28"><AllCaughtUp /></div>
             <p className="nb-muted text-sm font-extrabold uppercase">{n.empty}</p>
             <p className="nb-muted px-4 text-center text-xs font-semibold">{n.emptyHint}</p>
           </div>
         ) : (
-          <>
+          <div className="p-2.5 space-y-2">
             {visible.map((x) => (
               <NotifItem key={x.id} notif={x} t={t} locale={locale} onDelete={onDelete} />
             ))}
             {notifications.length > visible.length && (
-              <p className="nb-muted px-3 py-2 text-center text-[10px] font-bold">
+              <p className="nb-muted px-3 py-1 text-center text-[10px] font-bold">
                 {tpl(n.onlyLatest, { n: MAX_RENDERED_NOTIFS })}
               </p>
             )}
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -604,10 +679,9 @@ const NotificationCenter = memo(({ t, locale, token }) => {
   const wrapRef = useRef(null);
   const prevUnreadRef = useRef(0);
   const ringTimer = useRef(null);
-  const notifsRef = useRef(notifications);
+  const sigRef = useRef("");
   const busyRef = useRef(new Set());
   const tRef = useRef(t);
-  notifsRef.current = notifications;
   tRef.current = t;
 
   useEffect(() => { prevUnreadRef.current = unreadCount; }, [unreadCount]);
@@ -630,8 +704,10 @@ const NotificationCenter = memo(({ t, locale, token }) => {
     try {
       const res = await api.get("/api/notifications/shops", { signal });
       if (signal.aborted) return true;
-      const data = Array.isArray(res.data) ? res.data : res.data?.content || [];
-      if (notifSignature(data) !== notifSignature(notifsRef.current)) {
+      const data = normalizeNotifs(listOf(res.data));
+      const sig = notifSignature(data);
+      if (sig !== sigRef.current) {
+        sigRef.current = sig;
         const newUnread = countUnread(data);
         setNotifications(data);
         if (newUnread > prevUnreadRef.current) {
@@ -652,12 +728,17 @@ const NotificationCenter = memo(({ t, locale, token }) => {
   usePoller(fetchNotifications, POLL_MS, !!token);
 
   const handleDelete = useCallback(async (id) => {
+    if (!SAFE_ID.test(String(id))) return;
     const key = `del:${id}`;
     if (busyRef.current.has(key)) return;
     busyRef.current.add(key);
     try {
-      await api.delete(`/api/notifications/shops/${id}`);
-      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      await api.delete(`/api/notifications/shops/${encodeURIComponent(id)}`);
+      setNotifications((prev) => {
+        const next = prev.filter((n) => n.id !== id);
+        sigRef.current = notifSignature(next);
+        return next;
+      });
       toast.success(tRef.current.toasts.deleted);
     } catch {
       toast.error(tRef.current.toasts.deleteFail);
@@ -735,17 +816,33 @@ const ShopHeader = () => {
     const stored = readStorage("authToken");
     return isTokenExpired(stored) ? null : stored;
   }, []);
-  const shopId = useMemo(() => readStorage("id"), []);
+  const shopId = useMemo(() => {
+    const id = readStorage("id");
+    return id && SAFE_ID.test(id) ? id : null;
+  }, []);
   const profileName = useMemo(() => readProfileName(token), [token]);
   const busyRef = useRef(false);
   const tRef = useRef(t);
+  const darkRef = useRef(darkMode);
   tRef.current = t;
+  darkRef.current = darkMode;
   const onChatsPage = pathname === CHATS_PATH;
   const drawerOpen = sidebarOpen && isMobile;
   const menuBadgeTotal = chatUnread + badges.orders + badges.repairs + badges.stock;
 
   useEffect(() => {
     if (!token) navigate("/login", { replace: true });
+  }, [token, navigate]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    const ms = readTokenExpiryMs(token) - Date.now();
+    if (ms <= 0) {
+      navigate("/login", { replace: true });
+      return undefined;
+    }
+    const id = setTimeout(() => navigate("/login", { replace: true }), Math.min(ms, MAX_TIMEOUT));
+    return () => clearTimeout(id);
   }, [token, navigate]);
 
   useEffect(() => {
@@ -832,7 +929,7 @@ const ShopHeader = () => {
         cancelButtonColor: "#ef4444",
         confirmButtonText: d.logoutConfirm,
         cancelButtonText: d.cancel,
-      }, darkMode);
+      }, darkRef.current);
       if (!ok) return;
       try {
         if (token && refreshToken)
@@ -840,17 +937,19 @@ const ShopHeader = () => {
       } catch {}
       const lang = readStorage("appLanguage");
       try { localStorage.clear(); sessionStorage.clear(); } catch {}
-      writeStorage("darkMode", String(darkMode));
+      writeStorage("darkMode", String(darkRef.current));
       if (lang) writeStorage("appLanguage", lang);
       navigate("/login", { replace: true });
     } finally {
       busyRef.current = false;
     }
-  }, [token, navigate, darkMode]);
+  }, [token, navigate]);
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const openSidebar = useCallback(() => setSidebarOpen(true), []);
-  const goTo = useCallback((path) => navigate(path), [navigate]);
+  const goTo = useCallback((path) => {
+    if (ALLOWED_PATHS.has(path)) navigate(path);
+  }, [navigate]);
 
   const toastStyle = useMemo(() => ({
     ...fontStyle,
@@ -883,29 +982,30 @@ const ShopHeader = () => {
 
       <aside
         aria-label={t.sidebarAria}
-        className={`nb-surface nb-line fixed inset-y-0 start-0 z-[70] w-64 flex flex-col border-e-2 transition-[transform,visibility] duration-300 motion-reduce:transition-none
+        className={`nb-surface nb-line fixed inset-y-0 start-0 z-[70] w-52 flex flex-col border-e-2 transition-[transform,visibility] duration-300 motion-reduce:transition-none
           ${drawerOpen ? "translate-x-0 visible" : "-translate-x-full rtl:translate-x-full invisible"}
           lg:translate-x-0 lg:rtl:translate-x-0 lg:visible`}
       >
-        <div className="nb-line flex items-center justify-between gap-2 px-4 h-16 flex-shrink-0 border-b-2">
+        <div className="nb-line flex items-center justify-between gap-2 px-3 h-16 flex-shrink-0 border-b-2">
           <Link
             to="/shop/dashboard"
             aria-label={t.logoAlt}
             onClick={closeSidebar}
-            className="nb-link !border-transparent !bg-transparent !p-1 !shadow-none flex items-center gap-3 min-w-0"
+            className="nb-link !border-transparent !bg-transparent !p-1 !shadow-none flex items-center gap-2 min-w-0"
           >
             <img
               src={logo}
               alt={t.logoAlt}
-              width="40"
-              height="40"
+              width="36"
+              height="36"
               decoding="async"
               fetchPriority="high"
-              className="h-10 w-auto max-w-[64px] flex-shrink-0 object-contain"
+              referrerPolicy="no-referrer"
+              className="h-9 w-auto max-w-[56px] flex-shrink-0 object-contain"
             />
             <span key={language} className="lang-fade min-w-0 leading-tight normal-case">
-              <span className="block text-xl font-extrabold tracking-tight truncate">
-                {t.brand[0]}<span className="nb-ul">{t.brand[1]}</span>
+              <span className="block text-lg font-extrabold tracking-tight truncate">
+                {t.brand[0]}<span className="nb-accent-text">{t.brand[1]}</span>
               </span>
               <span className="nb-muted block text-[10px] font-semibold tracking-normal truncate">{t.brandSub}</span>
             </span>
@@ -915,7 +1015,7 @@ const ShopHeader = () => {
               type="button"
               onClick={closeSidebar}
               aria-label={t.closeMenu}
-              className="nb-btn h-9 w-9 flex-shrink-0"
+              className="nb-btn h-8 w-8 flex-shrink-0"
             >
               <FiX size={ICON} aria-hidden="true" />
             </button>
@@ -929,7 +1029,7 @@ const ShopHeader = () => {
 
       <header
         role="banner"
-        className="nb-surface nb-line fixed top-0 start-0 end-0 lg:start-64 h-16 z-40 border-b-2 flex items-center justify-between gap-4 px-4 sm:px-6"
+        className="nb-surface nb-line fixed top-0 start-0 end-0 lg:start-52 h-16 z-40 border-b-2 flex items-center justify-between gap-4 px-4 sm:px-6"
       >
         <div className="flex items-center gap-3 min-w-0">
           {isMobile && (
@@ -950,7 +1050,7 @@ const ShopHeader = () => {
             key={`${language}-${pathname}`}
             className="lang-fade text-base sm:text-lg font-extrabold uppercase tracking-tight truncate"
           >
-            <span className="nb-ul">{pageTitle}</span>
+            {pageTitle}
           </h1>
         </div>
 
@@ -979,7 +1079,7 @@ const ShopHeader = () => {
         </div>
       </header>
 
-      <style dangerouslySetInnerHTML={STYLE_HTML} />
+      <ShopStyles />
     </div>
   );
 };

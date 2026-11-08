@@ -1,15 +1,15 @@
 import React, {
-  useState, useEffect, useCallback, useMemo, useRef, memo,
+  useState, useEffect, useCallback, useMemo, useRef, useDeferredValue, memo,
 } from 'react';
 import {
   FiInfo, FiChevronRight, FiChevronLeft, FiChevronUp, FiChevronDown, FiX, FiCheck,
   FiFilter, FiRefreshCw, FiStar, FiMessageSquare, FiEdit2, FiTrash2, FiSend,
-  FiBox, FiClock, FiCheckCircle,
+  FiBox, FiClock, FiCheckCircle, FiSearch,
 } from 'react-icons/fi';
 import api from '../common/api/api';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
 import {
-  POLL_MS, DEFAULT_LABELS, tpl, renderTpl, fmt, isSafeId, shortId, errText,
+  POLL_MS, DEFAULT_LABELS, tpl, renderTpl, fmt, shortId, errText,
   confirmDialog, useDarkMode, useEscape, useShopLocale,
 } from '../components/shop/TableKit';
 import { ensureShopAssets } from '../common/utils/shopFonts';
@@ -18,6 +18,14 @@ ensureShopAssets();
 
 const BASE = '/api/shop/reviews';
 const REPLY_MAX = 1000;
+const COMMENT_MAX = 2000;
+const NAME_MAX = 80;
+const SEARCH_MAX = 60;
+const SEARCH_DEBOUNCE_MS = 350;
+const MAX_PAGE_SIZE = 100;
+const SAFE_ID = /^[\w-]{1,64}$/;
+const INLINE_UNSAFE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069<>]/g;
+const BLOCK_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 const PG_CSS = `
 .pg{--pg-bg:#f9fafb;--pg-card:#ffffff;--pg-ink:#04261a;--pg-muted:#4b6b5c;--pg-line:#04261a;--pg-shadow:#04261a;--pg-gray:#e8ebe9;--pg-dot:#04261a;--pg-accent:#10b981;--pg-btn:#059669;--pg-on:#ffffff;background:var(--pg-bg);color:var(--pg-ink)}
@@ -30,7 +38,6 @@ const PG_CSS = `
 .pg-card{background:var(--pg-card);border:2px solid var(--pg-line);box-shadow:3px 3px 0 var(--pg-shadow)}
 .pg-lift{transition:transform .15s ease,box-shadow .15s ease}
 .pg-lift:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--pg-shadow)}
-.pg-ul{text-decoration:underline;text-decoration-color:var(--pg-accent);text-decoration-thickness:3px;text-underline-offset:4px;text-decoration-skip-ink:none}
 .pg-chip{display:inline-flex;align-items:center;gap:6px;background:var(--pg-card);color:var(--pg-ink);border:2px solid var(--pg-line);padding:1px 8px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.6;white-space:nowrap}
 .pg-tile{display:inline-flex;align-items:center;justify-content:center;flex:none;border:2px solid var(--pg-line);background:var(--pg-accent);color:#04261a}
 .pg-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--pg-card);color:var(--pg-ink);border:2px solid var(--pg-line);box-shadow:2px 2px 0 var(--pg-shadow);font-weight:700;cursor:pointer;white-space:nowrap;transition:transform .12s ease,box-shadow .12s ease}
@@ -43,6 +50,8 @@ const PG_CSS = `
 .pg-field{background:var(--pg-card);color:var(--pg-ink);border:2px solid var(--pg-line);box-shadow:2px 2px 0 var(--pg-shadow)}
 .pg-field:focus,.pg-field:focus-within{outline:3px solid var(--pg-accent);outline-offset:2px}
 .pg-field::placeholder{color:var(--pg-muted);opacity:.8}
+.pg-search input{background:transparent;color:inherit;outline:none}
+.pg-search input::placeholder{color:var(--pg-muted);opacity:.8}
 .pg-th{background:var(--pg-gray);border-bottom:2px solid var(--pg-line);padding:12px;text-align:start;font-size:11px;font-weight:800;text-transform:uppercase;white-space:nowrap}
 .pg-td{border-top:2px dotted var(--pg-dot)}
 tbody tr:first-child .pg-td{border-top:0}
@@ -74,13 +83,20 @@ const RATING_VALUES = ['all', 5, 4, 3, 2, 1];
 const TEXT = {
   en: {
     docTitle: 'Customer Reviews',
-    title: ['Customer ', 'Reviews'],
+    title: 'Customer Reviews',
     subtitle: 'See what customers say about your shop and reply publicly.',
     stats: {
       total: { label: 'Total reviews', desc: 'All customer ratings' },
       average: { label: 'Average rating', desc: 'Out of 5 stars' },
       unanswered: { label: 'Awaiting reply', desc: 'Needs your response' },
       answered: { label: 'Replied', desc: 'You responded' },
+    },
+    search: {
+      label: 'Search reviews',
+      placeholder: 'Search by customer or comment...',
+      clear: 'Clear search',
+      none: 'No matching reviews',
+      noneHint: 'Try a different name or keyword.',
     },
     tabsAria: 'Filter reviews by reply status',
     tabs: { all: 'All', unanswered: 'Unanswered', answered: 'Replied' },
@@ -110,13 +126,20 @@ const TEXT = {
   },
   ar: {
     docTitle: 'تقييمات العملاء',
-    title: ['تقييمات ', 'العملاء'],
+    title: 'تقييمات العملاء',
     subtitle: 'اطلع على آراء العملاء عن متجرك وقم بالرد عليها علنًا.',
     stats: {
       total: { label: 'إجمالي التقييمات', desc: 'كل تقييمات العملاء' },
       average: { label: 'متوسط التقييم', desc: 'من 5 نجوم' },
       unanswered: { label: 'بانتظار الرد', desc: 'تحتاج إلى ردك' },
       answered: { label: 'تم الرد', desc: 'قمت بالرد عليها' },
+    },
+    search: {
+      label: 'بحث في التقييمات',
+      placeholder: 'ابحث باسم العميل أو التعليق...',
+      clear: 'مسح البحث',
+      none: 'لا توجد نتائج مطابقة',
+      noneHint: 'جرّب اسمًا أو كلمة أخرى.',
     },
     tabsAria: 'تصفية التقييمات حسب حالة الرد',
     tabs: { all: 'الكل', unanswered: 'بدون رد', answered: 'تم الرد' },
@@ -146,6 +169,60 @@ const TEXT = {
   },
 };
 
+const cleanInline = (v, max) => String(v ?? '').replace(INLINE_UNSAFE, '').replace(/\s{2,}/g, ' ').trim().slice(0, max);
+const cleanBlock = (v, max) => String(v ?? '').replace(BLOCK_UNSAFE, '').trim().slice(0, max);
+const toCount = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
+const validDate = (v) => {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : v;
+};
+
+const normalizeReview = (r) => {
+  if (!r || typeof r !== 'object') return null;
+  const id = String(r.id ?? '');
+  if (!SAFE_ID.test(id)) return null;
+  const rating = Number(r.rating);
+  return {
+    id,
+    reviewerName: cleanInline(r.reviewerName, NAME_MAX),
+    rating: Number.isFinite(rating) ? Math.max(0, Math.min(5, rating)) : 0,
+    comment: cleanBlock(r.comment, COMMENT_MAX),
+    reply: cleanBlock(r.reply, REPLY_MAX) || null,
+    createdAt: validDate(r.createdAt),
+    repliedAt: validDate(r.repliedAt),
+  };
+};
+
+const normalizeList = (content) => {
+  const out = [];
+  for (const r of content) {
+    if (out.length >= MAX_PAGE_SIZE) break;
+    const n = normalizeReview(r);
+    if (n) out.push(n);
+  }
+  return out;
+};
+
+const normalizeSummary = (s) => {
+  if (!s || typeof s !== 'object') return null;
+  const avg = Number(s.average);
+  return {
+    total: toCount(s.total),
+    unanswered: toCount(s.unanswered),
+    average: Number.isFinite(avg) ? Math.max(0, Math.min(5, avg)) : 0,
+  };
+};
+
+const matchesQuery = (r, q) =>
+  (r.reviewerName && r.reviewerName.toLowerCase().includes(q))
+  || (r.comment && r.comment.toLowerCase().includes(q))
+  || (r.reply && r.reply.toLowerCase().includes(q))
+  || r.id.toLowerCase().includes(q);
+
 const pageList = (page, total) => {
   const keep = new Set([1, total, page - 1, page, page + 1]);
   const nums = [...keep].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
@@ -171,10 +248,10 @@ const Tile = memo(({ icon: Icon, tone = 'em', className = 'h-9 w-9', size = 16 }
   </span>
 ));
 
-const Empty = memo(({ title, subtitle }) => (
+const Empty = memo(({ title, subtitle, icon: Icon = FiBox }) => (
   <div className="flex flex-col items-center text-center gap-3">
-    <span className="pg-tile h-16 w-16"><FiBox size={28} aria-hidden="true" /></span>
-    <p className="text-base font-extrabold uppercase"><span className="pg-ul">{title}</span></p>
+    <span className="pg-tile h-16 w-16"><Icon size={28} aria-hidden="true" /></span>
+    <p className="text-base font-extrabold uppercase">{title}</p>
     <p className="pg-muted text-xs font-semibold max-w-xs">{subtitle}</p>
   </div>
 ));
@@ -189,6 +266,34 @@ const StatCard = memo(({ label, value, description, icon, tone }) => (
     </div>
   </div>
 ));
+
+const SearchBar = memo(({ value, onChange, onClear, text }) => {
+  const onKeyDown = (e) => { if (e.key === 'Escape' && value) { e.preventDefault(); onClear(); } };
+  return (
+    <div role="search" className="pg-field pg-search flex h-10 w-full min-w-0 items-center gap-2 px-3 sm:max-w-sm">
+      <FiSearch size={15} className="flex-shrink-0" aria-hidden="true" />
+      <input
+        type="text"
+        value={value}
+        maxLength={SEARCH_MAX}
+        placeholder={text.placeholder}
+        aria-label={text.label}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        className="min-w-0 flex-1 text-sm font-semibold"
+      />
+      {value && (
+        <button type="button" onClick={onClear} aria-label={text.clear} title={text.clear} className="pg-btn h-6 w-6 flex-shrink-0 !shadow-none">
+          <FiX size={12} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+});
 
 const RowsSelect = memo(({ value, onChange, label, formatNumber }) => {
   const options = useMemo(
@@ -256,7 +361,7 @@ const FilterPanel = memo(({ title, note, groups, onReset, onClose, labels = {} }
       <div className="pg-fade absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       <aside role="dialog" aria-modal="true" aria-label={title} className="pg-card pg-in relative w-full max-w-xs h-full flex flex-col !shadow-none border-y-0 border-e-0">
         <div className="pg-gray pg-line px-5 py-4 border-b-2 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{title}</span></h3>
+          <h3 className="text-sm font-extrabold uppercase">{title}</h3>
           <button type="button" onClick={onClose} aria-label={labels.close || DEFAULT_LABELS.close} className="pg-btn h-8 w-8"><FiX size={15} aria-hidden="true" /></button>
         </div>
         <div className="flex-1 overflow-y-auto pg-scroll p-5 space-y-5">
@@ -304,12 +409,13 @@ const StatusPill = memo(({ replied, t }) => (
 const ReviewRow = memo(({ review, t, fm, onOpen }) => {
   const name = review.reviewerName || t.customer;
   const replied = !!review.reply;
+  const initial = Array.from(name.trim())[0] || '?';
   return (
     <tr className="pg-tr">
       <td className="pg-td px-3 py-2.5 whitespace-nowrap">
         <div className="flex items-center gap-2.5">
           <span className="pg-tile h-9 w-9 text-sm font-extrabold uppercase" style={{ background: TONES.ro }}>
-            {name.trim().charAt(0) || '?'}
+            {initial}
           </span>
           <div className="min-w-0">
             <p className="max-w-[160px] truncate text-xs font-extrabold uppercase">{name}</p>
@@ -355,7 +461,7 @@ const ReviewModal = memo(({ review, busy, t, fm, onClose, onSave, onDelete }) =>
   const cancelEdit = () => { setEditing(false); setText(''); };
   const submit = async (e) => {
     e.preventDefault();
-    const value = text.trim();
+    const value = cleanBlock(text, REPLY_MAX);
     if (!value || busy) return;
     const ok = await onSave(review, value);
     if (ok) { setEditing(false); setText(''); }
@@ -368,7 +474,7 @@ const ReviewModal = memo(({ review, busy, t, fm, onClose, onSave, onDelete }) =>
           <div className="flex min-w-0 items-center gap-2.5">
             <Tile icon={FiStar} tone="am" />
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold uppercase"><span className="pg-ul">{d.title}</span></h3>
+              <h3 className="text-sm font-extrabold uppercase">{d.title}</h3>
               <p className="pg-muted mt-1 text-[10px] font-bold font-mono">#{shortId(review.id)}</p>
             </div>
           </div>
@@ -483,77 +589,115 @@ const ShopReviews = () => {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [sortBy, setSortBy] = useState('newest');
   const [ratingFilter, setRatingFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const queryRef = useRef({ tab, page, size: rowsPerPage, sort: sortBy, rating: ratingFilter });
-  queryRef.current = { tab, page, size: rowsPerPage, sort: sortBy, rating: ratingFilter };
+  const queryRef = useRef({ tab, page, size: rowsPerPage, sort: sortBy, rating: ratingFilter, search });
+  queryRef.current = { tab, page, size: rowsPerPage, sort: sortBy, rating: ratingFilter, search };
   const abortRef = useRef(null);
   const busyRef = useRef(false);
+  const summaryLoadedRef = useRef(false);
+  const searchRef = useRef('');
 
   useEffect(() => { document.title = t.docTitle; }, [t.docTitle]);
 
-  const fetchData = useCallback(async ({ silent = false } = {}) => {
+  const fetchData = useCallback(async ({ silent = false, withSummary = true } = {}) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     if (!silent) setLoading(true);
     const q = queryRef.current;
-    const params = { page: q.page - 1, size: q.size, sort: q.sort };
-    if (q.rating !== 'all') params.rating = q.rating;
-    if (q.tab !== 'all') params.replied = q.tab === 'answered';
+    const params = {
+      page: Math.max(0, Math.floor(q.page) - 1),
+      size: Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(q.size))),
+      sort: SORT_VALUES.includes(q.sort) ? q.sort : 'newest',
+    };
+    if (q.rating !== 'all' && STAR_LIST.includes(q.rating)) params.rating = q.rating;
+    if (q.tab === 'answered') params.replied = true;
+    else if (q.tab === 'unanswered') params.replied = false;
+    if (q.search) params.search = q.search;
+
+    const requests = [api.get(BASE, { params, signal: controller.signal })];
+    if (withSummary || !summaryLoadedRef.current) requests.push(api.get(`${BASE}/summary`, { signal: controller.signal }));
+
     try {
-      const [list, sum] = await Promise.allSettled([
-        api.get(BASE, { params, signal: controller.signal }),
-        api.get(`${BASE}/summary`, { signal: controller.signal }),
-      ]);
+      const [list, sum] = await Promise.allSettled(requests);
       if (controller.signal.aborted) return;
       if (list.status === 'fulfilled') {
         const data = list.value.data;
         const content = Array.isArray(data?.content) ? data.content : [];
-        const pages = data?.totalPages || 0;
+        const pages = toCount(data?.totalPages);
         if (!content.length && q.page > 1) {
           setPage(Math.max(1, pages));
           return;
         }
-        setItems(content);
-        setTotalItems(data?.totalElements || 0);
+        setItems(normalizeList(content));
+        setTotalItems(toCount(data?.totalElements));
         setTotalPages(pages);
         setLastUpdated(new Date());
       } else if (!silent) {
         toast({ icon: 'error', title: tRef.current.toasts.loadFail, text: errText(list.reason) });
       }
-      if (sum.status === 'fulfilled') setSummary(sum.value.data);
+      if (sum && sum.status === 'fulfilled') {
+        const normalized = normalizeSummary(sum.value.data);
+        if (normalized) {
+          setSummary(normalized);
+          summaryLoadedRef.current = true;
+        }
+      }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData, tab, page, rowsPerPage, sortBy, ratingFilter]);
+  useEffect(() => {
+    fetchData({ withSummary: !summaryLoadedRef.current });
+  }, [fetchData, tab, page, rowsPerPage, sortBy, ratingFilter, search]);
 
   useEffect(() => {
     const iv = setInterval(() => { if (!document.hidden) fetchData({ silent: true }); }, POLL_MS);
-    return () => { clearInterval(iv); abortRef.current?.abort(); };
+    const onVisible = () => { if (!document.hidden) fetchData({ silent: true }); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener('visibilitychange', onVisible);
+      abortRef.current?.abort();
+    };
   }, [fetchData]);
 
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const next = query.trim();
+      if (searchRef.current === next) return;
+      searchRef.current = next;
+      setSearch(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [query]);
+
   const adjustUnanswered = useCallback((delta) => {
-    setSummary((s) => (s ? { ...s, unanswered: Math.max(0, (s.unanswered || 0) + delta) } : s));
+    setSummary((s) => (s ? { ...s, unanswered: Math.max(0, s.unanswered + delta) } : s));
   }, []);
 
   const saveReply = useCallback(async (review, text) => {
-    if (busyRef.current || !isSafeId(review.id)) return false;
+    const value = cleanBlock(text, REPLY_MAX);
+    if (busyRef.current || !value || !SAFE_ID.test(String(review.id))) return false;
     busyRef.current = true;
     setBusy(true);
     const isEdit = !!review.reply;
     try {
       const url = `${BASE}/${encodeURIComponent(review.id)}/reply`;
-      const { data } = isEdit ? await api.put(url, { reply: text }) : await api.post(url, { reply: text });
-      setSelected(data);
-      setItems((prev) => prev.map((i) => (i.id === data.id ? data : i)));
+      const { data } = isEdit ? await api.put(url, { reply: value }) : await api.post(url, { reply: value });
+      const updated = normalizeReview(data) || { ...review, reply: value, repliedAt: new Date().toISOString() };
+      setSelected(updated);
+      setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
       if (!isEdit) adjustUnanswered(-1);
       toast({ icon: 'success', title: isEdit ? tRef.current.toasts.updated : tRef.current.toasts.sent });
-      if (queryRef.current.tab !== 'all') fetchData({ silent: true });
+      if (queryRef.current.tab !== 'all') fetchData({ silent: true, withSummary: false });
       return true;
     } catch (err) {
       toast({ icon: 'error', title: tRef.current.toasts.failed, text: errText(err) });
@@ -565,7 +709,7 @@ const ShopReviews = () => {
   }, [adjustUnanswered, fetchData]);
 
   const deleteReply = useCallback(async (review) => {
-    if (busyRef.current || !isSafeId(review.id)) return;
+    if (busyRef.current || !SAFE_ID.test(String(review.id))) return;
     const c = tRef.current.confirm;
     let isConfirmed = false;
     try {
@@ -591,7 +735,7 @@ const ShopReviews = () => {
       setItems((prev) => prev.map((i) => (i.id === review.id ? { ...i, ...cleared } : i)));
       adjustUnanswered(1);
       toast({ icon: 'success', title: tRef.current.toasts.deleted });
-      if (queryRef.current.tab !== 'all') fetchData({ silent: true });
+      if (queryRef.current.tab !== 'all') fetchData({ silent: true, withSummary: false });
     } catch (err) {
       toast({ icon: 'error', title: tRef.current.toasts.failed, text: errText(err) });
     } finally {
@@ -600,6 +744,8 @@ const ShopReviews = () => {
     }
   }, [adjustUnanswered, fetchData]);
 
+  const onQueryChange = useCallback((e) => setQuery(cleanInline(e.target.value, SEARCH_MAX).replace(/^\s+/, '')), []);
+  const clearQuery = useCallback(() => setQuery(''), []);
   const changeTab = useCallback((v) => { setTab(v); setPage(1); }, []);
   const changeRows = useCallback((v) => { setRowsPerPage(v); setPage(1); }, []);
   const changeSort = useCallback((v) => { setSortBy(v); setPage(1); }, []);
@@ -613,16 +759,24 @@ const ShopReviews = () => {
   const closeReview = useCallback(() => setSelected(null), []);
   const refresh = useCallback(() => fetchData(), [fetchData]);
 
+  const deferredQuery = useDeferredValue(query);
+  const visibleItems = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((r) => matchesQuery(r, q));
+  }, [items, deferredQuery]);
+
   const total = summary?.total ?? 0;
   const unanswered = summary?.unanswered ?? 0;
-  const counts = { all: total, unanswered, answered: Math.max(0, total - unanswered) };
+  const answered = Math.max(0, total - unanswered);
+  const counts = useMemo(() => ({ all: total, unanswered, answered }), [total, unanswered, answered]);
 
   const statCards = useMemo(() => [
     { label: t.stats.total.label, value: nf.format(total), description: t.stats.total.desc, icon: FiStar, tone: 'am' },
     { label: t.stats.average.label, value: avgFmt.format(summary?.average || 0), description: t.stats.average.desc, icon: FiStar, tone: 'vi' },
     { label: t.stats.unanswered.label, value: nf.format(unanswered), description: t.stats.unanswered.desc, icon: FiClock, tone: 'ro' },
-    { label: t.stats.answered.label, value: nf.format(counts.answered), description: t.stats.answered.desc, icon: FiCheckCircle, tone: 'em' },
-  ], [t, nf, avgFmt, summary, total, unanswered, counts.answered]);
+    { label: t.stats.answered.label, value: nf.format(answered), description: t.stats.answered.desc, icon: FiCheckCircle, tone: 'em' },
+  ], [t, nf, avgFmt, summary, total, unanswered, answered]);
 
   const filterGroups = useMemo(() => [
     [t.filter.sortBy, SORT_VALUES.map((v) => ({ value: v, label: t.sort[v] })), sortBy, changeSort],
@@ -638,7 +792,7 @@ const ShopReviews = () => {
   const activeFilterCount = (ratingFilter !== 'all') + (sortBy !== 'newest');
   const from = totalItems ? (page - 1) * rowsPerPage + 1 : 0;
   const to = Math.min(page * rowsPerPage, totalItems);
-  const bold = 'tabular-nums';
+  const searching = deferredQuery.trim().length > 0;
 
   return (
     <div dir={dir} lang={language} style={font} className="pg min-h-screen py-6 lg:ps-64 mt-16 text-start overflow-x-hidden">
@@ -648,7 +802,7 @@ const ShopReviews = () => {
       <div key={language} className="pg-fade max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <header className="px-0.5">
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.15]">{t.title[0]}<span className="pg-ul">{t.title[1]}</span></h1>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.15]">{t.title}</h1>
             <p className="pg-muted mt-2 text-sm font-medium">{t.subtitle}</p>
           </header>
           <div className="flex items-center gap-2.5">
@@ -664,14 +818,17 @@ const ShopReviews = () => {
         </div>
 
         <section className="pg-card overflow-hidden">
-          <div className="pg-line p-3 sm:p-4 flex flex-wrap items-center justify-end gap-2.5 border-b-2">
-            <RowsSelect value={rowsPerPage} onChange={changeRows} label={L.table.rows} formatNumber={nf.format} />
-            <button type="button" onClick={openFilter} className="pg-btn relative h-10 px-3 text-xs uppercase">
-              <FiFilter size={14} aria-hidden="true" /> {L.table.filter}
-              {activeFilterCount > 0 && (
-                <span className="pg-line absolute -top-2 -end-2 w-5 h-5 border-2 bg-[var(--pg-btn)] text-[var(--pg-on)] text-[10px] font-extrabold grid place-items-center">{nf.format(activeFilterCount)}</span>
-              )}
-            </button>
+          <div className="pg-line p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 border-b-2">
+            <SearchBar value={query} onChange={onQueryChange} onClear={clearQuery} text={t.search} />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <RowsSelect value={rowsPerPage} onChange={changeRows} label={L.table.rows} formatNumber={nf.format} />
+              <button type="button" onClick={openFilter} className="pg-btn relative h-10 px-3 text-xs uppercase">
+                <FiFilter size={14} aria-hidden="true" /> {L.table.filter}
+                {activeFilterCount > 0 && (
+                  <span className="pg-line absolute -top-2 -end-2 w-5 h-5 border-2 bg-[var(--pg-btn)] text-[var(--pg-on)] text-[10px] font-extrabold grid place-items-center">{nf.format(activeFilterCount)}</span>
+                )}
+              </button>
+            </div>
           </div>
 
           <div role="tablist" aria-label={t.tabsAria} className="pg-line pg-scroll flex gap-2 overflow-x-auto px-3 sm:px-4 py-3 border-b-2">
@@ -702,10 +859,16 @@ const ShopReviews = () => {
                       {SKELETON_CELLS.map((j) => <td key={j} className="pg-td px-3 py-4"><div className="pg-gray h-3.5 w-full" /></td>)}
                     </tr>
                   ))
-                ) : items.length === 0 ? (
-                  <tr><td colSpan={6} className="px-6 py-14"><Empty title={t.empty.title} subtitle={t.empty.subtitle} /></td></tr>
+                ) : visibleItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-14">
+                      {searching && items.length > 0
+                        ? <Empty icon={FiSearch} title={t.search.none} subtitle={t.search.noneHint} />
+                        : <Empty title={t.empty.title} subtitle={t.empty.subtitle} />}
+                    </td>
+                  </tr>
                 ) : (
-                  items.map((r) => <ReviewRow key={r.id} review={r} t={t} fm={fm} onOpen={openReview} />)
+                  visibleItems.map((r) => <ReviewRow key={r.id} review={r} t={t} fm={fm} onOpen={openReview} />)
                 )}
               </tbody>
             </table>
@@ -715,8 +878,8 @@ const ShopReviews = () => {
             <div className="pg-gray pg-line px-4 py-3 border-t-2 flex flex-col sm:flex-row items-center justify-between gap-3">
               <p className="pg-muted text-xs font-bold">
                 {renderTpl(L.table.showing || DEFAULT_LABELS.showing, {
-                  range: <b className={bold}>{nf.format(from)}–{nf.format(to)}</b>,
-                  total: <b className={bold}>{nf.format(totalItems)}</b>,
+                  range: <b className="tabular-nums">{nf.format(from)}–{nf.format(to)}</b>,
+                  total: <b className="tabular-nums">{nf.format(totalItems)}</b>,
                   unit: t.unit,
                 })}
               </p>

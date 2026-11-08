@@ -61,8 +61,7 @@ export const SectionToolbar = memo(({ title, subtitle, darkMode, children }) => 
 
 const DEFAULT_KINDS = ['laptop', 'phone', 'monitor'];
 
-/* `art` (any node, e.g. <IsoIllustration …/>) replaces the three floating 3D glyphs.
-   Pages that don't pass `art` keep the old glyphs (`kinds`), so other pages are unaffected. */
+
 export const FeaturedBanner = memo(({ darkMode, badge, title, subtitle, art, kinds = DEFAULT_KINDS, fill, children }) => (
   <section className={`lk-cv pb-10 sm:pb-14 ${darkMode ? 'bg-gray-900' : 'bg-white'}`}>
     <div className={`relative overflow-hidden bg-gradient-to-br ${darkMode ? 'from-emerald-900 via-emerald-950 to-gray-950' : 'from-emerald-500 via-emerald-600 to-emerald-800'}`}>
@@ -75,7 +74,7 @@ export const FeaturedBanner = memo(({ darkMode, badge, title, subtitle, art, kin
           {subtitle && <p className="mt-1 text-sm text-emerald-50/80">{subtitle}</p>}
         </div>
         {art ? (
-          /* sits in the free space above the overlapping cards; no drop-shadow filter (repaints every animation frame) */
+         
           <div aria-hidden="true" className="pointer-events-none absolute end-4 top-4 hidden h-36 w-36 sm:block lg:end-16 lg:h-44 lg:w-44">
             {art}
           </div>

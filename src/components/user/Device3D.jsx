@@ -1,12 +1,10 @@
 import React, { memo, useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { FiShoppingCart, FiCheck, FiTruck, FiShield, FiRefreshCw, FiHeadphones } from 'react-icons/fi';
-
+import { FiShoppingCart, FiCheck, FiTruck, FiShield, FiRefreshCw, FiHeadphones, FiImage } from 'react-icons/fi';
 
 export const readStorage = (key) => {
   try { return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null; } catch { return null; }
 };
-
 
 export const safeImageUrl = (url) => {
   if (typeof url !== 'string') return '';
@@ -24,18 +22,17 @@ export const conditionConfig = {
   REFURBISHED: { badge: 'bg-sky-500', label: 'Refurbished' },
 };
 
-
-
-
 const CSS = `
   @keyframes floatY { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
   @keyframes orbit { to { transform: rotate(360deg); } }
+  @keyframes twinkle { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
   .anim-float { animation: floatY 6s ease-in-out infinite; }
   .anim-orbit { animation: orbit 40s linear infinite; }
-  .anim-paused .anim-float, .anim-paused .anim-orbit { animation-play-state: paused; }
+  .anim-twinkle { animation: twinkle 2.8s ease-in-out infinite; }
+  .anim-paused .anim-float, .anim-paused .anim-orbit, .anim-paused .anim-twinkle { animation-play-state: paused; }
   .hide-scrollbar { scrollbar-width: none; }
   .hide-scrollbar::-webkit-scrollbar { display: none; }
-  @media (prefers-reduced-motion: reduce) { .anim-float, .anim-orbit { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .anim-float, .anim-orbit, .anim-twinkle { animation: none !important; } }
 `;
 let injected = false;
 export const Device3DStyles = memo(() => {
@@ -50,8 +47,6 @@ export const Device3DStyles = memo(() => {
   return null;
 });
 
-
-
 export const useOnScreen = () => {
   const ref = useRef(null);
   const [visible, setVisible] = useState(true);
@@ -65,9 +60,6 @@ export const useOnScreen = () => {
   return [ref, visible];
 };
 
-
-
-
 export const kindOf = (name = '') => {
   const k = name.toLowerCase();
   if (k.includes('laptop') || k.includes('notebook') || k.includes('computer')) return 'laptop';
@@ -78,9 +70,6 @@ export const kindOf = (name = '') => {
   if (k.includes('monitor') || k.includes('screen') || k.includes('tv') || k.includes('display')) return 'monitor';
   return 'box';
 };
-
-
-
 
 export const Defs3D = memo(() => (
   <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
@@ -176,25 +165,58 @@ export const Glyph3D = memo(({ name = '', className = 'w-10 h-10', style }) => {
   );
 });
 
-
+const SPARK_PATH = 'M12 1c.9 5.6 3.4 9.1 11 11-7.6 1.9-10.1 5.4-11 11-.9-5.6-3.4-9.1-11-11 7.6-1.9 10.1-5.4 11-11z';
 
 export const DeviceArt = memo(({ name, categoryName, darkMode }) => (
   <div
-    className={`relative flex h-full w-full flex-col items-center justify-center overflow-hidden ${darkMode ? 'bg-gradient-to-br from-emerald-950 via-gray-900 to-emerald-950' : 'bg-gradient-to-br from-emerald-50 via-white to-emerald-100'}`}
-    role="img" aria-label={`${name || 'Product'} – image unavailable`}
+    className={`relative isolate flex h-full w-full items-center justify-center overflow-hidden ${darkMode ? 'bg-gray-900' : 'bg-white'}`}
+    role="img"
+    aria-label={`${name || 'Product'} – image unavailable`}
   >
-    <div className={`absolute h-40 w-40 rounded-full blur-2xl ${darkMode ? 'bg-emerald-500/20' : 'bg-emerald-300/40'}`} />
-    <div className={`absolute h-[78%] w-[78%] rounded-full border-2 border-dashed ${darkMode ? 'border-emerald-500/25' : 'border-emerald-300/70'}`} />
-    <span className="anim-float absolute left-[16%] top-[20%] h-2 w-2 rotate-45 bg-emerald-400/80" />
-    <span className="anim-float absolute bottom-[26%] right-[15%] h-1.5 w-1.5 rotate-45 bg-emerald-500/70" />
-    <Glyph3D name={categoryName || name} className="anim-float relative h-1/2 w-1/2" />
-    <div className="relative -mt-1 h-2 w-1/3 rounded-full bg-emerald-900/25 blur-[3px]" />
+    <div
+      aria-hidden="true"
+      className={`absolute inset-0 ${darkMode
+        ? 'bg-[radial-gradient(circle_at_18%_12%,rgba(16,185,129,0.28),transparent_48%),radial-gradient(circle_at_88%_90%,rgba(20,184,166,0.22),transparent_52%)]'
+        : 'bg-[radial-gradient(circle_at_18%_12%,rgba(110,231,183,0.6),transparent_48%),radial-gradient(circle_at_88%_90%,rgba(94,234,212,0.45),transparent_52%)]'}`}
+    />
+    <div
+      aria-hidden="true"
+      className={`absolute inset-0 [background-size:16px_16px] [-webkit-mask-image:radial-gradient(circle,#000_25%,transparent_72%)] [mask-image:radial-gradient(circle,#000_25%,transparent_72%)] ${darkMode
+        ? 'bg-[radial-gradient(rgba(255,255,255,0.16)_1px,transparent_1.5px)]'
+        : 'bg-[radial-gradient(rgba(5,46,30,0.16)_1px,transparent_1.5px)]'}`}
+    />
 
+    <div aria-hidden="true" className="anim-orbit absolute h-[82%] w-[82%]">
+      <div className={`absolute inset-0 rounded-full border border-dashed ${darkMode ? 'border-emerald-400/30' : 'border-emerald-500/30'}`} />
+      <span className="absolute left-1/2 top-0 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.2)]" />
+      <span className="absolute bottom-[14%] right-[6%] h-1.5 w-1.5 rounded-full bg-teal-400" />
+    </div>
+
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="anim-twinkle absolute left-[14%] top-[16%] h-4 w-4 fill-emerald-400">
+      <path d={SPARK_PATH} />
+    </svg>
+    <svg aria-hidden="true" viewBox="0 0 24 24" style={{ animationDelay: '-1.2s' }} className={`anim-twinkle absolute bottom-[24%] right-[13%] h-3 w-3 ${darkMode ? 'fill-teal-300' : 'fill-teal-500'}`}>
+      <path d={SPARK_PATH} />
+    </svg>
+
+    <div aria-hidden="true" className="relative flex h-[56%] w-[56%] items-center justify-center">
+      <div className={`absolute -bottom-[14%] h-[10%] w-[70%] rounded-full blur-md ${darkMode ? 'bg-black/50' : 'bg-emerald-900/25'}`} />
+      <div
+        className={`absolute inset-0 rounded-[30%] border ${darkMode
+          ? 'border-white/10 bg-gradient-to-br from-white/10 to-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_24px_40px_-18px_rgba(0,0,0,0.7)]'
+          : 'border-white/80 bg-gradient-to-br from-white/90 to-emerald-50/60 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_24px_40px_-18px_rgba(5,150,105,0.5)]'}`}
+      />
+      <Glyph3D name={categoryName || name} className="anim-float relative h-[62%] w-[62%]" />
+    </div>
+
+    <div aria-hidden="true" className="absolute inset-x-0 bottom-2.5 flex justify-center">
+      <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold leading-none ${darkMode ? 'border-white/10 bg-white/5 text-gray-300' : 'border-emerald-900/10 bg-white/80 text-emerald-900/70'}`}>
+        <FiImage className="h-3 w-3" />
+        No image
+      </span>
+    </div>
   </div>
 ));
-
-
-
 
 export const DeviceScene = memo(({ className = 'w-40 h-32', compact = false }) => (
   <div className={`relative flex-shrink-0 ${className}`} aria-hidden="true">
@@ -205,8 +227,6 @@ export const DeviceScene = memo(({ className = 'w-40 h-32', compact = false }) =
     {!compact && <Glyph3D name="audio" className="anim-float absolute left-[34%] top-0 h-[34%] w-[24%]" />}
   </div>
 ));
-
-
 
 export const Btn3D = memo(({ as: Tag = 'button', tone = 'em', darkMode, className = '', children, ...rest }) => {
   const tones = {
@@ -230,8 +250,6 @@ export const Chip3D = ({ tone = 'em', children, className = '' }) => {
   const bg = { em: 'from-emerald-300 to-emerald-600 shadow-[0_3px_0_0_#047857]', sky: 'from-sky-300 to-sky-600 shadow-[0_3px_0_0_#075985]', am: 'from-amber-300 to-amber-600 shadow-[0_3px_0_0_#92400e]', vi: 'from-violet-300 to-violet-600 shadow-[0_3px_0_0_#5b21b6]' }[tone];
   return <span className={`flex items-center justify-center rounded-xl bg-gradient-to-br text-white ${bg} ${className}`}><span className="drop-shadow-[0_2px_1px_rgba(0,0,0,0.35)]">{children}</span></span>;
 };
-
-
 
 export const TrustStrip = memo(({ darkMode }) => {
   const items = [
@@ -257,9 +275,6 @@ export const TrustStrip = memo(({ darkMode }) => {
   );
 });
 
-
-
-
 export const ProductCard = memo(({ product, darkMode, onAddToCart, onOpen, index = 0, layout = 'grid', addLabel = 'Add to cart' }) => {
   const src = safeImageUrl(product.imageUrl);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -269,9 +284,6 @@ export const ProductCard = memo(({ product, darkMode, onAddToCart, onOpen, index
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
 
-
-  
-  
   useEffect(() => {
     setImgLoaded(false);
     setImgError(!src);

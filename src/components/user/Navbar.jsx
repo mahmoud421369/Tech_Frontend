@@ -21,7 +21,6 @@ import {
   RiStore2Line, RiStore2Fill,
   RiSunFill, RiMoonFill,
   RiTruckLine, RiTruckFill,
-  RiHome2Line, RiHome2Fill,
   RiHome4Line, RiHome4Fill,
   RiToolsLine, RiToolsFill,
   RiPriceTag3Line, RiPriceTag3Fill,
@@ -113,22 +112,26 @@ const readPickedAddress = () => {
 };
 
 const NAV_CSS = `
-.nv-root{display:contents}
-.nv{--bd:#e5e7eb;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.68);--acc:#059669;--ln:#000000;--shd:#000000;--dx:1;--bar:#047857;--bt:#ffffff;--bh:rgba(255,255,255,.16);--bon:#065f46;color:var(--tx)}
+.nv{--sf:#f0fdf9;--tx:#022c22;--mu:rgba(2,44,34,.8);--acc:#047857;--ln:#022c22;--shd:#022c22;--dx:1;--bar:#a7f3d0;--bar2:#d1fae5;--bt:#022c22;--bh:rgba(2,44,34,.1);--bon:#ecfdf5;--ink:#052e1e;--pat:rgba(2,44,34,.07);color:var(--tx)}
 .nv[dir=rtl]{--dx:-1}
-.nv-dark{--bd:rgba(255,255,255,.16);--sf:#1c1c1e;--sf2:#2a2a2e;--tx:#ffffff;--mu:rgba(255,255,255,.66);--acc:#39ff88;--ln:rgba(255,255,255,.16);--shd:#0b4a35;--bar:#022c22;--bt:#39ff88;--bh:rgba(57,255,136,.14);--bon:#064e3b}
+.nv-dark{--sf:#032b21;--tx:#ecfdf5;--mu:rgba(236,253,245,.78);--acc:#6ee7b7;--ln:#6ee7b7;--shd:#000000;--bar:#064e3b;--bar2:#053b2e;--bt:#ecfdf5;--bh:rgba(236,253,245,.12);--bon:rgba(236,253,245,.2);--ink:#6ee7b7;--pat:rgba(236,253,245,.06)}
 .nv-poppins{font-family:'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
-.nv-head{transition:transform .2s cubic-bezier(.2,.8,.2,1);will-change:transform}
-.nv-root[data-hide=true] .nv-head{transform:translate3d(0,-100%,0)}
+.nv-pat{background-color:var(--bar);background-image:radial-gradient(var(--pat) 1.5px,transparent 2px);background-size:20px 20px}
+.nv-pat-2{background-color:var(--bar2);background-image:repeating-linear-gradient(135deg,var(--pat) 0 2px,transparent 2px 14px)}
 .nav-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
 .nv-hide{scrollbar-width:none}
-.nv-em .nav-scroll{scrollbar-color:var(--bt) transparent}
 .nv-hide::-webkit-scrollbar{display:none}
 @keyframes navPop{from{opacity:0;transform:translate3d(0,-6px,0) scale(.98)}to{opacity:1;transform:none}}
 @keyframes navBadge{0%{transform:scale(.6)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes navFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-6px,0)}}
+@keyframes navTwinkle{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes navSwing{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
 .nav-pop{animation:navPop .12s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
 .nav-badge{animation:navBadge .22s cubic-bezier(.2,.8,.2,1) both}
-@media (prefers-reduced-motion:reduce){.nav-pop,.nav-badge{animation:none!important}.nv-head{transition:none}}
+.nav-float{animation:navFloat 4s ease-in-out infinite}
+.nav-twinkle{animation:navTwinkle 2.2s ease-in-out infinite}
+.nav-swing{animation:navSwing 3.2s ease-in-out infinite;transform-origin:50px 8px;transform-box:fill-box}
+@media (prefers-reduced-motion:reduce){.nav-pop,.nav-badge,.nav-float,.nav-twinkle,.nav-swing{animation:none!important}}
 `;
 
 const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap';
@@ -157,7 +160,6 @@ const injectNavAssets = () => {
 
   add('preconnect', 'https://fonts.googleapis.com');
   add('preconnect', 'https://fonts.gstatic.com', { crossOrigin: 'anonymous' });
-  add('preload', FONT_HREF, { as: 'style', crossOrigin: 'anonymous' });
   const sheet = add('stylesheet', FONT_HREF, {
     id: 'navbar-font',
     media: 'print',
@@ -169,16 +171,14 @@ const injectNavAssets = () => {
 injectNavAssets();
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]';
-const FOCUS_EM = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--bt)]';
-const ICON_BTN = `relative inline-flex h-10 w-10 flex-none cursor-pointer items-center justify-center rounded-lg text-[color:var(--bt)] transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS_EM}`;
-const BAR_BG = 'bg-[color:var(--bar)]';
-const BAR_BTN = 'relative inline-flex h-10 min-w-10 flex-none cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-2 border-transparent px-2.5 text-sm font-bold text-[color:var(--bt)] transition-colors duration-150 hover:border-[color:var(--ln)] hover:bg-[color:var(--bh)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--bt)] disabled:cursor-not-allowed disabled:opacity-60';
+const ICON_BTN = `relative inline-flex h-10 w-10 flex-none cursor-pointer items-center justify-center rounded-lg text-[color:var(--bt)] transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS}`;
+const BAR_BG = 'nv-pat';
+const BAR_BTN = 'relative inline-flex h-10 min-w-10 flex-none cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-2 border-transparent px-2.5 text-sm font-bold text-[color:var(--bt)] transition-colors duration-150 hover:border-[color:var(--ln)] hover:bg-[color:var(--bh)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--acc)] disabled:cursor-not-allowed disabled:opacity-60';
 const BAR_BTN_ON = '!border-[color:var(--ln)] bg-[color:var(--bon)]';
 const ROW_LINK = 'inline-flex h-9 flex-none items-center gap-2 whitespace-nowrap rounded-lg border-2 px-3 text-sm font-bold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--acc)]';
 const POPUP = 'nav-pop absolute z-50 overflow-hidden rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--shd)]';
-const POPUP_EM = 'nv-em nav-pop absolute z-50 overflow-hidden rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--bar)] text-[color:var(--bt)] [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--shd)]';
-const POPUP_LABEL_EM = 'border-b-2 border-[color:var(--ln)] px-4 py-3 text-xs font-extrabold uppercase tracking-wide opacity-80 rtl:tracking-normal';
 const POPUP_LABEL = 'border-b-2 border-[color:var(--ln)] px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-[color:var(--mu)] rtl:tracking-normal';
+const ACTIVE_PILL = 'border-[color:var(--ln)] bg-white text-emerald-950';
 
 const clearAccountCache = () => {
   try { Object.keys(window.sessionStorage).filter((k) => k.startsWith('acct:')).forEach((k) => window.sessionStorage.removeItem(k)); } catch { }
@@ -189,14 +189,22 @@ const clearLegacyAuth = () => {
   try { LEGACY_AUTH_KEYS.forEach((k) => window.localStorage.removeItem(k)); } catch { }
 };
 
+const timeFormatter = typeof Intl !== 'undefined'
+  ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  : null;
+
 const formatTime = (ts) => {
   const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  if (Number.isNaN(d.getTime())) return '';
+  return timeFormatter ? timeFormatter.format(d) : d.toLocaleString();
 };
 
 const DESKTOP_MQ = '(min-width: 768px)';
+const HOVER_MQ = '(hover: hover)';
 let mql = null;
+let hoverMql = null;
 const getMql = () => (mql ||= window.matchMedia(DESKTOP_MQ));
+const canHover = () => (hoverMql ||= window.matchMedia(HOVER_MQ)).matches;
 const subscribeMq = (cb) => {
   const m = getMql();
   m.addEventListener('change', cb);
@@ -215,7 +223,7 @@ const useDismiss = (open, close, ref, returnRef) => {
       close();
       returnRef?.current?.focus();
     };
-    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerdown', onDown, { passive: true });
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('pointerdown', onDown);
@@ -233,7 +241,6 @@ const AUTH_ITEMS = [
   { key: 'account', path: '/account', Icon: RiAccountBoxLine, ActiveIcon: RiAccountBoxFill, size: 18 },
 ];
 const GUEST_ITEMS = [
-  { key: 'home', path: '/', Icon: RiHome2Line, ActiveIcon: RiHome2Fill, size: 18 },
   { key: 'login', path: '/login', Icon: RiLoginCircleLine, ActiveIcon: RiLoginCircleFill, size: 18 },
   { key: 'signup', path: '/signup', Icon: RiUserAddLine, ActiveIcon: RiUserAddFill, size: 18 },
 ];
@@ -254,7 +261,7 @@ const Logo = memo(({ heightClass }) => (
   />
 ));
 
-const LOGO_LINK = 'flex-shrink-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const LOGO_LINK = 'flex-shrink-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]';
 
 const CATEGORY_ICONS = [
   [/tablet|ipad|تابلت|tablette/i, RiTabletLine],
@@ -314,8 +321,15 @@ const LogoutButton = memo(({ onLogout, label, busy }) => (
   </button>
 ));
 
+const BellButton = memo(({ onClick, label, expanded, hasUnread }) => (
+  <button type="button" onClick={onClick} aria-label={label} aria-expanded={expanded} className={`${BAR_BTN} ${expanded ? BAR_BTN_ON : ''}`}>
+    <FiBell aria-hidden="true" size={19} fill={hasUnread ? 'currentColor' : 'none'} />
+    {hasUnread && <span aria-hidden="true" className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[color:var(--bar)]" />}
+  </button>
+));
+
 const LangMenu = memo(({ language, onChange, label }) => {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const wrapRef = useRef(null);
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -324,7 +338,7 @@ const LangMenu = memo(({ language, onChange, label }) => {
   const pick = useCallback((lang) => { setOpen(false); onChange(lang); }, [onChange]);
 
   useDismiss(open, close, wrapRef);
-  useEffect(() => { setOpen(false); }, [location.pathname]);
+  useEffect(() => { setOpen(false); }, [pathname]);
 
   return (
     <div ref={wrapRef} className="relative flex-none">
@@ -353,7 +367,7 @@ const LangMenu = memo(({ language, onChange, label }) => {
                   role="option"
                   aria-selected={selected}
                   onClick={() => pick(value)}
-                  className={`flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 text-start text-sm transition-colors duration-150 hover:bg-[color:var(--sf2)] ${FOCUS} ${selected ? 'bg-[color:var(--sf2)] font-extrabold text-[color:var(--acc)]' : 'font-semibold'}`}
+                  className={`flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 text-start text-sm transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS} ${selected ? 'bg-[color:var(--bh)] font-extrabold' : 'font-semibold'}`}
                 >
                   <span>{name}</span>
                   {selected && <FiCheck aria-hidden="true" size={15} strokeWidth={3} />}
@@ -378,9 +392,9 @@ const AddressOption = memo(({ address, active, onPick, defaultLabel }) => {
         role="option"
         aria-selected={active}
         onClick={pick}
-        className={`flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-start transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS_EM} ${active ? 'bg-[color:var(--bh)]' : ''}`}
+        className={`flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-start transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS} ${active ? 'bg-[color:var(--bh)]' : ''}`}
       >
-        <span className={`grid h-8 w-8 flex-none place-items-center rounded-full border-2 border-black ${active ? 'bg-[#39ff88] text-emerald-950' : 'bg-[color:var(--bh)] text-[color:var(--bt)]'}`}>
+        <span className={`grid h-8 w-8 flex-none place-items-center rounded-full border-2 border-[color:var(--ln)] ${active ? 'bg-white text-emerald-950' : 'bg-[color:var(--bh)] text-[color:var(--tx)]'}`}>
           {active ? <FiCheck aria-hidden="true" size={15} strokeWidth={3} /> : <FiMapPin aria-hidden="true" size={15} />}
         </span>
         <span className="min-w-0 flex-1">
@@ -388,7 +402,7 @@ const AddressOption = memo(({ address, active, onPick, defaultLabel }) => {
           {sub && <span className="block truncate text-xs font-medium opacity-75">{sub}</span>}
         </span>
         {address.isDefault && (
-          <span className="flex-none rounded-full bg-[#39ff88] px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 ring-2 ring-black">{defaultLabel}</span>
+          <span className="flex-none rounded-full bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 ring-2 ring-[color:var(--ln)]">{defaultLabel}</span>
         )}
       </button>
     </li>
@@ -396,7 +410,7 @@ const AddressOption = memo(({ address, active, onPick, defaultLabel }) => {
 });
 
 const DeliverMenu = memo(({ addresses, selected, loading, onSelect, onManage, t }) => {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const wrapRef = useRef(null);
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -406,7 +420,7 @@ const DeliverMenu = memo(({ addresses, selected, loading, onSelect, onManage, t 
   const manage = useCallback(() => { setOpen(false); onManage(); }, [onManage]);
 
   useDismiss(open, close, wrapRef);
-  useEffect(() => { setOpen(false); }, [location.pathname]);
+  useEffect(() => { setOpen(false); }, [pathname]);
 
   const headline = loading
     ? t('addressLoading')
@@ -429,15 +443,15 @@ const DeliverMenu = memo(({ addresses, selected, loading, onSelect, onManage, t 
       >
         <FiMapPin aria-hidden="true" size={20} className="flex-none" />
         <span className="min-w-0 flex-1 leading-tight">
-          <span className="block truncate text-[11px] font-semibold opacity-70">{t('deliverTo')}</span>
+          <span className="block truncate text-[11px] font-semibold opacity-75">{t('deliverTo')}</span>
           <span className="block truncate text-sm font-extrabold">{headline}{detail && selected?.city ? ` • ${selected.street || detail}` : ''}</span>
         </span>
         <FiChevronDown aria-hidden="true" size={14} className={`flex-none transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
-        <div className={`${POPUP_EM} start-0 top-full mt-3 w-80`}>
-          <p className={POPUP_LABEL_EM}>{t('chooseAddress')}</p>
+        <div className={`${POPUP} start-0 top-full mt-3 w-80`}>
+          <p className={POPUP_LABEL}>{t('chooseAddress')}</p>
           {hasAddresses ? (
             <ul id={listId} role="listbox" aria-label={t('chooseAddress')} className="nav-scroll max-h-72 overflow-y-auto p-1">
               {addresses.map((a) => (
@@ -445,12 +459,12 @@ const DeliverMenu = memo(({ addresses, selected, loading, onSelect, onManage, t 
               ))}
             </ul>
           ) : (
-            <p className="px-4 py-5 text-sm font-semibold opacity-75">{loading ? t('addressLoading') : t('noAddresses')}</p>
+            <p className="px-4 py-5 text-sm font-semibold opacity-80">{loading ? t('addressLoading') : t('noAddresses')}</p>
           )}
           <button
             type="button"
             onClick={manage}
-            className={`flex min-h-12 w-full cursor-pointer items-center gap-2 border-t-2 border-[color:var(--ln)] px-4 text-sm font-extrabold transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS_EM}`}
+            className={`flex min-h-12 w-full cursor-pointer items-center gap-2 border-t-2 border-[color:var(--ln)] px-4 text-sm font-extrabold transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS}`}
           >
             {hasAddresses ? <FiChevronRight aria-hidden="true" size={15} className="rtl:rotate-180" /> : <FiPlus aria-hidden="true" size={15} />}
             {hasAddresses ? t('manageAddresses') : t('addAddress')}
@@ -476,7 +490,7 @@ const CartLink = memo(({ count, label, active }) => (
         key={count}
         aria-hidden="true"
         dir="ltr"
-        className="nav-badge absolute -end-1 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[color:var(--bar)] bg-[#39ff88] px-1 text-[10px] font-extrabold leading-none tabular-nums text-emerald-950"
+        className="nav-badge absolute -end-1 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[color:var(--bar)] bg-white px-1 text-[10px] font-extrabold leading-none tabular-nums text-emerald-950"
       >
         {count > 99 ? '99+' : count}
       </span>
@@ -485,13 +499,13 @@ const CartLink = memo(({ count, label, active }) => (
 ));
 
 const NotificationItem = memo(({ n, onDelete, removeLabel }) => (
-  <div className={`flex items-start gap-3 border-b border-[color:var(--bh)] px-4 py-3 last:border-b-0 ${!n.read ? 'bg-[color:var(--bh)] [border-inline-start:4px_solid_#39ff88]' : ''}`}>
+  <div className={`flex items-start gap-3 border-b border-[color:var(--bh)] px-4 py-3 last:border-b-0 ${!n.read ? 'bg-[color:var(--bh)] [border-inline-start:4px_solid_var(--ln)]' : ''}`}>
     <div className="min-w-0 flex-1">
       <p className={`truncate text-sm ${!n.read ? 'font-extrabold' : 'font-semibold'}`}>{n.title}</p>
-      <p className="mt-0.5 line-clamp-2 text-xs opacity-75">{n.message}</p>
-      <p className="mt-1.5 text-[11px] font-semibold opacity-70">{formatTime(n.timestamp)}</p>
+      <p className="mt-0.5 line-clamp-2 text-xs opacity-80">{n.message}</p>
+      <p className="mt-1.5 text-[11px] font-semibold opacity-75">{formatTime(n.timestamp)}</p>
     </div>
-    <button type="button" onClick={() => onDelete(n.id)} aria-label={removeLabel} className={`${ICON_BTN} !h-8 !w-8`}>
+    <button type="button" onClick={() => onDelete(n.id)} aria-label={removeLabel} className={`${ICON_BTN} !h-8 !w-8 !text-[color:var(--tx)]`}>
       <FiX aria-hidden="true" size={14} />
     </button>
   </div>
@@ -500,6 +514,32 @@ const NotificationItem = memo(({ n, onDelete, removeLabel }) => (
 const SKELETON_ROWS = [1, 2, 3];
 const SKELETON_TABS = [1, 2, 3, 4, 5, 6];
 const SKELETON_GRID = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+const EmptyBellArt = memo(() => (
+  <svg viewBox="0 0 200 150" className="h-36 w-auto max-w-full" aria-hidden="true" focusable="false" fill="none">
+    <circle cx="100" cy="72" r="58" fill="var(--bh)" />
+    <circle cx="100" cy="72" r="44" stroke="var(--tx)" strokeOpacity=".45" strokeWidth="2" strokeDasharray="4 7" />
+    <ellipse cx="100" cy="136" rx="38" ry="5" fill="var(--ink)" opacity=".14" />
+    <g className="nav-twinkle">
+      <path transform="translate(40 40)" d="M0 -8 C1 -3 3 -1 8 0 C3 1 1 3 0 8 C-1 3 -3 1 -8 0 C-3 -1 -1 -3 0 -8 Z" fill="#ffffff" stroke="var(--ink)" strokeWidth="1.6" strokeLinejoin="round" />
+    </g>
+    <g className="nav-twinkle" style={{ animationDelay: '.9s' }}>
+      <path transform="translate(168 96) scale(.8)" d="M0 -8 C1 -3 3 -1 8 0 C3 1 1 3 0 8 C-1 3 -3 1 -8 0 C-3 -1 -1 -3 0 -8 Z" fill="var(--bar)" stroke="var(--ink)" strokeWidth="1.8" strokeLinejoin="round" />
+    </g>
+    <circle cx="32" cy="98" r="4" fill="var(--bar)" stroke="var(--ink)" strokeWidth="2" />
+    <g className="nav-float">
+      <g className="nav-swing">
+        <circle cx="100" cy="26" r="5" fill="var(--bar)" stroke="var(--ink)" strokeWidth="3" />
+        <path d="M100 31 C80 31 71 47 71 65 V84 L61 100 H139 L129 84 V65 C129 47 120 31 100 31 Z" fill="#ffffff" stroke="var(--ink)" strokeWidth="3.5" strokeLinejoin="round" />
+        <path d="M81 58 C83 49 89 44 95 42" stroke="#d1fae5" strokeWidth="3.5" strokeLinecap="round" />
+        <path d="M90 108 a10 10 0 0 0 20 0" stroke="var(--ink)" strokeWidth="3.5" strokeLinecap="round" />
+      </g>
+      <circle cx="132" cy="42" r="13" fill="var(--bar)" stroke="var(--ink)" strokeWidth="3" />
+      <path d="M125.5 42.5 L130.5 47.5 L139 37" stroke="#059669" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M52 72 a24 24 0 0 1 8 -18 M44 82 a36 36 0 0 1 12 -30" stroke="var(--ink)" strokeOpacity=".35" strokeWidth="3" strokeLinecap="round" />
+    </g>
+  </svg>
+));
 
 const NotificationList = memo(({ notifications, loading, onDelete, t }) => {
   if (loading) {
@@ -511,12 +551,10 @@ const NotificationList = memo(({ notifications, loading, onDelete, t }) => {
   }
   if (!notifications.length) {
     return (
-      <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-        <span className="grid h-14 w-14 place-items-center rounded-full border-[3px] border-black bg-[#39ff88] text-emerald-950">
-          <FiBell aria-hidden="true" size={24} />
-        </span>
-        <p className="text-sm font-extrabold">{t('allCaughtUp')}</p>
-        <p className="max-w-[16rem] text-xs font-medium opacity-75">{t('emptyNotifHint')}</p>
+      <div className="flex flex-col items-center gap-1.5 px-6 pb-8 pt-6 text-center">
+        <EmptyBellArt />
+        <p className="mt-1 text-base font-extrabold">{t('allCaughtUp')}</p>
+        <p className="max-w-[16rem] text-xs font-medium opacity-80">{t('emptyNotifHint')}</p>
       </div>
     );
   }
@@ -528,16 +566,16 @@ const NotifHeader = memo(({ unread, onClose, t }) => (
   <div className="flex items-center justify-between border-b-2 border-[color:var(--ln)] px-4 py-3">
     <div>
       <p className="text-sm font-extrabold">{t('notifications')}</p>
-      {unread > 0 && <p className="text-xs font-semibold opacity-75"><span dir="ltr" className="tabular-nums">{unread}</span> {t('unread')}</p>}
+      {unread > 0 && <p className="text-xs font-semibold opacity-80"><span dir="ltr" className="tabular-nums">{unread}</span> {t('unread')}</p>}
     </div>
-    <button type="button" onClick={onClose} aria-label={t('closeNotifications')} className={`${ICON_BTN} !h-8 !w-8`}>
+    <button type="button" onClick={onClose} aria-label={t('closeNotifications')} className={`${ICON_BTN} !h-8 !w-8 !text-[color:var(--tx)]`}>
       <FiX aria-hidden="true" size={16} />
     </button>
   </div>
 ));
 
 const NotifPanel = memo(({ className, unread, notifications, loading, onClose, onDelete, t }) => (
-  <div className={`${POPUP_EM} ${className}`}>
+  <div className={`${POPUP} ${className}`}>
     <NotifHeader unread={unread} onClose={onClose} t={t} />
     <div className="nav-scroll max-h-[340px] overflow-y-auto">
       <NotificationList notifications={notifications} loading={loading} onDelete={onDelete} t={t} />
@@ -545,15 +583,12 @@ const NotifPanel = memo(({ className, unread, notifications, loading, onClose, o
   </div>
 ));
 
+const barLinkClass = ({ isActive }) => `${ROW_LINK} ${isActive ? `${ACTIVE_PILL} [box-shadow:calc(var(--dx)*2px)_2px_0_0_var(--shd)]` : 'border-transparent text-[color:var(--tx)] hover:border-[color:var(--ln)] hover:bg-[color:var(--bh)]'}`;
+
 const BarLinks = memo(({ items }) => (
   <>
     {items.map(({ key, path, Icon, ActiveIcon, size, name }) => (
-      <NavLink
-        key={key}
-        to={path}
-        end={path === '/'}
-        className={({ isActive }) => `${ROW_LINK} ${isActive ? 'border-[color:var(--ln)] bg-[#39ff88] text-emerald-950 [box-shadow:calc(var(--dx)*2px)_2px_0_0_var(--shd)]' : 'border-transparent text-[color:var(--tx)] hover:border-[color:var(--ln)] hover:bg-[color:var(--sf2)]'}`}
-      >
+      <NavLink key={key} to={path} end={path === '/'} className={barLinkClass}>
         {({ isActive }) => {
           const Glyph = isActive ? ActiveIcon : Icon;
           return (
@@ -568,7 +603,7 @@ const BarLinks = memo(({ items }) => (
   </>
 ));
 
-const CAT_TAB = 'inline-flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-lg border-2 px-3.5 text-sm transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-black';
+const CAT_TAB = 'inline-flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-lg border-2 px-3.5 text-sm transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--acc)]';
 
 const CategoryLinks = memo(({ categories, loading, activeId }) => {
   if (loading) {
@@ -583,7 +618,7 @@ const CategoryLinks = memo(({ categories, loading, activeId }) => {
         key={cat.id}
         to={categoryRoute(cat.id)}
         aria-current={active ? 'page' : undefined}
-        className={`${CAT_TAB} ${active ? 'border-[color:var(--ln)] bg-[#39ff88] font-bold text-emerald-950' : 'border-transparent font-semibold text-[color:var(--bt)] hover:border-[color:var(--ln)] hover:bg-[color:var(--bh)]'}`}
+        className={`${CAT_TAB} ${active ? `${ACTIVE_PILL} font-bold` : 'border-transparent font-semibold text-[color:var(--bt)] hover:border-[color:var(--ln)] hover:bg-[color:var(--bh)]'}`}
       >
         <CategoryIcon name={cat.name} size={16} />
         <span>{cat.name}</span>
@@ -593,24 +628,20 @@ const CategoryLinks = memo(({ categories, loading, activeId }) => {
 });
 
 const CategoryMenu = memo(({ categories, loading, activeId, t }) => {
-  const location = useLocation();
+  const { pathname, search } = useLocation();
   const wrapRef = useRef(null);
   const btnRef = useRef(null);
   const panelId = useId();
   const [open, setOpen] = useState(false);
 
-  useEffect(() => { setOpen(false); }, [location.pathname, location.search]);
+  useEffect(() => { setOpen(false); }, [pathname, search]);
 
   const close = useCallback(() => setOpen(false), []);
   const toggle = useCallback(() => setOpen((v) => !v), []);
   useDismiss(open, close, wrapRef, btnRef);
 
-  const onEnter = useCallback(() => {
-    if (window.matchMedia?.('(hover: hover)').matches) setOpen(true);
-  }, []);
-  const onLeave = useCallback(() => {
-    if (window.matchMedia?.('(hover: hover)').matches) setOpen(false);
-  }, []);
+  const onEnter = useCallback(() => { if (canHover()) setOpen(true); }, []);
+  const onLeave = useCallback(() => { if (canHover()) setOpen(false); }, []);
 
   return (
     <div ref={wrapRef} className="relative flex flex-none items-center" onMouseEnter={onEnter} onMouseLeave={onLeave}>
@@ -621,21 +652,21 @@ const CategoryMenu = memo(({ categories, loading, activeId, t }) => {
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        className={`inline-flex h-9 flex-none cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg border-2 px-3 text-sm font-extrabold transition-colors duration-150 hover:border-[color:var(--ln)] hover:bg-[color:var(--sf2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--acc)] ${open ? 'border-[color:var(--ln)] bg-[#39ff88] text-emerald-950' : 'border-transparent text-[color:var(--tx)]'}`}
+        className={`inline-flex h-9 flex-none cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg border-2 px-3 text-sm font-extrabold transition-colors duration-150 hover:border-[color:var(--ln)] hover:bg-[color:var(--bh)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--acc)] ${open ? ACTIVE_PILL : 'border-transparent text-[color:var(--tx)]'}`}
       >
-        <RiApps2Line aria-hidden="true" size={20} className={open ? '' : 'text-[color:var(--acc)]'} />
+        <RiApps2Line aria-hidden="true" size={20} />
         <span>{t('allCategories')}</span>
         <FiChevronDown aria-hidden="true" size={16} className={`transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
-        <div id={panelId} className={`${POPUP} start-0 top-full w-[min(44rem,calc(100vw-3rem))]`}>
+        <div id={panelId} className={`${POPUP} nv-cat-panel !z-[2147483647] start-0 top-full w-[min(44rem,calc(100vw-3rem))]`}>
           <p className={POPUP_LABEL}>{t('browseCategories')}</p>
           <nav aria-label={t('categories')} className="nav-scroll max-h-[min(70vh,26rem)] overflow-y-auto p-2">
             {loading ? (
               <div className="grid grid-cols-2 gap-1 lg:grid-cols-3">
                 {SKELETON_GRID.map((i) => (
-                  <span key={i} className="h-10 animate-pulse rounded-lg bg-[color:var(--sf2)] motion-reduce:animate-none" />
+                  <span key={i} className="h-10 animate-pulse rounded-lg bg-[color:var(--bh)] motion-reduce:animate-none" />
                 ))}
               </div>
             ) : (
@@ -648,10 +679,10 @@ const CategoryMenu = memo(({ categories, loading, activeId, t }) => {
                         to={categoryRoute(c.id)}
                         onClick={close}
                         aria-current={active ? 'page' : undefined}
-                        className={`group flex min-h-10 items-center justify-between gap-2 rounded-lg px-3 text-sm transition-colors duration-150 hover:bg-[color:var(--sf2)] ${FOCUS} ${active ? 'bg-[color:var(--sf2)] font-extrabold text-[color:var(--acc)]' : 'font-semibold'}`}
+                        className={`group flex min-h-10 items-center justify-between gap-2 rounded-lg px-3 text-sm transition-colors duration-150 hover:bg-[color:var(--bh)] ${FOCUS} ${active ? 'bg-[color:var(--bh)] font-extrabold' : 'font-semibold'}`}
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
-                          <span className="text-[color:var(--acc)]"><CategoryIcon name={c.name} size={17} /></span>
+                          <CategoryIcon name={c.name} size={17} />
                           <span className="min-w-0 truncate">{c.name}</span>
                         </span>
                         <FiChevronRight aria-hidden="true" size={14} className="flex-none opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60 rtl:rotate-180" />
@@ -668,6 +699,8 @@ const CategoryMenu = memo(({ categories, loading, activeId, t }) => {
   );
 });
 
+const tabClass = `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 ${FOCUS}`;
+
 const MobileTabs = memo(({ items, dir, tone, font, label }) => (
   <nav
     dir={dir}
@@ -676,12 +709,12 @@ const MobileTabs = memo(({ items, dir, tone, font, label }) => (
   >
     <div className="flex items-stretch justify-around px-0.5">
       {items.map(({ key, path, Icon, ActiveIcon, size, name }) => (
-        <NavLink key={key} to={path} end={path === '/'} className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 ${FOCUS}`}>
+        <NavLink key={key} to={path} end={path === '/'} className={tabClass}>
           {({ isActive }) => {
             const Glyph = isActive ? ActiveIcon : Icon;
             return (
               <>
-                <span className={`grid h-7 w-12 place-items-center rounded-full border-2 transition-colors duration-150 ${isActive ? 'border-[color:var(--ln)] bg-[#39ff88] text-emerald-950' : 'border-transparent text-[color:var(--mu)]'}`}>
+                <span className={`grid h-7 w-12 place-items-center rounded-full border-2 transition-colors duration-150 ${isActive ? ACTIVE_PILL : 'border-transparent text-[color:var(--mu)]'}`}>
                   <Glyph size={size + 2} aria-hidden="true" />
                 </span>
                 <span className={`max-w-full truncate px-0.5 text-[10px] leading-none ${isActive ? 'font-extrabold text-[color:var(--tx)]' : 'font-semibold text-[color:var(--mu)]'}`}>{name}</span>
@@ -710,47 +743,16 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
   const notifKey = useMemo(() => notifKeyFor(userId), [userId]);
   const count = Math.max(0, Math.trunc(Number(cartCount)) || 0);
 
-  const rootRef = useRef(null);
   const notifRef = useRef(null);
-  const lastScrollY = useRef(0);
-  const overlayOpenRef = useRef(false);
   const prevPathRef = useRef(location.pathname);
   const loggingOutRef = useRef(false);
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [pickedId, setPickedId] = useState(readPickedAddress);
   const [loggingOut, setLoggingOut] = useState(false);
-  overlayOpenRef.current = showNotifications;
 
   const closeNotifications = useCallback(() => setShowNotifications(false), []);
   useDismiss(showNotifications, closeNotifications, notifRef);
-
-  useEffect(() => {
-    let raf = 0;
-    if (rootRef.current) rootRef.current.dataset.hide = 'false';
-    lastScrollY.current = window.scrollY;
-    const update = () => {
-      raf = 0;
-      const root = rootRef.current;
-      if (!root) return;
-      const y = window.scrollY;
-      const last = lastScrollY.current;
-      if (Math.abs(y - last) < 6) return;
-      let hide = root.dataset.hide === 'true';
-      if (overlayOpenRef.current) hide = false;
-      else if (y > last && y > 160) hide = true;
-      else if (y < last) hide = false;
-      const next = hide ? 'true' : 'false';
-      if (root.dataset.hide !== next) root.dataset.hide = next;
-      lastScrollY.current = y;
-    };
-    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [location.pathname]);
 
   useEffect(() => {
     setShowNotifications(false);
@@ -873,13 +875,13 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
     [isAuthenticated, t],
   );
   const barItems = useMemo(() => navItems.filter((i) => i.key !== 'account'), [navItems]);
-  const guestHome = navItems[0];
-  const guestBarItems = useMemo(() => [guestHome], [guestHome]);
 
-  const tone = `nv ${darkMode ? 'nv-dark' : ''}`;
+  const tone = darkMode ? 'nv nv-dark' : 'nv';
   const font = language === 'ar' ? 'font-cairo' : 'nv-poppins';
   const hasUnread = unreadCount > 0;
-  const bellLabel = hasUnread ? `${t('notifications')} (${unreadCount} ${t('unread')})` : t('notifications');
+  const notificationsLabel = t('notifications');
+  const unreadLabel = t('unread');
+  const bellLabel = hasUnread ? `${notificationsLabel} (${unreadCount} ${unreadLabel})` : notificationsLabel;
   const activeCat = useMemo(() => {
     const m = CATEGORY_PATH.exec(location.pathname);
     if (!m) return '';
@@ -897,32 +899,18 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
     t,
   }), [unreadCount, notifications, loadingNotifs, closeNotifications, deleteNotification, t]);
 
-  const bell = (
-    <button type="button" onClick={toggleNotifications} aria-label={bellLabel} aria-expanded={showNotifications} className={`${BAR_BTN} ${showNotifications ? BAR_BTN_ON : ''}`}>
-      <FiBell aria-hidden="true" size={19} fill={hasUnread ? 'currentColor' : 'none'} />
-      {hasUnread && <span aria-hidden="true" className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[color:var(--bar)]" />}
-    </button>
-  );
+  const bell = <BellButton onClick={toggleNotifications} label={bellLabel} expanded={showNotifications} hasUnread={hasUnread} />;
   const cart = <CartLink count={count} label={t('cart')} active={location.pathname === '/cart'} />;
   const langMenu = <LangMenu language={language} onChange={changeLanguage} label={t('language')} />;
   const logoutButton = <LogoutButton onLogout={handleLogout} label={t('logout')} busy={loggingOut} />;
-  const deliverMenu = (
-    <DeliverMenu
-      addresses={addresses}
-      selected={selectedAddress}
-      loading={loadingAddresses}
-      onSelect={selectAddress}
-      onManage={manageAddresses}
-      t={t}
-    />
-  );
+  const themeToggle = <ThemeToggle darkMode={darkMode} onToggle={toggleDarkMode} label={t('toggleTheme')} />;
 
   return (
-    <div ref={rootRef} className="nv-root" data-hide="false">
+    <>
       <ToastContainer position="top-right" theme={darkMode ? 'dark' : 'light'} toastStyle={TOAST_STYLE} limit={3} />
 
       {isDesktop ? (
-        <header dir={dir} className={`${tone} ${font} nv-head fixed inset-x-0 top-0 z-50`}>
+        <header dir={dir} className={`${tone} ${font} absolute inset-x-0 top-0 z-50 [&:has(.nv-cat-panel)]:z-[2147483647]`}>
           <div className={`${BAR_BG} border-b-[3px] border-[color:var(--ln)] text-[color:var(--bt)]`}>
             <div className="mx-auto flex h-16 max-w-[88rem] items-center gap-3 px-6 xl:gap-4">
               <Link to="/" aria-label="Tech & Restore – home" className={LOGO_LINK}>
@@ -931,7 +919,14 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
 
               {isAuthenticated ? (
                 <>
-                  {deliverMenu}
+                  <DeliverMenu
+                    addresses={addresses}
+                    selected={selectedAddress}
+                    loading={loadingAddresses}
+                    onSelect={selectAddress}
+                    onManage={manageAddresses}
+                    t={t}
+                  />
                   <div className="ms-auto flex flex-shrink-0 items-center gap-0.5">
                     {langMenu}
                     <div className="relative" ref={notifRef}>
@@ -954,23 +949,23 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
                     </Link>
                     {cart}
                     <span aria-hidden="true" className="mx-1.5 h-6 w-0.5 bg-[color:var(--ln)] opacity-30" />
-                    <ThemeToggle darkMode={darkMode} onToggle={toggleDarkMode} label={t('toggleTheme')} />
+                    {themeToggle}
                     {logoutButton}
                   </div>
                 </>
               ) : (
                 <div className="ms-auto flex flex-shrink-0 items-center gap-1.5">
                   {langMenu}
-                  <ThemeToggle darkMode={darkMode} onToggle={toggleDarkMode} label={t('toggleTheme')} />
-                  <Link to="/login" className="ms-2 inline-flex h-10 items-center rounded-xl border-[3px] border-[color:var(--ln)] px-4 text-sm font-bold text-[color:var(--bt)] transition-colors duration-150 hover:bg-[color:var(--bh)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--bt)]">{t('login')}</Link>
-                  <Link to="/signup" className="inline-flex h-10 items-center rounded-xl border-[3px] border-[color:var(--ln)] bg-[#39ff88] px-4 text-sm font-bold text-emerald-950 transition-colors duration-150 hover:bg-[#2fe67a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--bt)]">{t('signup')}</Link>
+                  {themeToggle}
+                  <Link to="/login" className="ms-2 inline-flex h-10 items-center rounded-xl border-[3px] border-[color:var(--ln)] px-4 text-sm font-bold text-[color:var(--bt)] transition-colors duration-150 hover:bg-[color:var(--bh)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]">{t('login')}</Link>
+                  <Link to="/signup" className="inline-flex h-10 items-center rounded-xl border-[3px] border-[color:var(--ln)] bg-white px-4 text-sm font-bold text-emerald-950 transition-colors duration-150 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]">{t('signup')}</Link>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf)]">
-            {isAuthenticated ? (
+          {isAuthenticated && (
+            <div className="nv-pat-2 border-b-[3px] border-[color:var(--ln)]">
               <div className="mx-auto flex h-12 max-w-[88rem] items-center gap-1 px-6">
                 {hasCategoryBar && (
                   <>
@@ -982,16 +977,12 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
                   <BarLinks items={barItems} />
                 </nav>
               </div>
-            ) : (
-              <nav aria-label={t('mainNav')} className="mx-auto flex h-12 max-w-[88rem] items-center px-6">
-                <BarLinks items={guestBarItems} />
-              </nav>
-            )}
-          </div>
+            </div>
+          )}
         </header>
       ) : (
         <>
-          <header dir={dir} className={`${tone} ${font} nv-head fixed inset-x-0 top-0 z-50 border-b-[3px] border-[color:var(--ln)]`}>
+          <header dir={dir} className={`${tone} ${font} absolute inset-x-0 top-0 z-50 border-b-[3px] border-[color:var(--ln)]`}>
             <div className={`relative ${BAR_BG} text-[color:var(--bt)]`} ref={notifRef}>
               <div className="flex h-14 items-center justify-between gap-1 px-3">
                 <Link to="/" aria-label="Tech & Restore – home" className={LOGO_LINK}>
@@ -1005,7 +996,7 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
                     </>
                   )}
                   {langMenu}
-                  <ThemeToggle darkMode={darkMode} onToggle={toggleDarkMode} label={t('toggleTheme')} />
+                  {themeToggle}
                   {isAuthenticated && logoutButton}
                 </div>
               </div>
@@ -1013,7 +1004,7 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
             </div>
 
             {hasCategoryBar && (
-              <nav aria-label={t('categories')} className={`nv-hide flex items-center gap-1 overflow-x-auto border-t-2 border-black/20 ${BAR_BG} px-2 py-1.5 text-[color:var(--bt)]`}>
+              <nav aria-label={t('categories')} className={`nv-hide flex items-center gap-1 overflow-x-auto border-t-2 border-[color:var(--ln)] nv-pat-2 px-2 py-1.5 text-[color:var(--bt)]`}>
                 <CategoryLinks categories={categories} loading={loadingCats} activeId={activeCat} />
               </nav>
             )}
@@ -1022,7 +1013,7 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
           <MobileTabs items={navItems} dir={dir} tone={tone} font={font} label={t('primaryNav')} />
         </>
       )}
-    </div>
+    </>
   );
 };
 

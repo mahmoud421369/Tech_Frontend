@@ -17,7 +17,7 @@ import {
 } from '../components/shop/TableKit';
 import { LogoDropzone, LOGO_CSS, getLogoT, prepareLogoFile } from '../components/shop/LogoKit';
 import { ensureShopAssets, getFontStyle } from '../common/utils/shopFonts';
-import { resolveImageSrc } from '../common/utils/productutils';
+import { resolveLogoSources, rawLogoOf, rememberLogoSource } from '../common/utils/productutils';
 
 ensureShopAssets();
 
@@ -34,6 +34,7 @@ const GEO_CACHE_MAX = 40;
 const GEO_DEBOUNCE = 600;
 const THEME_EVENT = 'appDarkModeChanged';
 const LANG_EVENT = 'appLanguageChanged';
+const LOGO_RETRIES = 3;
 
 const EMPTY_ADDR = { state: '', city: '', street: '', building: '', isDefault: false };
 
@@ -135,6 +136,31 @@ const LOGO_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'
 
 const readStorage = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const writeStorage = (key, value) => { try { localStorage.setItem(key, value); } catch { } };
+
+const safeImgSrc = (value) => {
+  if (typeof value !== 'string') return '';
+  const s = value.trim();
+  if (!s || s.startsWith('//')) return '';
+  if (s.startsWith('blob:')) return s;
+  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(s)) return s;
+  try {
+    const u = new URL(s, window.location.origin);
+    if (u.protocol === 'https:') return s;
+    if (u.protocol !== 'http:') return '';
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+    if (window.location.protocol === 'https:' && !local) return u.href.replace(/^http:/, 'https:');
+    return s;
+  } catch {
+    return '';
+  }
+};
+
+const withVersion = (src, v) => {
+  if (!src || !v || src.startsWith('blob:') || src.startsWith('data:')) return src;
+  const hash = src.indexOf('#');
+  const base = hash === -1 ? src : src.slice(0, hash);
+  return base.includes('?') ? `${base}#v=${v}` : `${base}?v=${v}`;
+};
 
 const sniffImageType = async (blob) => {
   try {
@@ -705,7 +731,7 @@ const SettingsCard = memo(({ language }) => {
   }, []);
 
   return (
-    <section className={`${CARD} p-5 space-y-4`}>
+    <section className={`${CARD} h-full p-5 space-y-4`}>
       <div>
         <h3 className="flex items-center gap-2 text-sm font-extrabold uppercase">
           <FiSettings size={14} className="nb-ic" aria-hidden="true" /> <span className="nb-ul">{s.title}</span>
@@ -713,7 +739,7 @@ const SettingsCard = memo(({ language }) => {
         <p className="nb-muted mt-1.5 text-[11px] font-semibold">{s.subtitle}</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4">
         <div className={`${PANEL} p-3.5`}>
           <p className="nb-muted mb-2.5 text-[10px] font-bold uppercase">{s.appearance}</p>
           <div role="group" aria-label={s.appearance} className="flex gap-2">
@@ -749,11 +775,10 @@ const SettingsCard = memo(({ language }) => {
   );
 });
 
-const LogoCard = memo(({ language, src, broken, onBroken, name, hasLogo, uploading, removing, onUpload, onRemove }) => {
+const LogoCard = memo(({ language, src, onError, onLoad, name, hasLogo, uploading, removing, onUpload, onRemove }) => {
   const t = getLogoT(language);
   const [file, setFile] = useState(null);
   const busy = uploading || removing;
-  const showImg = !!src && !broken;
 
   const save = useCallback(async () => {
     if (!file || busy) return;
@@ -773,8 +798,8 @@ const LogoCard = memo(({ language, src, broken, onBroken, name, hasLogo, uploadi
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <div className="flex flex-shrink-0 flex-col items-center gap-2">
           <div className={`${PANEL} nb-gray flex h-28 w-28 items-center justify-center overflow-hidden`}>
-            {showImg
-              ? <img src={src} alt="" width={112} height={112} decoding="async" loading="lazy" referrerPolicy="no-referrer" onError={onBroken} className="h-full w-full object-cover" />
+            {src
+              ? <img key={src} src={src} alt="" width={112} height={112} decoding="async" referrerPolicy="no-referrer" onError={onError} onLoad={onLoad} className="h-full w-full object-cover" />
               : name ? <span className="nb-ic text-4xl font-extrabold">{[...name][0]}</span> : <FaStore size={34} className="nb-ic" />}
           </div>
           <p className="nb-muted text-[10px] font-bold uppercase">{hasLogo ? t.current : t.noLogo}</p>
@@ -811,7 +836,7 @@ const ShopProfile = () => {
   const tt = L.table;
   const nf = fm.number;
   const { accessToken, user } = useAuthStore();
-  const shopId = String(user?.id ?? user?.shopId ?? localStorage.getItem('id') ?? '');
+  const shopId = String(user?.id ?? user?.shopId ?? readStorage('id') ?? '');
   const validShop = isSafeId(shopId);
 
   const [shop, setShop] = useState(null);
@@ -824,6 +849,9 @@ const ShopProfile = () => {
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [logoBroken, setLogoBroken] = useState(false);
+  const [logoVer, setLogoVer] = useState(0);
+  const [logoIdx, setLogoIdx] = useState(0);
+  const [preview, setPreview] = useState('');
   const [addrModal, setAddrModal] = useState(null);
   const [addrSaving, setAddrSaving] = useState(false);
   const [busyAddr, setBusyAddr] = useState(null);
@@ -833,9 +861,32 @@ const ShopProfile = () => {
   const addressesRef = useRef(addresses);
   const busyAddrRef = useRef(null);
   const locRef = useRef(loc);
+  const shopRef = useRef(shop);
+  const previewRef = useRef('');
+  const retryCount = useRef(0);
+  const retryTimer = useRef(null);
   useEffect(() => { addressesRef.current = addresses; }, [addresses]);
   useEffect(() => { locRef.current = loc; }, [loc]);
+  useEffect(() => { shopRef.current = shop; }, [shop]);
   useEffect(() => { document.title = t.docTitle; }, [t.docTitle]);
+
+  const setPreviewUrl = useCallback((url) => {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = url || '';
+    setPreview(url || '');
+  }, []);
+
+  useEffect(() => () => {
+    clearTimeout(retryTimer.current);
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+  }, []);
+
+  const resetLogoState = useCallback(() => {
+    clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+    retryCount.current = 0;
+    setLogoBroken(false);
+  }, []);
 
   const fetchAll = useCallback(async ({ only, resetForm = true } = {}) => {
     if (!accessToken || !validShop) { setLoading(false); return; }
@@ -857,7 +908,7 @@ const ShopProfile = () => {
       const d = shopRes.value.data || {};
       setShop(d);
       if (resetForm) setForm({ name: d.name || '', description: d.description || '' });
-      setLogoBroken(false);
+      resetLogoState();
     } else if (shopRes.status === 'rejected') {
       toast({ icon: 'error', title: locRef.current.L.profile.toasts.loadFail, text: errText(shopRes.reason) });
     }
@@ -866,7 +917,7 @@ const ShopProfile = () => {
       setAddresses(Array.isArray(d) ? d : d?.content || []);
     }
     if (full) setLoading(false);
-  }, [accessToken, shopId, validShop]);
+  }, [accessToken, shopId, validShop, resetLogoState]);
 
   useEffect(() => { fetchAll(); return () => abortRef.current?.abort(); }, [fetchAll]);
   const refresh = useCallback(() => fetchAll(), [fetchAll]);
@@ -919,19 +970,26 @@ const ShopProfile = () => {
   }, [pass, passProblem, savingPass, shop, form.name, shopId]);
 
   const applyShop = useCallback((data, fallback) => {
-    setLogoBroken(false);
+    resetLogoState();
+    setLogoVer(Date.now());
     setShop((p) => ({ ...(p || {}), ...(data && typeof data === 'object' ? data : {}), ...(fallback || {}) }));
-  }, []);
+  }, [resetLogoState]);
 
   const uploadLogo = useCallback(async (file) => {
     if (uploading || removing) return false;
     const x = locRef.current.L.profile;
+    const cur = shopRef.current;
     setUploading(true);
     try {
-      const { data } = await putShopForm(shopId, { logo: file });
+      const { data } = await putShopForm(shopId, {
+        name: cur?.name,
+        description: cur?.description ?? '',
+        logo: file,
+      });
+      setPreviewUrl(URL.createObjectURL(file));
       toast({ icon: 'success', title: x.toasts.logoUpdated });
       applyShop(data);
-      if (!data?.logoUrl) await fetchAll({ only: 'shop', resetForm: false });
+      fetchAll({ only: 'shop', resetForm: false });
       return true;
     } catch (err) {
       toast({ icon: 'error', title: x.toasts.logoFail, text: uploadErrText(err, x.upload) });
@@ -939,7 +997,7 @@ const ShopProfile = () => {
     } finally {
       setUploading(false);
     }
-  }, [shopId, uploading, removing, applyShop, fetchAll]);
+  }, [shopId, uploading, removing, applyShop, fetchAll, setPreviewUrl]);
 
   const removeLogo = useCallback(async () => {
     if (uploading || removing) return;
@@ -963,6 +1021,7 @@ const ShopProfile = () => {
     setRemoving(true);
     try {
       const { data } = await putShopForm(shopId, { removeLogo: true });
+      setPreviewUrl(null);
       applyShop(data, { logoUrl: null, logo: null, logoPath: null });
       toast({ icon: 'success', title: lt.removed });
     } catch (err) {
@@ -970,7 +1029,7 @@ const ShopProfile = () => {
     } finally {
       setRemoving(false);
     }
-  }, [shopId, uploading, removing, applyShop]);
+  }, [shopId, uploading, removing, applyShop, setPreviewUrl]);
 
   const handleLogoUpload = useCallback(async (e) => {
     const picked = e.target.files?.[0];
@@ -982,7 +1041,39 @@ const ShopProfile = () => {
     uploadLogo(res.file);
   }, [uploading, removing, uploadLogo]);
 
-  const logoSrc = useMemo(() => resolveImageSrc(shop?.logoUrl ?? shop?.logo ?? shop?.logoPath ?? ''), [shop]);
+  const rawLogo = rawLogoOf(shop);
+  const logoSources = useMemo(() => resolveLogoSources(rawLogo), [rawLogo]);
+  useEffect(() => { setLogoIdx(0); }, [rawLogo]);
+
+  const remoteLogo = useMemo(
+    () => withVersion(safeImgSrc(logoSources[logoIdx] || ''), logoVer),
+    [logoSources, logoIdx, logoVer],
+  );
+  const logoSrc = (!logoBroken && remoteLogo) || preview || '';
+  const lastFailed = useRef('');
+
+  const onLogoError = useCallback((e) => {
+    const failed = e?.currentTarget?.getAttribute('src') || '';
+    if (!failed || failed !== remoteLogo || lastFailed.current === failed) return;
+    lastFailed.current = failed;
+    if (logoIdx < logoSources.length - 1) { setLogoIdx(logoIdx + 1); return; }
+    if (retryTimer.current) return;
+    if (retryCount.current >= LOGO_RETRIES) { setLogoBroken(true); return; }
+    retryCount.current += 1;
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      setLogoIdx(0);
+      setLogoVer(Date.now());
+    }, 700 * retryCount.current);
+  }, [remoteLogo, logoIdx, logoSources.length]);
+
+  const onLogoLoad = useCallback((e) => {
+    const loaded = e?.currentTarget?.getAttribute('src') || '';
+    if (!loaded || loaded !== remoteLogo) return;
+    retryCount.current = 0;
+    rememberLogoSource(rawLogo, logoSources[logoIdx]);
+    if (previewRef.current) setPreviewUrl(null);
+  }, [remoteLogo, rawLogo, logoSources, logoIdx, setPreviewUrl]);
 
   const saveAddress = useCallback(async (payload) => {
     if (addrSaving) return;
@@ -1044,7 +1135,6 @@ const ShopProfile = () => {
   const openNewAddr = useCallback(() => setAddrModal('new'), []);
   const openLogoPicker = useCallback(() => logoInputRef.current?.click(), []);
   const closeAddr = useCallback(() => { if (!addrSaving) setAddrModal(null); }, [addrSaving]);
-  const onLogoError = useCallback(() => setLogoBroken(true), []);
 
   const statCards = useMemo(() => [
     { label: t.stats.rating.label, value: shop?.rating ? nf.format(Number(Number(shop.rating).toFixed(1))) : '—', description: t.stats.rating.desc, icon: FiStar, tone: 'am' },
@@ -1063,7 +1153,7 @@ const ShopProfile = () => {
     dir,
     lang: language,
     style: font,
-    className: 'nb-page min-h-screen py-6 lg:ps-64 mt-16 text-start',
+    className: 'nb-page min-h-screen py-6 lg:ps-52 mt-16 text-start',
   };
 
   if (!accessToken || !validShop) {
@@ -1092,8 +1182,8 @@ const ShopProfile = () => {
               aria-label={t.changeLogoAria}
               className="nb-btn nb-gray relative w-16 h-16 overflow-hidden flex-shrink-0 group"
             >
-              {logoSrc && !logoBroken
-                ? <img src={logoSrc} alt="" width={64} height={64} decoding="async" referrerPolicy="no-referrer" onError={onLogoError} className="w-full h-full object-cover" />
+              {logoSrc
+                ? <img key={logoSrc} src={logoSrc} alt="" width={64} height={64} decoding="async" referrerPolicy="no-referrer" onError={onLogoError} onLoad={onLogoLoad} className="w-full h-full object-cover" />
                 : shop?.name ? <span className="nb-ic text-2xl font-extrabold">{[...shop.name][0]}</span> : <FaStore size={26} className="nb-ic" />}
               <span className="absolute inset-0 bg-black/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity motion-reduce:transition-none">
                 <FiCamera size={18} className={uploading ? 'animate-pulse motion-reduce:animate-none' : ''} />
@@ -1138,17 +1228,15 @@ const ShopProfile = () => {
             <LogoCard
               language={language}
               src={logoSrc}
-              broken={logoBroken}
-              onBroken={onLogoError}
+              onError={onLogoError}
+              onLoad={onLogoLoad}
               name={shop?.name}
-              hasLogo={!!(shop?.logoUrl ?? shop?.logo ?? shop?.logoPath)}
+              hasLogo={!!(rawLogo || preview)}
               uploading={uploading}
               removing={removing}
               onUpload={uploadLogo}
               onRemove={removeLogo}
             />
-
-            <SettingsCard language={language} />
 
             <form onSubmit={saveProfile} noValidate className={`${CARD} p-5 space-y-4`}>
               <div className="flex items-center justify-between gap-3">
@@ -1163,12 +1251,15 @@ const ShopProfile = () => {
               </Field>
             </form>
 
-            <form onSubmit={savePassword} noValidate className={`${CARD} p-5 space-y-4`}>
+            <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-2">
+              <SettingsCard language={language} />
+
+            <form onSubmit={savePassword} noValidate className={`${CARD} h-full p-5 space-y-4`}>
               <div className="flex items-center justify-between gap-3">
                 <h3 className="flex items-center gap-2 text-sm font-extrabold uppercase"><FiLock size={14} className="nb-ic" /> <span className="nb-ul">{t.security.title}</span></h3>
                 <button type="submit" disabled={savingPass || !pass.next || !pass.confirm || !!passProblem} className={`${BTN_MD} h-9 uppercase`}>{savingPass ? t.security.submitting : t.security.submit}</button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 <Field label={t.security.next} htmlFor="sp-pass">
                   <input id="sp-pass" type="password" autoComplete="new-password" maxLength={PASS_MAX} value={pass.next} onChange={(e) => setPass((p) => ({ ...p, next: e.target.value }))} className={FIELD} />
                 </Field>
@@ -1178,6 +1269,7 @@ const ShopProfile = () => {
               </div>
               {passProblem && <p role="alert" className="text-[11px] font-bold text-red-500">{passProblem}</p>}
             </form>
+            </div>
 
             <section className={`${CARD} p-5 space-y-3`}>
               <div className="flex items-center justify-between gap-3">

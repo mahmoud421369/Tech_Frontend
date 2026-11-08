@@ -1,19 +1,7 @@
-/**
- * components/UiExtras.jsx
- * Drop-in extras for the Account page:
- *  - toast / Toaster ........ modern success/error messages (no dependency, no timers)
- *  - Dropdown ............... accessible Tailwind replacement for <select> (portal, flips up near edges)
- *  - TextField / DateField .. modern inputs with floating labels
- *  - Tile3D ................. glossy 3D icon tiles
- *  - PersonIllustration ..... 3D "clay" person illustration
- *  - EmptyState3D ........... 3D illustrated empty states (box, wrench, pin, bell, chart)
- *  - EXTRAS_CSS ............. the few keyframes these need (render once in a <style>)
- */
 import React, { memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FiAlertTriangle, FiCalendar, FiCheck, FiChevronDown, FiInfo, FiX } from 'react-icons/fi';
 
-/* ───────────── css ───────────── */
 export const EXTRAS_CSS = `
 @keyframes il-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 .il-float{animation:il-float 4.5s ease-in-out infinite}
@@ -22,23 +10,27 @@ export const EXTRAS_CSS = `
 @keyframes dd-in-up{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
 .dd-in{animation:dd-in .14s ease-out}
 .dd-in-up{animation:dd-in-up .14s ease-out}
-@keyframes toast-in{from{opacity:0;transform:translateY(-12px) scale(.96)}to{opacity:1;transform:none}}
-.toast-in{animation:toast-in .3s cubic-bezier(.2,.9,.3,1.15)}
-@keyframes toast-pop{0%{transform:scale(.4)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
-.toast-pop{animation:toast-pop .45s cubic-bezier(.2,.9,.3,1.3) .08s both}
+@keyframes toast-in{from{opacity:0;transform:translateY(-10px) scale(.96)}to{opacity:1;transform:none}}
+.toast-in{animation:toast-in .28s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes toast-pop{0%{transform:scale(.4)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.toast-pop{transform-box:fill-box;transform-origin:center;animation:toast-pop .45s cubic-bezier(.2,.9,.3,1.3) .05s both}
+.toast-badge-pop{animation:toast-pop .4s cubic-bezier(.2,.9,.3,1.3) .05s both}
 @keyframes toast-check{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
-.toast-check{stroke-dasharray:24;animation:toast-check .35s ease-out .25s both}
+.toast-check{stroke-dasharray:24;animation:toast-check .32s ease-out .24s both}
+@keyframes toast-ring{0%{transform:scale(.7);opacity:.55}100%{transform:scale(1.55);opacity:0}}
+.toast-ring{transform-box:fill-box;transform-origin:center;animation:toast-ring .9s ease-out .15s both}
+@keyframes toast-spark{0%{transform:scale(0);opacity:0}45%{opacity:1}100%{transform:scale(1) translateY(-3px);opacity:0}}
+.toast-spark{transform-box:fill-box;transform-origin:center;animation:toast-spark .95s ease-out .28s both}
 @keyframes toast-bar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .toast-bar{transform-origin:left;animation:toast-bar linear forwards}
 [dir=rtl] .toast-bar{transform-origin:right}
 .toast-root:hover .toast-bar{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){
-  .il-float,.il-float-2,.dd-in,.dd-in-up,.toast-in,.toast-pop{animation:none}
+  .il-float,.il-float-2,.dd-in,.dd-in-up,.toast-in,.toast-pop,.toast-badge-pop,.toast-ring,.toast-spark{animation:none}
   .toast-check{animation:none;stroke-dashoffset:0}
 }
 `;
 
-/* ───────────── toasts ───────────── */
 let toasts = [];
 const listeners = new Set();
 let seq = 0;
@@ -56,9 +48,8 @@ export const notify = ({ type = 'success', title, message, duration = 3200 }) =>
   return id;
 };
 
-/** Same shape the page already used with SweetAlert: toast({ icon, title, text, timer }) */
 export const toast = ({ icon = 'success', title, text, timer } = {}) =>
-  notify({ type: icon, title, message: text, duration: timer ? Math.max(timer, 2600) : 3200 });
+  notify({ type: icon, title, message: text, duration: timer ? Math.max(timer, 2200) : 2800 });
 
 const TOAST_STYLE = {
   success: { Icon: FiCheck, badge: 'from-emerald-300 to-emerald-600 shadow-emerald-600/40', bar: 'bg-emerald-500' },
@@ -68,34 +59,61 @@ const TOAST_STYLE = {
   question: { Icon: FiInfo, badge: 'from-sky-300 to-sky-600 shadow-sky-600/40', bar: 'bg-sky-500' },
 };
 
+const SuccessMark = memo(() => {
+  const p = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 44 44" className="h-10 w-10 flex-shrink-0 overflow-visible" aria-hidden="true" focusable="false" fill="none">
+      <defs>
+        <linearGradient id={`${p}g`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#6ee7b7" />
+          <stop offset="1" stopColor="#059669" />
+        </linearGradient>
+        <radialGradient id={`${p}h`} cx="50%" cy="50%" r="50%">
+          <stop offset="0" stopColor="#34d399" stopOpacity=".45" />
+          <stop offset="1" stopColor="#34d399" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="22" cy="22" r="21" fill={`url(#${p}h)`} />
+      <circle className="toast-ring" cx="22" cy="22" r="15" stroke="#10b981" strokeWidth="2" />
+      <g className="toast-pop">
+        <circle cx="22" cy="22" r="14" fill={`url(#${p}g)`} />
+        <path d="M11 17c3-5 9-7 14-5" stroke="#fff" strokeOpacity=".5" strokeWidth="2" strokeLinecap="round" />
+        <path className="toast-check" d="M15.5 22.5l4.5 4.5 8.5-9.5" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <circle className="toast-spark" cx="6" cy="10" r="1.8" fill="#fbbf24" />
+      <circle className="toast-spark" style={{ animationDelay: '.38s' }} cx="39" cy="9" r="1.5" fill="#38bdf8" />
+      <path className="toast-spark" style={{ animationDelay: '.33s' }} d="M38 33l1.2 2.6 2.6 1.2-2.6 1.2L38 40.6l-1.2-2.6-2.6-1.2 2.6-1.2Z" fill="#34d399" />
+      <rect className="toast-spark" style={{ animationDelay: '.45s' }} x="4" y="32" width="3.6" height="3.6" rx="1" transform="rotate(20 6 34)" fill="#a78bfa" />
+    </svg>
+  );
+});
+
 const ToastItem = memo(({ item, darkMode }) => {
   const s = TOAST_STYLE[item.type] || TOAST_STYLE.info;
+  const isSuccess = item.type === 'success';
   return (
     <div
       role={item.type === 'error' ? 'alert' : 'status'}
-      className={`toast-root toast-in pointer-events-auto relative w-full overflow-hidden rounded-2xl border p-3 pe-10 shadow-xl backdrop-blur-md sm:w-[22rem] ${
+      className={`toast-root toast-in pointer-events-auto relative flex w-full max-w-[19rem] items-center gap-2 overflow-hidden rounded-2xl border py-1.5 ps-1.5 pe-8 shadow-lg backdrop-blur-md sm:w-[19rem] ${
         darkMode ? 'border-gray-700/70 bg-gray-900/90 text-white shadow-black/40' : 'border-gray-200 bg-white/95 text-gray-900 shadow-gray-300/50'
       }`}
     >
-      <div className="flex items-start gap-3">
-        <span className={`toast-pop flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-[0_6px_12px_-4px] ring-1 ring-inset ring-white/40 ${s.badge}`}>
-          {item.type === 'success' ? (
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path className="toast-check" d="M5 12.5l4.5 4.5L19 7.5" />
-            </svg>
-          ) : <s.Icon className="h-4 w-4" />}
+      {isSuccess ? <SuccessMark /> : (
+        <span className={`toast-badge-pop m-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-[0_5px_10px_-4px] ring-1 ring-inset ring-white/40 ${s.badge}`}>
+          <s.Icon className="h-4 w-4" />
         </span>
-        <div className="min-w-0 flex-1 pt-0.5">
-          <p className="text-sm font-bold leading-snug">{item.title}</p>
-          {item.message && <p className={`mt-0.5 text-xs leading-relaxed ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{item.message}</p>}
-        </div>
+      )}
+      <div className="min-w-0 flex-1 py-0.5">
+        <p className="line-clamp-2 text-xs font-bold leading-snug">{item.title}</p>
+        {item.message && <p className={`mt-0.5 line-clamp-2 text-[11px] leading-snug ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{item.message}</p>}
       </div>
-      <button type="button" onClick={() => dismissToast(item.id)} aria-label="Dismiss"
-        className={`absolute end-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${darkMode ? 'text-gray-500 hover:bg-white/10 hover:text-gray-200' : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'}`}>
-        <FiX className="h-3.5 w-3.5" />
+      <button
+        type="button" onClick={() => dismissToast(item.id)} aria-label="Dismiss"
+        className={`absolute end-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg transition-colors ${darkMode ? 'text-gray-500 hover:bg-white/10 hover:text-gray-200' : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'}`}
+      >
+        <FiX className="h-3 w-3" />
       </button>
-      {/* the bar's CSS animation is the timer: when it ends, the toast goes (hover pauses it) */}
-      <span className={`absolute inset-x-0 bottom-0 h-[3px] ${darkMode ? 'bg-white/5' : 'bg-black/5'}`}>
+      <span className={`absolute inset-x-0 bottom-0 h-[2px] ${darkMode ? 'bg-white/5' : 'bg-black/5'}`}>
         <span className={`toast-bar block h-full ${s.bar}`} style={{ animationDuration: `${item.duration}ms` }} onAnimationEnd={() => dismissToast(item.id)} />
       </span>
     </div>
@@ -104,15 +122,14 @@ const ToastItem = memo(({ item, darkMode }) => {
 
 export const Toaster = memo(({ darkMode }) => {
   const list = useSyncExternalStore(subscribe, snapshot, snapshot);
-  useEffect(() => clearToasts, []); // never show stale toasts after a remount
+  useEffect(() => clearToasts, []);
   return (
-    <div className="pointer-events-none fixed inset-x-3 top-3 z-[10000] flex flex-col items-center gap-2 sm:inset-x-auto sm:end-4 sm:top-4 sm:items-end">
+    <div className="pointer-events-none fixed inset-x-3 top-3 z-[10000] flex flex-col items-center gap-1.5 sm:inset-x-auto sm:end-4 sm:top-4 sm:items-end">
       {list.map((item) => <ToastItem key={item.id} item={item} darkMode={darkMode} />)}
     </div>
   );
 });
 
-/* ───────────── dropdown (replaces <select>) ───────────── */
 export const Dropdown = memo(({ value, onChange, options, placeholder = 'Select…', label, icon: Icon, darkMode, className = '', ariaLabel, disabled = false }) => {
   const uid = useId().replace(/:/g, '');
   const btnRef = useRef(null);
@@ -141,7 +158,7 @@ export const Dropdown = memo(({ value, onChange, options, placeholder = 'Select�
       top: up ? undefined : r.bottom + 6,
       bottom: up ? vh - r.top + 6 : undefined,
       maxHeight: Math.max(120, Math.min(256, up ? r.top - 12 : below)),
-      dir: el.closest('[dir]')?.getAttribute('dir') || 'ltr', // the menu lives in <body>, so carry direction + font over
+      dir: el.closest('[dir]')?.getAttribute('dir') || 'ltr',
       font: getComputedStyle(el).fontFamily,
     });
     setActive(selectedIndex >= 0 ? selectedIndex : 0);
@@ -185,7 +202,7 @@ export const Dropdown = memo(({ value, onChange, options, placeholder = 'Select�
       case 'Home': e.preventDefault(); setActive(0); break;
       case 'End': e.preventDefault(); setActive(n - 1); break;
       case 'Enter': case ' ': e.preventDefault(); pick(active); break;
-      case 'Escape': e.preventDefault(); e.stopPropagation(); close(); break; // don't let a parent modal close too
+      case 'Escape': e.preventDefault(); e.stopPropagation(); close(); break;
       case 'Tab': close(); break;
       default:
     }
@@ -222,9 +239,11 @@ export const Dropdown = memo(({ value, onChange, options, placeholder = 'Select�
           {options.map((o, i) => {
             const isSel = i === selectedIndex;
             return (
-              <div key={String(o.value)} id={`${uid}o${i}`} role="option" aria-selected={isSel} onMouseEnter={() => setActive(i)} onClick={() => pick(i)}
+              <div
+                key={String(o.value)} id={`${uid}o${i}`} role="option" aria-selected={isSel} onMouseEnter={() => setActive(i)} onClick={() => pick(i)}
                 className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-                  i === active ? (darkMode ? 'bg-emerald-500/15' : 'bg-emerald-50') : ''} ${isSel ? 'text-emerald-500' : darkMode ? 'text-gray-200' : 'text-gray-700'}`}>
+                  i === active ? (darkMode ? 'bg-emerald-500/15' : 'bg-emerald-50') : ''} ${isSel ? 'text-emerald-500' : darkMode ? 'text-gray-200' : 'text-gray-700'}`}
+              >
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
                 {isSel && <FiCheck className="h-4 w-4 flex-shrink-0" />}
               </div>
@@ -237,7 +256,6 @@ export const Dropdown = memo(({ value, onChange, options, placeholder = 'Select�
   );
 });
 
-/* ───────────── inputs ───────────── */
 export const TextField = memo(({ label, icon: Icon, darkMode, as: Tag = 'input', className = '', ...props }) => {
   const uid = useId().replace(/:/g, '');
   const id = props.id || uid;
@@ -275,7 +293,6 @@ export const DateField = memo(({ darkMode, className = '', ...props }) => (
   </div>
 ));
 
-/* ───────────── 3D icon tile ───────────── */
 const TILE = {
   em: 'from-emerald-300 to-emerald-600 shadow-emerald-600/40',
   sky: 'from-sky-300 to-sky-600 shadow-sky-600/40',
@@ -291,7 +308,6 @@ export const Tile3D = memo(({ icon: Icon, tone = 'em', className = 'h-10 w-10', 
   </span>
 ));
 
-/* ───────────── illustrations ───────────── */
 const grad = (id, a, b) => (
   <linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>
 );
@@ -317,21 +333,18 @@ export const PersonIllustration = memo(({ darkMode = false, className = '' }) =>
 
       <circle cx="120" cy="130" r="112" fill={u('glow')} />
 
-      {/* platform */}
       <rect x="28" y="216" width="184" height="12" fill={u('base')} />
       <ellipse cx="120" cy="228" rx="92" ry="22" fill={u('base')} />
       <ellipse cx="120" cy="216" rx="92" ry="22" fill={u('top')} />
       <ellipse cx="120" cy="216" rx="70" ry="15" fill="none" stroke="#fff" strokeOpacity=".55" strokeDasharray="4 6" />
       <ellipse cx="120" cy="218" rx="52" ry="9" fill="#000" opacity=".12" />
 
-      {/* body */}
       <path d="M58 218C58 172 84 152 120 152s62 20 62 66Z" fill={u('body')} />
       <path d="M72 192c4-22 22-32 40-35-18 10-28 20-32 40Z" fill="#fff" opacity=".25" />
       <rect x="107" y="126" width="26" height="32" rx="12" fill="#d99569" />
       <path d="M103 153h34l-17 22Z" fill="#d99569" />
       <path d="M103 153l17 22-24-12Zm34 0l-17 22 24-12Z" fill="#ecfdf5" opacity=".9" />
 
-      {/* head */}
       <ellipse cx="81" cy="106" rx="6.5" ry="9.5" fill={u('skin')} />
       <ellipse cx="159" cy="106" rx="6.5" ry="9.5" fill={u('skin')} />
       <circle cx="120" cy="102" r="40" fill={u('skin')} />
@@ -347,7 +360,6 @@ export const PersonIllustration = memo(({ darkMode = false, className = '' }) =>
       <circle cx="96" cy="117" r="6" fill="#ff8a80" opacity=".3" />
       <circle cx="144" cy="117" r="6" fill="#ff8a80" opacity=".3" />
 
-      {/* floating chips */}
       <g transform="translate(150 34)">
         <g className="il-float">
           <rect width="68" height="36" rx="18" fill={chip} stroke={chipLine} />
