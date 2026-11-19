@@ -2,29 +2,27 @@ import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, 
 import { Link } from 'react-router-dom';
 import { FiArrowRight, FiCalendar, FiCheck, FiPause, FiPlay, FiSearch } from 'react-icons/fi';
 import { RiStore2Line } from 'react-icons/ri';
-import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import api from '../../common/api/api';
-import queryClient from '../../common/utils/queryClient';
-import useAuthStore from '../../common/store/Auth';
 import { useAppLanguage, languageDirection } from '../../common/utils/useAppLanguage';
 import { useOnScreen, money } from './Device3D';
 
 const VIDEO_SRC = '/videos/repair-demo-fast.mp4';
 const VIDEO_POSTER = '/videos/repair-poster.webp';
 const VIDEO_SPEED = 1;
-const LOCALES = { en: 'en-US', ar: 'ar-EG', fr: 'fr-FR' };
-const MAX_TILES = 6;
-const MAX_FETCHED = 100;
-const EMPTY = [];
+const DAY_MS = 86400000;
+const LOCALES = Object.freeze({ en: 'en-US', ar: 'ar-EG', fr: 'fr-FR' });
+
+const has = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
+const pick = (obj, key, fallback) => (has(obj, key) ? obj[key] : fallback);
 
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
-  ScrollTrigger.config({ ignoreMobileResize: true });
+  gsap.config({ force3D: true, nullTargetWarn: false });
+  ScrollTrigger.config({ ignoreMobileResize: true, autoRefreshEvents: 'visibilitychange,DOMContentLoaded,load' });
 }
 
 let lenisInstance = null;
@@ -35,9 +33,17 @@ const acquireLenis = () => {
   if (typeof window === 'undefined') return;
   lenisRefs += 1;
   if (lenisInstance) return;
-  lenisInstance = new Lenis({ duration: 1.1, smoothWheel: true, syncTouch: false });
+  lenisInstance = new Lenis({
+    lerp: 0.14,
+    smoothWheel: true,
+    syncTouch: false,
+    wheelMultiplier: 1.1,
+    autoRaf: false,
+  });
   lenisInstance.on('scroll', ScrollTrigger.update);
-  lenisTick = (time) => lenisInstance && lenisInstance.raf(time * 1000);
+  lenisTick = (time) => {
+    if (lenisInstance) lenisInstance.raf(time * 1000);
+  };
   gsap.ticker.add(lenisTick);
   gsap.ticker.lagSmoothing(0);
 };
@@ -54,9 +60,10 @@ const releaseLenis = () => {
 
 const useSmoothScroll = () => {
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (mq?.matches) return undefined;
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const touch = window.matchMedia('(hover: none)');
+    if (reduce.matches || touch.matches) return undefined;
     acquireLenis();
     return releaseLenis;
   }, []);
@@ -71,33 +78,48 @@ const useScrollFx = ({ rootRef, copyRef, stageRef, screenRef, intro }) => {
     mm.add('(prefers-reduced-motion: no-preference)', () => {
       const copy = copyRef.current ? Array.from(copyRef.current.children) : [];
       const stage = stageRef.current;
-      const base = { duration: 0.8, ease: 'power3.out', clearProps: 'transform,opacity,visibility' };
+      const base = {
+        duration: 0.5,
+        ease: 'power3.out',
+        force3D: true,
+        overwrite: 'auto',
+        clearProps: 'transform,opacity,visibility,willChange',
+      };
 
       if (intro) {
         const tl = gsap.timeline({ defaults: base });
-        if (copy.length) tl.from(copy, { y: 28, autoAlpha: 0, stagger: 0.08 });
-        if (stage) tl.from(stage, { y: 40, autoAlpha: 0, scale: 0.97 }, 0.15);
+        if (copy.length) tl.from(copy, { y: 20, autoAlpha: 0, stagger: 0.05 }, 0);
+        if (stage) tl.from(stage, { y: 28, autoAlpha: 0, scale: 0.985 }, 0.05);
       } else {
-        const trigger = { trigger: root, start: 'top 78%', once: true };
-        if (copy.length) gsap.from(copy, { ...base, y: 28, autoAlpha: 0, stagger: 0.08, scrollTrigger: trigger });
-        if (stage) gsap.from(stage, { ...base, y: 40, autoAlpha: 0, scale: 0.97, delay: 0.1, scrollTrigger: trigger });
+        const trigger = { trigger: root, start: 'top 90%', once: true, fastScrollEnd: true };
+        const tl = gsap.timeline({ defaults: base, scrollTrigger: trigger });
+        if (stage) tl.from(stage, { y: 28, autoAlpha: 0, scale: 0.985 }, 0);
+        if (copy.length) tl.from(copy, { y: 20, autoAlpha: 0, stagger: 0.05 }, 0.05);
       }
     });
 
     mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
       const screen = screenRef.current;
       if (!screen) return undefined;
+      gsap.set(screen, { willChange: 'transform' });
       gsap.fromTo(
         screen,
-        { yPercent: 3 },
+        { yPercent: 2.5 },
         {
-          yPercent: -3,
+          yPercent: -2.5,
           ease: 'none',
           force3D: true,
-          scrollTrigger: { trigger: root, start: 'top bottom', end: 'bottom top', scrub: 0.6 },
+          scrollTrigger: {
+            trigger: root,
+            start: 'top bottom',
+            end: 'bottom top',
+            scrub: true,
+            invalidateOnRefresh: true,
+            fastScrollEnd: true,
+          },
         },
       );
-      return undefined;
+      return () => gsap.set(screen, { clearProps: 'willChange,transform' });
     });
 
     return () => mm.revert();
@@ -114,8 +136,8 @@ const SAMPLE_META = Object.freeze([
 ]);
 const SAMPLE_SHOPS = Object.freeze(['FixHub', 'PowerCell', 'AquaCare', 'PortPro', 'TechLab', 'GlassPro']);
 
-const TEXT = {
-  en: {
+const TEXT = Object.freeze({
+  en: Object.freeze({
     label: 'Repair your device',
     titleA: 'Broken device?',
     titleB: 'Fixed fast.',
@@ -141,8 +163,8 @@ const TEXT = {
     partner: 'Partner shop',
     na: 'N/A',
     samples: ['Screen replacement', 'Battery swap', 'Water damage check', 'Charging port fix', 'Data recovery', 'Back glass repair'],
-  },
-  ar: {
+  }),
+  ar: Object.freeze({
     label: 'أصلح جهازك',
     titleA: 'جهازك عطلان؟',
     titleB: 'نصلحه بسرعة.',
@@ -168,8 +190,8 @@ const TEXT = {
     partner: 'متجر شريك',
     na: 'غير متاح',
     samples: ['تغيير الشاشة', 'تبديل البطارية', 'فحص تلف المياه', 'إصلاح منفذ الشحن', 'استرجاع البيانات', 'إصلاح الزجاج الخلفي'],
-  },
-  fr: {
+  }),
+  fr: Object.freeze({
     label: 'Réparez votre appareil',
     titleA: 'Appareil en panne ?',
     titleB: 'Réparé vite.',
@@ -195,81 +217,39 @@ const TEXT = {
     partner: 'Boutique partenaire',
     na: 'N/D',
     samples: ['Remplacement d’écran', 'Changement de batterie', 'Contrôle dégât des eaux', 'Réparation du port de charge', 'Récupération de données', 'Réparation vitre arrière'],
-  },
-};
+  }),
+});
 
 const fill = (s, vars) => {
   let out = s;
-  if (vars) for (const k in vars) out = out.split(`{{${k}}}`).join(String(vars[k]));
+  if (vars) for (const k of Object.keys(vars)) out = out.split(`{{${k}}}`).join(String(vars[k]));
   return out;
 };
 
-const numFormats = {};
-const dateFormats = {};
+const numFormats = new Map();
+const dateFormats = new Map();
 const fmtNum = (language, n) => {
-  const loc = LOCALES[language] || LOCALES.en;
-  return (numFormats[loc] ||= new Intl.NumberFormat(loc, { maximumFractionDigits: 0 })).format(n);
+  const loc = pick(LOCALES, language, LOCALES.en);
+  if (!numFormats.has(loc)) numFormats.set(loc, new Intl.NumberFormat(loc, { maximumFractionDigits: 0 }));
+  return numFormats.get(loc).format(n);
 };
 const fmtDate = (language, value) => {
+  if (!value) return null;
   const d = new Date(value);
-  if (!value || Number.isNaN(d.getTime())) return null;
-  const loc = LOCALES[language] || LOCALES.en;
-  return (dateFormats[loc] ||= new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric' })).format(d);
+  if (Number.isNaN(d.getTime())) return null;
+  const loc = pick(LOCALES, language, LOCALES.en);
+  if (!dateFormats.has(loc)) dateFormats.set(loc, new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric' }));
+  return dateFormats.get(loc).format(d);
 };
-
-const num = (v) => {
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-};
-const str = (v, max = 120) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, max) : '');
-const listOf = (d) => (Array.isArray(d?.content) ? d.content : Array.isArray(d) ? d : EMPTY);
-const ts = (v) => Date.parse(v) || 0;
-
-const selectOffers = (raw) => {
-  const out = [];
-  const list = listOf(raw);
-  const limit = Math.min(list.length, MAX_FETCHED);
-  for (let i = 0; i < limit; i += 1) {
-    const o = list[i];
-    if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
-    if (str(o.status, 20).toLowerCase() === 'expired') continue;
-    const name = str(o.name, 80);
-    if (!name) continue;
-    const percentage = o.discountType === 'PERCENTAGE';
-    const value = num(o.discountValue);
-    out.push({
-      id: o.id != null ? String(o.id).slice(0, 128) : name,
-      name,
-      shop: str(o.shopName, 40),
-      percentage,
-      value: percentage ? Math.min(value, 100) : value,
-      endDate: o.endDate,
-      created: ts(o.createdAt),
-    });
-  }
-  return out.sort((a, b) => b.created - a.created).slice(0, MAX_TILES);
-};
-
-const retryPolicy = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
-const fetchOffers = async ({ signal }) => (await api.get('/api/users/offers', { signal })).data;
 
 const prefersReduced = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-const THEMES = {
-  light: { '--hs-bg': '#ffffff', '--hs-card': '#ffffff', '--hs-ink': '#052e1e', '--hs-line': '#000000', '--hs-sh': '#000000' },
-  dark: { '--hs-bg': '#141414', '--hs-card': '#1c1c1e', '--hs-ink': '#ffffff', '--hs-line': 'rgba(255,255,255,.2)', '--hs-sh': '#0b4a35' },
-};
+const THEMES = Object.freeze({
+  light: Object.freeze({ '--hs-bg': '#ffffff', '--hs-card': '#ffffff', '--hs-ink': '#052e1e', '--hs-line': '#000000', '--hs-sh': '#000000' }),
+  dark: Object.freeze({ '--hs-bg': '#141414', '--hs-card': '#1c1c1e', '--hs-ink': '#ffffff', '--hs-line': 'rgba(255,255,255,.2)', '--hs-sh': '#0b4a35' }),
+});
 
-const STAGE_GREEN = Object.freeze({
-  backgroundColor: '#39ff88',
-  backgroundImage: 'radial-gradient(rgba(5,46,30,.16) 2px, transparent 2.5px)',
-  backgroundSize: '18px 18px',
-});
-const STAGE_AMBER = Object.freeze({
-  backgroundColor: '#fbbf24',
-  backgroundImage: 'repeating-linear-gradient(135deg, rgba(120,53,15,.16) 0 2px, transparent 2px 14px)',
-});
 
 const PATTERN_LIGHT = Object.freeze({
   backgroundImage:
@@ -291,9 +271,8 @@ const PATTERN_DARK = Object.freeze({
 const TILE_TONES = Object.freeze(['bg-white', 'bg-[#39ff88]', 'bg-[#fbbf24]', 'bg-[#ccfbf1]', 'bg-[#ecfccb]', 'bg-white']);
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#39ff88]';
-const BTN = 'inline-flex items-center justify-center gap-2 rounded-xl border-[3px] border-black px-5 py-3 text-sm font-extrabold text-emerald-950 outline-none transition-transform [box-shadow:calc(var(--dx)*4px)_4px_0_0_#000] hover:-translate-y-0.5 active:translate-y-0.5 motion-reduce:transition-none sm:px-7 sm:py-3.5 sm:text-base';
-const STAGE =
-  'relative overflow-hidden rounded-2xl border-[3px] border-[var(--hs-line)] px-6 pb-8 pt-8 [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--hs-sh)] sm:rounded-3xl sm:px-12 sm:pb-12 sm:pt-12 sm:[box-shadow:calc(var(--dx)*6px)_6px_0_0_var(--hs-sh)]';
+const BTN = 'inline-flex items-center justify-center gap-2 rounded-xl border-[3px] border-black px-5 py-3 text-sm font-extrabold text-emerald-950 outline-none transition-transform duration-150 ease-out [box-shadow:calc(var(--dx)*4px)_4px_0_0_#000] hover:-translate-y-0.5 active:translate-y-0.5 motion-reduce:transition-none sm:px-7 sm:py-3.5 sm:text-base';
+const STAGE = 'relative px-2 pb-4 pt-4 sm:px-6 sm:pb-8 sm:pt-8';
 const COPY = 'flex flex-col items-center gap-5 text-center sm:gap-6 lg:items-start lg:text-start';
 const H1 = 'flex flex-col items-center gap-3 text-4xl font-black leading-[1.05] [text-wrap:balance] sm:text-6xl lg:items-start xl:text-6xl 2xl:text-7xl';
 const MARK =
@@ -317,7 +296,7 @@ const Perks = memo(({ items }) => (
 const LaptopFrame = memo(({ children }) => (
   <div className="relative mx-auto w-full max-w-[44rem]">
     <div className="relative rounded-t-[1.1rem] border-[3px] border-black bg-[#0a0a0a] p-2 sm:rounded-t-[1.5rem] sm:p-3.5 [box-shadow:calc(var(--dx)*6px)_0_0_0_#000]">
-      <div className="relative aspect-[16/10] overflow-hidden rounded-md bg-[#fffffc] [container-type:inline-size] sm:rounded-lg">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-md bg-transparent [container-type:inline-size] sm:rounded-lg">
         {children}
       </div>
     </div>
@@ -347,7 +326,7 @@ const VideoScreen = memo(({ active, t }) => {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) return undefined;
     applySpeed();
     if (active && visible && !paused) {
       const attempt = video.play();
@@ -355,7 +334,18 @@ const VideoScreen = memo(({ active, t }) => {
     } else {
       video.pause();
     }
+    return undefined;
   }, [active, visible, paused, applySpeed]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      if (!video) return;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, []);
 
   const toggle = useCallback(() => setPaused((p) => !p), []);
 
@@ -368,7 +358,7 @@ const VideoScreen = memo(({ active, t }) => {
         muted
         loop
         playsInline
-        preload="metadata"
+        preload={active ? 'auto' : 'metadata'}
         tabIndex={-1}
         disablePictureInPicture
         disableRemotePlayback
@@ -376,14 +366,14 @@ const VideoScreen = memo(({ active, t }) => {
         aria-label={t.screen}
         onLoadedMetadata={applySpeed}
         onPlay={applySpeed}
-        className="pointer-events-none absolute inset-0 m-auto h-full w-full select-none bg-[#fffffc] object-contain object-center"
+        className="pointer-events-none absolute inset-0 m-auto h-full w-full select-none bg-transparent object-contain object-center"
       />
       <span aria-hidden="true" className="absolute start-1/2 top-0 h-2 w-14 -translate-x-1/2 rounded-b-lg bg-[#0a0a0a] rtl:translate-x-1/2 sm:h-3 sm:w-20" />
       <button
         type="button"
         onClick={toggle}
         aria-label={paused ? t.play : t.pause}
-        className={`absolute bottom-2 end-2 grid h-8 w-8 cursor-pointer place-items-center rounded-full border-2 border-black bg-white text-emerald-950 [box-shadow:2px_2px_0_0_#000] active:scale-95 sm:bottom-3 sm:end-3 sm:h-10 sm:w-10 ${FOCUS}`}
+        className={`absolute bottom-2 end-2 grid h-8 w-8 cursor-pointer place-items-center rounded-full border-2 border-black bg-white text-emerald-950 transition-transform duration-150 [box-shadow:2px_2px_0_0_#000] active:scale-95 motion-reduce:transition-none sm:bottom-3 sm:end-3 sm:h-10 sm:w-10 ${FOCUS}`}
       >
         {paused ? <FiPlay className="h-4 w-4" aria-hidden="true" /> : <FiPause className="h-4 w-4" aria-hidden="true" />}
       </button>
@@ -421,7 +411,7 @@ const OffersScreen = memo(({ items, language, t }) => (
       to="/offers"
       draggable={false}
       aria-label={t.offersCta}
-      className={`absolute inset-0 flex flex-col gap-[2cqw] p-[2.6cqw] outline-none ${FOCUS}`}
+      className={`absolute inset-0 flex flex-col gap-[2cqw] bg-[#fffffc] p-[2.6cqw] outline-none ${FOCUS}`}
     >
       <div className="flex items-center justify-between gap-[2cqw]">
         <div className="flex items-center gap-[1.4cqw]">
@@ -451,23 +441,54 @@ const useRootStyle = (darkMode, navOffset, navOffsetSm) =>
       ...(darkMode ? THEMES.dark : THEMES.light),
       backgroundColor: 'var(--hs-bg)',
       fontFamily: FONT_STACK,
-      '--hs-nav': `${navOffset}px`,
-      '--hs-nav-sm': `${navOffsetSm}px`,
+      '--hs-nav': `${Number(navOffset) || 0}px`,
+      '--hs-nav-sm': `${Number(navOffsetSm) || 0}px`,
     }),
     [darkMode, navOffset, navOffsetSm],
   );
 
+const addHint = (id, rel, href, crossOrigin) => {
+  if (document.getElementById(id)) return;
+  const link = document.createElement('link');
+  link.id = id;
+  link.rel = rel;
+  link.href = href;
+  if (crossOrigin) link.crossOrigin = 'anonymous';
+  document.head.appendChild(link);
+};
+
+let refreshQueued = 0;
+const queueRefresh = () => {
+  if (refreshQueued) cancelAnimationFrame(refreshQueued);
+  refreshQueued = requestAnimationFrame(() => {
+    refreshQueued = 0;
+    ScrollTrigger.refresh();
+  });
+};
+
 const ensurePoppins = () => {
   if (typeof document === 'undefined' || document.getElementById('navbar-font')) return;
+  addHint('hs-preconnect-css', 'preconnect', 'https://fonts.googleapis.com', false);
+  addHint('hs-preconnect-font', 'preconnect', 'https://fonts.gstatic.com', true);
   const link = document.createElement('link');
   link.id = 'navbar-font';
   link.rel = 'stylesheet';
   link.href = FONT_URL;
   link.crossOrigin = 'anonymous';
   link.referrerPolicy = 'no-referrer';
-  link.onload = () => ScrollTrigger.refresh();
+  link.onload = queueRefresh;
   document.head.appendChild(link);
 };
+
+const useMergedRef = (wrapRef, rootRef) =>
+  useCallback(
+    (node) => {
+      rootRef.current = node;
+      if (typeof wrapRef === 'function') wrapRef(node);
+      else if (wrapRef) wrapRef.current = node;
+    },
+    [wrapRef, rootRef],
+  );
 
 const RepairSection = memo(({ darkMode, navOffset, navOffsetSm, language, t }) => {
   const [wrapRef, onScreen] = useOnScreen();
@@ -476,12 +497,7 @@ const RepairSection = memo(({ darkMode, navOffset, navOffsetSm, language, t }) =
   const stageRef = useRef(null);
   const screenRef = useRef(null);
   const rootStyle = useRootStyle(darkMode, navOffset, navOffsetSm);
-
-  const setRoot = useCallback((node) => {
-    rootRef.current = node;
-    if (typeof wrapRef === 'function') wrapRef(node);
-    else if (wrapRef) wrapRef.current = node;
-  }, [wrapRef]);
+  const setRoot = useMergedRef(wrapRef, rootRef);
 
   useScrollFx({ rootRef, copyRef, stageRef, screenRef, intro: true });
 
@@ -517,7 +533,7 @@ const RepairSection = memo(({ darkMode, navOffset, navOffsetSm, language, t }) =
             </Link>
           </div>
         </div>
-        <div ref={stageRef} style={STAGE_GREEN} className={STAGE}>
+        <div ref={stageRef} className={STAGE}>
           <div ref={screenRef}>
             <VideoScreen active={onScreen} t={t} />
           </div>
@@ -528,38 +544,15 @@ const RepairSection = memo(({ darkMode, navOffset, navOffsetSm, language, t }) =
 });
 
 const OffersSection = memo(({ darkMode, language, t }) => {
-  const [wrapRef, onScreen] = useOnScreen();
-  const [seen, setSeen] = useState(false);
   const rootRef = useRef(null);
   const copyRef = useRef(null);
   const stageRef = useRef(null);
   const screenRef = useRef(null);
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const userId = useAuthStore((s) => s.userId);
   const rootStyle = useRootStyle(darkMode, 0, 0);
-
-  const setRoot = useCallback((node) => {
-    rootRef.current = node;
-    if (typeof wrapRef === 'function') wrapRef(node);
-    else if (wrapRef) wrapRef.current = node;
-  }, [wrapRef]);
 
   useScrollFx({ rootRef, copyRef, stageRef, screenRef, intro: false });
 
-  useEffect(() => { if (onScreen) setSeen(true); }, [onScreen]);
-
-  const query = useQuery({
-    queryKey: ['heroOffers', userId ?? 'anon'],
-    queryFn: fetchOffers,
-    select: selectOffers,
-    enabled: !!accessToken && seen,
-    staleTime: 5 * 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    retry: retryPolicy,
-  });
-
-  const samples = useMemo(() => {
+  const items = useMemo(() => {
     const now = Date.now();
     return SAMPLE_META.map((m, i) => ({
       id: `sample-${i}`,
@@ -567,16 +560,13 @@ const OffersSection = memo(({ darkMode, language, t }) => {
       shop: SAMPLE_SHOPS[i],
       percentage: m.percentage,
       value: m.value,
-      endDate: new Date(now + m.days * 86400000).toISOString(),
+      endDate: new Date(now + m.days * DAY_MS).toISOString(),
     }));
   }, [t]);
 
-  const real = query.data || EMPTY;
-  const items = real.length ? real : samples;
-
   return (
     <section
-      ref={setRoot}
+      ref={rootRef}
       dir={languageDirection(language)}
       lang={language}
       aria-label={t.offersLabel}
@@ -584,7 +574,7 @@ const OffersSection = memo(({ darkMode, language, t }) => {
       className="relative w-full overflow-x-clip text-[var(--hs-ink)] [--dx:1] rtl:[--dx:-1]"
     >
       <div className={`${GRID} lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]`}>
-        <div ref={stageRef} style={STAGE_AMBER} className={`${STAGE} order-2 lg:order-1`}>
+        <div ref={stageRef} className={`${STAGE} order-2 lg:order-1`}>
           <div ref={screenRef}>
             <OffersScreen items={items} language={language} t={t} />
           </div>
@@ -611,12 +601,14 @@ const OffersSection = memo(({ darkMode, language, t }) => {
   );
 });
 
-const HeroShowcaseContent = ({ darkMode = false, navOffset = 150, navOffsetSm = 132 }) => {
+const HeroShowcase = ({ darkMode = false, navOffset = 150, navOffsetSm = 132 }) => {
   const language = useAppLanguage();
-  const t = TEXT[language] || TEXT.en;
+  const t = pick(TEXT, language, TEXT.en);
 
   useSmoothScroll();
-  useEffect(() => { ensurePoppins(); }, []);
+  useEffect(() => {
+    ensurePoppins();
+  }, []);
 
   return (
     <>
@@ -625,13 +617,5 @@ const HeroShowcaseContent = ({ darkMode = false, navOffset = 150, navOffsetSm = 
     </>
   );
 };
-
-const HeroShowcaseMemo = memo(HeroShowcaseContent);
-
-const HeroShowcase = (props) => (
-  <QueryClientProvider client={queryClient}>
-    <HeroShowcaseMemo {...props} />
-  </QueryClientProvider>
-);
 
 export default memo(HeroShowcase);

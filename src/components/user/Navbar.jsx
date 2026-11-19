@@ -4,7 +4,7 @@ import React, {
 import { useQuery, useQueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  FiX, FiBell, FiChevronDown, FiChevronRight, FiMapPin, FiGlobe, FiCheck, FiPlus,
+  FiX, FiBell, FiChevronDown, FiChevronRight, FiMapPin, FiGlobe, FiCheck, FiPlus, FiMenu,
 } from 'react-icons/fi';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -45,6 +45,7 @@ const NAV_LOCAL = {
     deliverTo: 'Delivering to', chooseAddress: 'Choose delivery address', addAddress: 'Add a delivery address', manageAddresses: 'Manage addresses',
     noAddresses: 'No saved addresses yet', language: 'Language', orders: 'Orders', defaultTag: 'Default', addressLoading: 'Loading…', emptyNotifHint: 'New updates about your orders and repairs will show up here.',
     removeNotification: 'Remove notification', closeNotifications: 'Close notifications', primaryNav: 'Primary', mainNav: 'Main',
+    menu: 'Menu', openMenu: 'Open menu', closeMenu: 'Close menu', darkMode: 'Dark mode', viewProfile: 'View your profile',
   },
   ar: {
     allCategories: 'كل الفئات', categories: 'الفئات', login: 'تسجيل الدخول', signup: 'إنشاء حساب',
@@ -52,6 +53,7 @@ const NAV_LOCAL = {
     deliverTo: 'التوصيل إلى', chooseAddress: 'اختر عنوان التوصيل', addAddress: 'أضف عنوان توصيل', manageAddresses: 'إدارة العناوين',
     noAddresses: 'لا توجد عناوين محفوظة بعد', language: 'اللغة', orders: 'الطلبات', defaultTag: 'افتراضي', addressLoading: 'جارٍ التحميل…', emptyNotifHint: 'ستظهر هنا التحديثات الجديدة حول طلباتك وإصلاحاتك.',
     removeNotification: 'حذف الإشعار', closeNotifications: 'إغلاق الإشعارات', primaryNav: 'التنقل الرئيسي', mainNav: 'القائمة',
+    menu: 'القائمة', openMenu: 'فتح القائمة', closeMenu: 'إغلاق القائمة', darkMode: 'الوضع الداكن', viewProfile: 'عرض ملفك الشخصي',
   },
   fr: {
     allCategories: 'Toutes les catégories', categories: 'Catégories', login: 'Connexion', signup: "S'inscrire",
@@ -59,6 +61,7 @@ const NAV_LOCAL = {
     deliverTo: 'Livraison à', chooseAddress: "Choisir l'adresse de livraison", addAddress: 'Ajouter une adresse de livraison', manageAddresses: 'Gérer les adresses',
     noAddresses: 'Aucune adresse enregistrée', language: 'Langue', orders: 'Commandes', defaultTag: 'Par défaut', addressLoading: 'Chargement…', emptyNotifHint: 'Les nouveautés sur vos commandes et réparations apparaîtront ici.',
     removeNotification: 'Supprimer la notification', closeNotifications: 'Fermer les notifications', primaryNav: 'Navigation principale', mainNav: 'Menu',
+    menu: 'Menu', openMenu: 'Ouvrir le menu', closeMenu: 'Fermer le menu', darkMode: 'Mode sombre', viewProfile: 'Voir votre profil',
   },
 };
 
@@ -86,6 +89,7 @@ const NOTIF_MAX = 100;
 const LOGOUT_TIMEOUT = 5000;
 const DELIVER_KEY = 'deliveryAddressId';
 const ID_PATTERN = /^[\w.-]{1,64}$/;
+const FOCUSABLE = 'a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 const toNavAddress = (a) => ({
   id: String(a.id),
@@ -126,12 +130,16 @@ const NAV_CSS = `
 @keyframes navFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-6px,0)}}
 @keyframes navTwinkle{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes navSwing{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@keyframes navDrawer{from{transform:translate3d(calc(var(--dx)*100%),0,0)}to{transform:none}}
+@keyframes navFade{from{opacity:0}to{opacity:1}}
 .nav-pop{animation:navPop .12s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
 .nav-badge{animation:navBadge .22s cubic-bezier(.2,.8,.2,1) both}
 .nav-float{animation:navFloat 4s ease-in-out infinite}
 .nav-twinkle{animation:navTwinkle 2.2s ease-in-out infinite}
 .nav-swing{animation:navSwing 3.2s ease-in-out infinite;transform-origin:50px 8px;transform-box:fill-box}
-@media (prefers-reduced-motion:reduce){.nav-pop,.nav-badge,.nav-float,.nav-twinkle,.nav-swing{animation:none!important}}
+.nav-drawer{animation:navDrawer .2s cubic-bezier(.2,.8,.2,1) both;will-change:transform}
+.nav-fade{animation:navFade .15s linear both}
+@media (prefers-reduced-motion:reduce){.nav-pop,.nav-badge,.nav-float,.nav-twinkle,.nav-swing,.nav-drawer,.nav-fade{animation:none!important}}
 `;
 
 const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap';
@@ -140,11 +148,14 @@ const injectNavAssets = () => {
   if (typeof document === 'undefined') return;
   const head = document.head;
 
-  if (!document.getElementById('navbar-styles')) {
+  const existing = document.getElementById('navbar-styles');
+  if (!existing) {
     const tag = document.createElement('style');
     tag.id = 'navbar-styles';
     tag.textContent = NAV_CSS;
     head.appendChild(tag);
+  } else if (existing.textContent !== NAV_CSS) {
+    existing.textContent = NAV_CSS;
   }
 
   if (document.getElementById('navbar-font')) return;
@@ -179,6 +190,18 @@ const ROW_LINK = 'inline-flex h-9 flex-none items-center gap-2 whitespace-nowrap
 const POPUP = 'nav-pop absolute z-50 overflow-hidden rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--shd)]';
 const POPUP_LABEL = 'border-b-2 border-[color:var(--ln)] px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-[color:var(--mu)] rtl:tracking-normal';
 const ACTIVE_PILL = 'border-[color:var(--ln)] bg-white text-emerald-950';
+const DRAWER_ROW = `flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl bg-[color:var(--dw-it)] px-3 text-start text-sm font-bold text-[color:var(--dw-fg)] transition-colors duration-150 hover:bg-[color:var(--dw-hv)] disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
+const DRAWER_ROW_ON = '!bg-[color:var(--dw-hv)]';
+const DRAWER_BOX = 'overflow-hidden rounded-xl bg-[color:var(--dw-it)]';
+
+const DW_LIGHT = {
+  '--dw-bg': '#ffffff', '--dw-fg': '#111827', '--dw-mu': '#4b5563', '--dw-it': '#f3f4f6',
+  '--dw-hv': '#e5e7eb', '--dw-ln': '#e5e7eb', '--dw-chip': '#ffffff', '--dw-ring': '#047857',
+};
+const DW_DARK = {
+  '--dw-bg': '#111418', '--dw-fg': '#f1f5f9', '--dw-mu': '#9ca3af', '--dw-it': '#1c2128',
+  '--dw-hv': '#2a313b', '--dw-ln': '#2a313b', '--dw-chip': '#111418', '--dw-ring': '#6ee7b7',
+};
 
 const clearAccountCache = () => {
   try { Object.keys(window.sessionStorage).filter((k) => k.startsWith('acct:')).forEach((k) => window.sessionStorage.removeItem(k)); } catch { }
@@ -230,6 +253,15 @@ const useDismiss = (open, close, ref, returnRef) => {
       document.removeEventListener('keydown', onKey);
     };
   }, [open, close, ref, returnRef]);
+};
+
+const useScrollLock = () => {
+  useEffect(() => {
+    const { body } = document;
+    const previous = body.style.overflow;
+    body.style.overflow = 'hidden';
+    return () => { body.style.overflow = previous; };
+  }, []);
 };
 
 const AUTH_ITEMS = [
@@ -324,6 +356,23 @@ const LogoutButton = memo(({ onLogout, label, busy }) => (
 const BellButton = memo(({ onClick, label, expanded, hasUnread }) => (
   <button type="button" onClick={onClick} aria-label={label} aria-expanded={expanded} className={`${BAR_BTN} ${expanded ? BAR_BTN_ON : ''}`}>
     <FiBell aria-hidden="true" size={19} fill={hasUnread ? 'currentColor' : 'none'} />
+    {hasUnread && <span aria-hidden="true" className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[color:var(--bar)]" />}
+  </button>
+));
+
+const MenuButton = memo(({ innerRef, onClick, label, expanded, controls, hasUnread }) => (
+  <button
+    ref={innerRef}
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    title={label}
+    aria-haspopup="dialog"
+    aria-expanded={expanded}
+    aria-controls={expanded ? controls : undefined}
+    className={`${BAR_BTN} ${expanded ? BAR_BTN_ON : ''}`}
+  >
+    <FiMenu aria-hidden="true" size={22} />
     {hasUnread && <span aria-hidden="true" className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-[color:var(--bar)]" />}
   </button>
 ));
@@ -512,8 +561,8 @@ const NotificationItem = memo(({ n, onDelete, removeLabel }) => (
 ));
 
 const SKELETON_ROWS = [1, 2, 3];
-const SKELETON_TABS = [1, 2, 3, 4, 5, 6];
 const SKELETON_GRID = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const SKELETON_LIST = [1, 2, 3, 4];
 
 const EmptyBellArt = memo(() => (
   <svg viewBox="0 0 200 150" className="h-36 w-auto max-w-full" aria-hidden="true" focusable="false" fill="none">
@@ -602,30 +651,6 @@ const BarLinks = memo(({ items }) => (
     ))}
   </>
 ));
-
-const CAT_TAB = 'inline-flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-lg border-2 px-3.5 text-sm transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--acc)]';
-
-const CategoryLinks = memo(({ categories, loading, activeId }) => {
-  if (loading) {
-    return SKELETON_TABS.map((i) => (
-      <span key={i} className="h-8 w-24 flex-none animate-pulse rounded-lg bg-[color:var(--bh)] motion-reduce:animate-none" />
-    ));
-  }
-  return categories.map((cat) => {
-    const active = activeId === cat.id;
-    return (
-      <Link
-        key={cat.id}
-        to={categoryRoute(cat.id)}
-        aria-current={active ? 'page' : undefined}
-        className={`${CAT_TAB} ${active ? `${ACTIVE_PILL} font-bold` : 'border-transparent font-semibold text-[color:var(--bt)] hover:border-[color:var(--ln)] hover:bg-[color:var(--bh)]'}`}
-      >
-        <CategoryIcon name={cat.name} size={16} />
-        <span>{cat.name}</span>
-      </Link>
-    );
-  });
-});
 
 const CategoryMenu = memo(({ categories, loading, activeId, t }) => {
   const { pathname, search } = useLocation();
@@ -727,6 +752,216 @@ const MobileTabs = memo(({ items, dir, tone, font, label }) => (
   </nav>
 ));
 
+const DrawerLink = memo(({ to, Icon, label, active, state }) => (
+  <Link
+    to={to}
+    state={state}
+    aria-current={active ? 'page' : undefined}
+    className={`${DRAWER_ROW} ${active ? DRAWER_ROW_ON : ''}`}
+  >
+    <Icon aria-hidden="true" size={20} className="flex-none" />
+    <span className="min-w-0 flex-1 truncate">{label}</span>
+    <FiChevronRight aria-hidden="true" size={15} className="flex-none opacity-60 rtl:rotate-180" />
+  </Link>
+));
+
+const DrawerSection = memo(({ sectionKey, Icon, label, badge, open, onToggle, children }) => {
+  const panelId = useId();
+  const click = useCallback(() => onToggle(sectionKey), [onToggle, sectionKey]);
+  return (
+    <div className={DRAWER_BOX}>
+      <button
+        type="button"
+        onClick={click}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        className={`${DRAWER_ROW} !rounded-none ${open ? DRAWER_ROW_ON : ''}`}
+      >
+        <Icon aria-hidden="true" size={20} className="flex-none" />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {badge}
+        <FiChevronDown aria-hidden="true" size={16} className={`flex-none transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div id={panelId} className="border-t border-[color:var(--dw-ln)]">{children}</div>}
+    </div>
+  );
+});
+
+const DrawerLanguage = memo(({ language, onChange, label }) => (
+  <div role="radiogroup" aria-label={label} className="flex items-center gap-1.5">
+    {LANGUAGES.map(([value, name]) => {
+      const selected = value === language;
+      return (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={selected}
+          onClick={() => onChange(value)}
+          className={`min-h-10 flex-1 cursor-pointer truncate rounded-lg px-2 text-sm transition-colors duration-150 ${FOCUS} ${selected ? 'bg-[color:var(--dw-chip)] font-extrabold text-[color:var(--dw-fg)] ring-2 ring-[color:var(--dw-ring)]' : 'bg-[color:var(--dw-hv)] font-semibold text-[color:var(--dw-fg)] hover:opacity-80'}`}
+        >
+          {name}
+        </button>
+      );
+    })}
+  </div>
+));
+
+const DrawerThemeRow = memo(({ darkMode, onToggle, label }) => (
+  <button type="button" role="switch" aria-checked={darkMode} onClick={onToggle} className={DRAWER_ROW}>
+    {darkMode ? <RiMoonFill aria-hidden="true" size={20} className="flex-none" /> : <RiSunFill aria-hidden="true" size={20} className="flex-none" />}
+    <span className="min-w-0 flex-1 truncate">{label}</span>
+    <span aria-hidden="true" className={`relative h-6 w-11 flex-none rounded-full border-2 border-[color:var(--dw-ring)] transition-colors duration-150 motion-reduce:transition-none ${darkMode ? 'bg-[color:var(--dw-ring)]' : 'bg-[color:var(--dw-chip)]'}`}>
+      <span className={`absolute start-0.5 top-0.5 h-4 w-4 rounded-full transition-transform duration-150 motion-reduce:transition-none ${darkMode ? 'bg-[color:var(--dw-bg)] ltr:translate-x-5 rtl:-translate-x-5' : 'bg-[color:var(--dw-ring)]'}`} />
+    </span>
+  </button>
+));
+
+const MobileDrawer = memo(({
+  id, dir, tone, font, isAuthenticated, language, darkMode, loggingOut, unread, notifications, loadingNotifs,
+  showCategories, categories, loadingCats, activeId, onClose, onLanguage, onToggleTheme, onLogout, onDeleteNotification, t,
+}) => {
+  const { pathname } = useLocation();
+  const panelRef = useRef(null);
+  const closeRef = useRef(null);
+  const [section, setSection] = useState(null);
+  const toggleSection = useCallback((key) => setSection((cur) => (cur === key ? null : key)), []);
+
+  useScrollLock();
+  useEffect(() => { closeRef.current?.focus(); }, []);
+
+  const onKeyDown = useCallback((e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const nodes = panelRef.current?.querySelectorAll(FOCUSABLE);
+    if (!nodes || !nodes.length) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }, [onClose]);
+
+  const unreadBadge = unread > 0
+    ? <span dir="ltr" className="flex-none rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums text-white">{unread > 99 ? '99+' : unread}</span>
+    : null;
+
+  return (
+    <div dir={dir} className={`${tone} ${font} fixed inset-0 z-[60]`} style={darkMode ? DW_DARK : DW_LIGHT}>
+      <div aria-hidden="true" onClick={onClose} className="nav-fade absolute inset-0 bg-black/40" />
+      <aside
+        ref={panelRef}
+        id={id}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('menu')}
+        onKeyDown={onKeyDown}
+        className="nav-drawer absolute inset-y-0 end-0 flex w-[min(21rem,88vw)] flex-col border-s border-[color:var(--dw-ln)] bg-[color:var(--dw-bg)] pb-[env(safe-area-inset-bottom)] text-[color:var(--dw-fg)] shadow-2xl"
+      >
+        <div className="flex h-14 flex-none items-center justify-between gap-2 border-b border-[color:var(--dw-ln)] bg-[color:var(--dw-bg)] px-3">
+          <Logo heightClass="h-8" />
+          <button ref={closeRef} type="button" onClick={onClose} aria-label={t('closeMenu')} title={t('closeMenu')} className={ICON_BTN}>
+            <FiX aria-hidden="true" size={22} />
+          </button>
+        </div>
+
+        <div className="nav-scroll flex-1 space-y-2 overflow-y-auto bg-[color:var(--dw-bg)] p-3">
+          {isAuthenticated ? (
+            <>
+              <Link
+                to="/account"
+                aria-current={pathname === '/account' ? 'page' : undefined}
+                className={`flex items-center gap-3 rounded-xl bg-[color:var(--dw-it)] p-3 transition-colors duration-150 hover:bg-[color:var(--dw-hv)] ${FOCUS}`}
+              >
+                <span className="grid h-11 w-11 flex-none place-items-center rounded-full bg-[color:var(--dw-chip)] text-[color:var(--dw-fg)] ring-1 ring-[color:var(--dw-ln)]">
+                  <RiAccountBoxFill aria-hidden="true" size={24} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-extrabold">{t('account')}</span>
+                  <span className="block truncate text-xs font-medium text-[color:var(--dw-mu)]">{t('viewProfile')}</span>
+                </span>
+                <FiChevronRight aria-hidden="true" size={16} className="flex-none rtl:rotate-180" />
+              </Link>
+
+              <DrawerLink to="/my-orders" Icon={RiFileList3Line} label={t('orders')} active={pathname === '/my-orders'} />
+
+              <DrawerSection sectionKey="notifications" Icon={FiBell} label={t('notifications')} badge={unreadBadge} open={section === 'notifications'} onToggle={toggleSection}>
+                <div className="nav-scroll max-h-72 overflow-y-auto">
+                  <NotificationList notifications={notifications} loading={loadingNotifs} onDelete={onDeleteNotification} t={t} />
+                </div>
+              </DrawerSection>
+
+              {showCategories && (
+                <DrawerSection sectionKey="categories" Icon={RiApps2Line} label={t('allCategories')} open={section === 'categories'} onToggle={toggleSection}>
+                  <nav aria-label={t('categories')} className="nav-scroll max-h-64 overflow-y-auto p-1.5">
+                    {loadingCats ? (
+                      <div className="space-y-1">
+                        {SKELETON_LIST.map((i) => <span key={i} className="block h-10 animate-pulse rounded-lg bg-[color:var(--dw-hv)] motion-reduce:animate-none" />)}
+                      </div>
+                    ) : (
+                      <ul className="space-y-0.5">
+                        {categories.map((c) => {
+                          const active = activeId === c.id;
+                          return (
+                            <li key={c.id}>
+                              <Link
+                                to={categoryRoute(c.id)}
+                                aria-current={active ? 'page' : undefined}
+                                className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors duration-150 hover:bg-[color:var(--dw-hv)] ${FOCUS} ${active ? 'bg-[color:var(--dw-hv)] font-extrabold' : 'font-semibold'}`}
+                              >
+                                <CategoryIcon name={c.name} size={17} />
+                                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </nav>
+                </DrawerSection>
+              )}
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Link to="/login" className={`inline-flex min-h-11 items-center justify-center rounded-xl bg-[color:var(--dw-it)] px-3 text-sm font-bold text-[color:var(--dw-fg)] transition-colors duration-150 hover:bg-[color:var(--dw-hv)] ${FOCUS}`}>{t('login')}</Link>
+              <Link to="/signup" className={`inline-flex min-h-11 items-center justify-center rounded-xl bg-[color:var(--dw-it)] px-3 text-sm font-bold text-[color:var(--dw-fg)] transition-colors duration-150 hover:bg-[color:var(--dw-hv)] ${FOCUS}`}>{t('signup')}</Link>
+            </div>
+          )}
+
+          <div className={`${DRAWER_BOX} space-y-2 p-3`}>
+            <p className="flex items-center gap-2 text-xs font-extrabold text-[color:var(--dw-mu)]">
+              <FiGlobe aria-hidden="true" size={15} />
+              {t('language')}
+            </p>
+            <DrawerLanguage language={language} onChange={onLanguage} label={t('language')} />
+          </div>
+
+          <div className={DRAWER_BOX}>
+            <DrawerThemeRow darkMode={darkMode} onToggle={onToggleTheme} label={t('darkMode')} />
+          </div>
+        </div>
+
+        {isAuthenticated && (
+          <div className="flex-none border-t border-[color:var(--dw-ln)] bg-[color:var(--dw-bg)] p-3">
+            <button type="button" onClick={onLogout} disabled={loggingOut} aria-busy={loggingOut} className={DRAWER_ROW}>
+              <RiLogoutBoxRLine aria-hidden="true" size={20} className="flex-none" />
+              <span className="min-w-0 flex-1 truncate">{t('logout')}</span>
+            </button>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+});
+
 const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -734,6 +969,7 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
   const language = useAppLanguage();
   const isDesktop = useIsDesktop();
   const dir = languageDirection(language);
+  const drawerId = useId();
   const t = useCallback((key) => getNavbarTranslation(language, key), [language]);
 
   const token = useAuthStore((s) => s.accessToken);
@@ -744,19 +980,31 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
   const count = Math.max(0, Math.trunc(Number(cartCount)) || 0);
 
   const notifRef = useRef(null);
+  const menuBtnRef = useRef(null);
   const prevPathRef = useRef(location.pathname);
   const loggingOutRef = useRef(false);
 
   const [showNotifications, setShowNotifications] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [pickedId, setPickedId] = useState(readPickedAddress);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const closeNotifications = useCallback(() => setShowNotifications(false), []);
   useDismiss(showNotifications, closeNotifications, notifRef);
 
+  const openMenu = useCallback(() => setMenuOpen(true), []);
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    menuBtnRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     setShowNotifications(false);
   }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname, location.search, isDesktop]);
 
   useEffect(() => {
     if (prevPathRef.current === '/account' && location.pathname !== '/account') {
@@ -782,6 +1030,7 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
     qc.clear();
     setPickedId(null);
     setShowNotifications(false);
+    setMenuOpen(false);
     toast.success(t('loggedOut'));
     navigate('/login', { replace: true });
     loggingOutRef.current = false;
@@ -875,6 +1124,7 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
     [isAuthenticated, t],
   );
   const barItems = useMemo(() => navItems.filter((i) => i.key !== 'account'), [navItems]);
+  const tabItems = isAuthenticated ? barItems : navItems;
 
   const tone = darkMode ? 'nv nv-dark' : 'nv';
   const font = language === 'ar' ? 'font-cairo' : 'nv-poppins';
@@ -882,6 +1132,7 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
   const notificationsLabel = t('notifications');
   const unreadLabel = t('unread');
   const bellLabel = hasUnread ? `${notificationsLabel} (${unreadCount} ${unreadLabel})` : notificationsLabel;
+  const menuLabel = hasUnread ? `${t('openMenu')} (${unreadCount} ${unreadLabel})` : t('openMenu');
   const activeCat = useMemo(() => {
     const m = CATEGORY_PATH.exec(location.pathname);
     if (!m) return '';
@@ -983,34 +1234,53 @@ const NavbarContent = ({ cartCount = 0, darkMode, toggleDarkMode }) => {
       ) : (
         <>
           <header dir={dir} className={`${tone} ${font} absolute inset-x-0 top-0 z-50 border-b-[3px] border-[color:var(--ln)]`}>
-            <div className={`relative ${BAR_BG} text-[color:var(--bt)]`} ref={notifRef}>
+            <div className={`${BAR_BG} text-[color:var(--bt)]`}>
               <div className="flex h-14 items-center justify-between gap-1 px-3">
                 <Link to="/" aria-label="Tech & Restore – home" className={LOGO_LINK}>
                   <Logo heightClass="h-8" />
                 </Link>
                 <div className="flex items-center gap-0.5">
-                  {isAuthenticated && (
-                    <>
-                      {bell}
-                      {cart}
-                    </>
-                  )}
-                  {langMenu}
-                  {themeToggle}
-                  {isAuthenticated && logoutButton}
+                  {isAuthenticated && cart}
+                  <MenuButton
+                    innerRef={menuBtnRef}
+                    onClick={openMenu}
+                    label={menuLabel}
+                    expanded={menuOpen}
+                    controls={drawerId}
+                    hasUnread={isAuthenticated && hasUnread}
+                  />
                 </div>
               </div>
-              {showNotifications && <NotifPanel className="absolute inset-x-3 top-full mt-2" {...panelProps} />}
             </div>
-
-            {hasCategoryBar && (
-              <nav aria-label={t('categories')} className={`nv-hide flex items-center gap-1 overflow-x-auto border-t-2 border-[color:var(--ln)] nv-pat-2 px-2 py-1.5 text-[color:var(--bt)]`}>
-                <CategoryLinks categories={categories} loading={loadingCats} activeId={activeCat} />
-              </nav>
-            )}
           </header>
 
-          <MobileTabs items={navItems} dir={dir} tone={tone} font={font} label={t('primaryNav')} />
+          {menuOpen && (
+            <MobileDrawer
+              id={drawerId}
+              dir={dir}
+              tone={tone}
+              font={font}
+              isAuthenticated={isAuthenticated}
+              language={language}
+              darkMode={darkMode}
+              loggingOut={loggingOut}
+              unread={unreadCount}
+              notifications={notifications}
+              loadingNotifs={loadingNotifs}
+              showCategories={hasCategoryBar}
+              categories={categories}
+              loadingCats={loadingCats}
+              activeId={activeCat}
+              onClose={closeMenu}
+              onLanguage={changeLanguage}
+              onToggleTheme={toggleDarkMode}
+              onLogout={handleLogout}
+              onDeleteNotification={deleteNotification}
+              t={t}
+            />
+          )}
+
+          <MobileTabs items={tabItems} dir={dir} tone={tone} font={font} label={t('primaryNav')} />
         </>
       )}
     </>

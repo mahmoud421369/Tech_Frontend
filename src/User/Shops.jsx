@@ -9,7 +9,9 @@ import {
   FiShoppingBag, FiExternalLink, FiInfo, FiNavigation, FiMessageSquare, FiPackage, FiChevronDown,
   FiChevronLeft, FiChevronRight, FiSearch, FiHeart, FiPhone,
 } from 'react-icons/fi';
-import { RiStarFill, RiVerifiedBadgeLine, RiStoreLine } from 'react-icons/ri';
+import {
+  RiStarFill, RiVerifiedBadgeLine, RiStoreLine, RiShoppingBag3Fill, RiToolsFill,
+} from 'react-icons/ri';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -75,6 +77,12 @@ const RATING_STEPS = [4, 4.5, 4.8];
 const EMPTY_LIST = [];
 const LOGO_RETRIES = 3;
 const LOADED_MAX = 600;
+const ACTIVITY_SOURCES = { orders: '/api/users/orders', repairs: '/api/users/repair-request' };
+const ACTIVITY_DONE = { orders: 'DELIVERED', repairs: 'DEVICE_DELIVERED' };
+const ACTIVITY_PAGE_SIZE = 1000;
+const ACTIVITY_LIST_MAX = 5000;
+const ACTIVITY_KEY_MAX = 128;
+const ACTIVITY_ITEMS_MAX = 50;
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]';
 const PRESS = 'transition-[transform,box-shadow,background-color,color,border-color] duration-150 active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none';
@@ -130,6 +138,7 @@ const SHOPS_TRANSLATIONS = {
 const EXTRA = {
   en: {
     reviewOne: 'review', reviewMany: 'reviews', productOne: 'product', productMany: 'products',
+    statOrders: 'Orders', statRepairs: 'Repairs', shopActivity: 'Shop activity',
     noAddress: 'No address listed',
     save: 'Save shop', saved: 'Saved', savedOnly: 'Saved only', directionsTo: 'Directions to', yourLocation: 'Your location',
     locating: 'Finding your location', locationDenied: 'We could not get your location. The shop is shown on the map.',
@@ -142,6 +151,7 @@ const EXTRA = {
   },
   ar: {
     reviewOne: 'تقييم', reviewMany: 'تقييمات', productOne: 'منتج', productMany: 'منتجات',
+    statOrders: 'الطلبات', statRepairs: 'الإصلاحات', shopActivity: 'نشاط المتجر',
     noAddress: 'لا يوجد عنوان مسجل',
     save: 'حفظ المتجر', saved: 'تم الحفظ', savedOnly: 'المحفوظة فقط', directionsTo: 'الاتجاهات إلى', yourLocation: 'موقعك',
     locating: 'جارٍ تحديد موقعك', locationDenied: 'تعذر تحديد موقعك. يظهر المتجر على الخريطة.',
@@ -154,6 +164,7 @@ const EXTRA = {
   },
   fr: {
     reviewOne: 'avis', reviewMany: 'avis', productOne: 'produit', productMany: 'produits',
+    statOrders: 'Commandes', statRepairs: 'Réparations', shopActivity: 'Activité de la boutique',
     noAddress: 'Aucune adresse indiquée',
     save: 'Enregistrer', saved: 'Enregistré', savedOnly: 'Enregistrées uniquement', directionsTo: 'Itinéraire vers', yourLocation: 'Votre position',
     locating: 'Localisation en cours', locationDenied: 'Position introuvable. La boutique est affichée sur la carte.',
@@ -177,6 +188,11 @@ const clean = (v, max = 200) => (typeof v === 'string'
   : '');
 
 const stripControl = (v) => v.replace(/[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, '');
+
+const fold = (s) => String(s ?? '')
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '')
+  .toLowerCase();
 
 const telHref = (phone) => {
   const digits = String(phone || '').replace(/[^\d+]/g, '').slice(0, 20);
@@ -499,10 +515,99 @@ const toCount = (...vals) => {
   return 0;
 };
 
+const optCount = (...vals) => {
+  for (const v of vals) {
+    if (v === undefined || v === null || v === '') continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+  }
+  return null;
+};
+
 const shopFallback = (s) => ({
   reviews: toCount(s.reviewCount, s.reviewsCount, s.totalReviews, s.numReviews, s.ratingCount, s.reviews?.length),
   products: toCount(s.productCount, s.productsCount, s.totalProducts, s.numProducts, s.products?.length),
 });
+
+const shopActivityDirect = (s) => ({
+  orders: optCount(s.completedOrders, s.completedOrdersCount, s.ordersCompleted),
+  repairs: optCount(s.completedRepairs, s.completedRepairsCount, s.repairsCompleted),
+});
+
+const activityNameKey = (v) => {
+  const k = fold(clean(v, 120)).trim();
+  return k ? `n:${k}` : '';
+};
+
+const activityKeysOf = (entity) => {
+  const keys = new Set();
+  const add = (id, name) => {
+    const sid = safeId(id);
+    if (sid) keys.add(`i:${sid}`);
+    else {
+      const nk = activityNameKey(name);
+      if (nk) keys.add(nk);
+    }
+  };
+  add(entity.shopId ?? entity.shop?.id, entity.shopName ?? entity.shop?.name);
+  if (Array.isArray(entity.orderItems)) {
+    const items = entity.orderItems.length > ACTIVITY_ITEMS_MAX ? entity.orderItems.slice(0, ACTIVITY_ITEMS_MAX) : entity.orderItems;
+    for (const it of items) {
+      if (it && typeof it === 'object') add(it.shopId ?? it.shop?.id, it.shopName ?? it.shop?.name);
+    }
+  }
+  return keys;
+};
+
+const tallyActivity = (list, doneStatus) => {
+  if (!Array.isArray(list)) return null;
+  const map = new Map();
+  const capped = list.length > ACTIVITY_LIST_MAX ? list.slice(0, ACTIVITY_LIST_MAX) : list;
+  for (const x of capped) {
+    if (!x || typeof x !== 'object' || String(x.status || '').toUpperCase() !== doneStatus) continue;
+    for (const k of activityKeysOf(x)) {
+      if (k.length <= ACTIVITY_KEY_MAX) map.set(k, (map.get(k) || 0) + 1);
+    }
+  }
+  return map;
+};
+
+const fetchActivityList = async (path, signal) => {
+  try {
+    const res = await api.get(path, { params: { page: 0, size: ACTIVITY_PAGE_SIZE }, signal });
+    const raw = res.data?.content ?? res.data;
+    return Array.isArray(raw) ? raw : null;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return null;
+  }
+};
+
+const fetchActivityStats = async (signal) => {
+  const [orders, repairs] = await Promise.all([
+    fetchActivityList(ACTIVITY_SOURCES.orders, signal),
+    fetchActivityList(ACTIVITY_SOURCES.repairs, signal),
+  ]);
+  return {
+    orders: tallyActivity(orders, ACTIVITY_DONE.orders),
+    repairs: tallyActivity(repairs, ACTIVITY_DONE.repairs),
+  };
+};
+
+const activityOf = (direct, map, shop, key) => {
+  if (direct[key] != null) return direct[key];
+  const m = map?.[key];
+  if (!m) return null;
+  return m.get(`i:${shop.id}`) ?? m.get(activityNameKey(shop.name)) ?? 0;
+};
+
+const NUMBER_LOCALE = { en: 'en', fr: 'fr', ar: 'ar-EG' };
+const numFormats = {};
+const formatStat = (language, value) => {
+  const locale = NUMBER_LOCALE[language] || 'en';
+  const fmt = (numFormats[locale] ||= new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }));
+  return value > 0 ? `${fmt.format(value)}+` : fmt.format(0);
+};
 
 const countOf = (data) => {
   const total = Number(data?.totalElements);
@@ -530,6 +635,24 @@ const useShopCounts = (shop) => {
     products: products.data ?? (products.isError ? fb.products : fb.products > 0 ? fb.products : null),
     reviews: reviews.data ?? (reviews.isError ? fb.reviews : fb.reviews > 0 ? fb.reviews : null),
   };
+};
+
+const useShopActivity = (shop) => {
+  const direct = useMemo(() => shopActivityDirect(shop), [shop]);
+  const needsFetch = direct.orders == null || direct.repairs == null;
+  const q = useQuery({
+    queryKey: ['shopsActivityStats'],
+    queryFn: ({ signal }) => fetchActivityStats(signal),
+    enabled: needsFetch,
+    staleTime: STATS_STALE,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  return useMemo(() => ({
+    orders: activityOf(direct, q.data, shop, 'orders'),
+    repairs: activityOf(direct, q.data, shop, 'repairs'),
+    loading: needsFetch && q.isLoading,
+  }), [direct, q.data, q.isLoading, needsFetch, shop]);
 };
 
 const useShopLogo = (shop, eager = false) => {
@@ -619,6 +742,11 @@ const ROLE_SECTIONS = [
   { role: 'REPAIRER', title: 'repairSectionTitle', sub: 'repairSectionSub' },
   { role: 'SELLER', title: 'sellSectionTitle', sub: 'sellSectionSub' },
 ];
+
+const ACTIVITY_ITEMS = Object.freeze([
+  { key: 'statOrders', field: 'orders', Icon: RiShoppingBag3Fill, bg: 'bg-[#39ff88]' },
+  { key: 'statRepairs', field: 'repairs', Icon: RiToolsFill, bg: 'bg-[#fbbf24]' },
+]);
 
 const SK = 'sh-sk rounded-lg bg-[color:var(--bd)]';
 const Sk = ({ className = '' }) => <div aria-hidden="true" className={`${SK} ${className}`} />;
@@ -1272,7 +1400,7 @@ const FilterPanel = memo((p) => {
           {RATING_STEPS.map((v) => (
             <FilterOption
               key={v} radio active={minRating === v} onClick={() => setMinRating(v)}
-              label={<span className="inline-flex items-center gap-1.5">{STAR}<span dir="ltr">{v}+</span> {t('stars')}</span>}
+              label={<span className="inline-flex items-center gap-1.5"><RiStarFill aria-hidden="true" className="h-3.5 w-3.5 text-amber-400" /><span dir="ltr">{v}+</span> {t('stars')}</span>}
             />
           ))}
         </div>
@@ -1421,6 +1549,35 @@ const ShopStats = memo(({ shop, t }) => {
   );
 });
 
+const ShopActivity = memo(({ shop, t, language }) => {
+  const activity = useShopActivity(shop);
+  return (
+    <dl aria-label={t('shopActivity')} className="grid grid-cols-2 gap-3">
+      {ACTIVITY_ITEMS.map(({ key, field, Icon, bg }) => {
+        const value = activity[field];
+        return (
+          <div key={key} className="flex min-w-0 items-center gap-3 rounded-2xl border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
+            <span
+              aria-hidden="true"
+              className={`grid h-10 w-10 flex-none place-items-center rounded-full border-[3px] border-black text-emerald-950 ${SHADOW(2)} ${bg}`}
+            >
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="flex min-w-0 flex-col-reverse gap-1">
+              <dt className="truncate text-xs font-semibold text-[color:var(--mu)]">{t(key)}</dt>
+              <dd dir="ltr" className="text-base font-extrabold leading-none tabular-nums">
+                {value == null && activity.loading
+                  ? <span aria-hidden="true" className={`${SK} inline-block h-4 w-8 align-middle`} />
+                  : value == null ? '—' : formatStat(language, value)}
+              </dd>
+            </div>
+          </div>
+        );
+      })}
+    </dl>
+  );
+});
+
 const DirectionsModal = memo(({ shop, onClose, t }) => {
   const isMobile = useIsMobile();
   const [leaving, close] = useLeave(onClose);
@@ -1501,7 +1658,7 @@ const DirectionsModal = memo(({ shop, onClose, t }) => {
   );
 });
 
-const ShopDetailsModal = memo(({ shop, onClose, onOpen, onDirections, t }) => {
+const ShopDetailsModal = memo(({ shop, onClose, onOpen, onDirections, t, language }) => {
   const [leaving, close] = useLeave(onClose);
   const role = getShopRole(shop);
   const caps = capabilitiesFor(role);
@@ -1544,6 +1701,8 @@ const ShopDetailsModal = memo(({ shop, onClose, onOpen, onDirections, t }) => {
             </p>
             <div className="mt-3"><ShopStats shop={shop} t={t} /></div>
           </div>
+
+          <ShopActivity shop={shop} t={t} language={language} />
 
           <section>
             <h3 className="mb-2 text-sm font-extrabold">{t('about')}</h3>
@@ -1949,7 +2108,7 @@ const ShopsContent = memo(({ darkMode }) => {
         )}
 
         {detailsShop && (
-          <ShopDetailsModal key={detailsShop.id} shop={detailsShop} onClose={closeDetails} onOpen={openFromModal} onDirections={directionsFromModal} t={t} />
+          <ShopDetailsModal key={detailsShop.id} shop={detailsShop} onClose={closeDetails} onOpen={openFromModal} onDirections={directionsFromModal} t={t} language={language} />
         )}
 
         {directionsShop && (

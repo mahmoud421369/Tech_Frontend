@@ -8,7 +8,7 @@ import {
   FiShield, FiTruck, FiRefreshCw, FiTag, FiPackage, FiAward, FiExternalLink, FiArrowUp,
   FiCalendar, FiClock, FiHeart, FiCornerDownRight, FiPlus, FiMapPin, FiPhone, FiAlertCircle, FiShoppingBag, FiPercent, FiImage,
 } from "react-icons/fi";
-import { RiStarFill, RiVerifiedBadgeLine } from "react-icons/ri";
+import { RiStarFill, RiVerifiedBadgeLine, RiShoppingBag3Fill, RiToolsFill } from "react-icons/ri";
 import { LazyMotion, MotionConfig, domAnimation, m, AnimatePresence } from "framer-motion";
 import { useQuery, useQueryClient, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@fontsource/poppins/latin-400.css";
@@ -72,6 +72,14 @@ const MAX_PRECONNECT = 3;
 const LOGO_RETRIES = 3;
 const LOGO_LOADED_MAX = 200;
 const EMPTY_LIST = [];
+const ACTIVITY_SOURCES = { orders: "/api/users/orders", repairs: "/api/users/repair-request" };
+const ACTIVITY_DONE = { orders: "DELIVERED", repairs: "DEVICE_DELIVERED" };
+const ACTIVITY_PAGE_SIZE = 1000;
+const ACTIVITY_LIST_MAX = 5000;
+const ACTIVITY_KEY_MAX = 128;
+const ACTIVITY_ITEMS_MAX = 50;
+const ACTIVITY_STALE = 5 * 60 * 1000;
+const ACTIVITY_ID_RE = /^[\w-]{1,64}$/;
 
 const PG_CSS = `
 @font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
@@ -112,6 +120,11 @@ const PG_CSS = `
 @keyframes pgHeart{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
 .pg-float{animation:pgFloat 4.5s ease-in-out infinite}
 @keyframes pgFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-3px,0)}}
+.pg-bob{animation:pgBob 5.5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.pg-bob-b{animation:pgBob 6.5s ease-in-out -2s infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pgBob{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7px,0)}}
+.pg-twinkle{animation:pgTwinkle 2.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pgTwinkle{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
 .pg-dots{background-image:radial-gradient(rgba(5,46,30,.09) 1.2px,transparent 1.5px);background-size:14px 14px}
 .pg-rv{opacity:0;transform:translate3d(0,24px,0);transition:opacity .65s cubic-bezier(.22,1,.36,1),transform .65s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
 .pg-rv[data-shown="1"]{opacity:1;transform:none;will-change:auto}
@@ -143,16 +156,22 @@ const PG_CSS = `
 .pg-tk-on{background:#059669}
 .pg-tk-off{background:#4b5563}
 .pg-ul{text-decoration:underline;text-decoration-color:var(--neon);text-decoration-thickness:4px;text-underline-offset:5px;text-decoration-skip-ink:none}
-@media (prefers-reduced-motion:reduce){.pg-sk::after,.pg-rise,.pg-hero-in,.pg-pop,.pg-fade,.pg-heart,.pg-blurword,.pg-float{animation:none}.pg-rv{opacity:1;transform:none;transition:none;will-change:auto}.pg-ticket{transition:none}.pg-progress{display:none}}
+@media (prefers-reduced-motion:reduce){.pg-sk::after,.pg-rise,.pg-hero-in,.pg-pop,.pg-fade,.pg-heart,.pg-blurword,.pg-float,.pg-bob,.pg-bob-b,.pg-twinkle{animation:none}.pg-rv{opacity:1;transform:none;transition:none;will-change:auto}.pg-ticket{transition:none}.pg-progress{display:none}}
 `;
 
 let stylesInjected = false;
 const injectStyles = () => {
   if (stylesInjected || typeof document === "undefined") return;
-  if (document.getElementById("shop-page-styles")) { stylesInjected = true; return; }
+  const css = `${UI3D_CSS}${EXTRAS_CSS}${PG_CSS}`;
+  const existing = document.getElementById("shop-page-styles");
+  if (existing) {
+    if (existing.textContent !== css) existing.textContent = css;
+    stylesInjected = true;
+    return;
+  }
   const tag = document.createElement("style");
   tag.id = "shop-page-styles";
-  tag.textContent = `${UI3D_CSS}${EXTRAS_CSS}${PG_CSS}`;
+  tag.textContent = css;
   document.head.appendChild(tag);
   stylesInjected = true;
 };
@@ -281,6 +300,7 @@ const OFFER_TRANSLATIONS = {
 const EXTRA = {
   en: {
     crumbHome: "Home", crumbBreadcrumb: "Breadcrumb", shopBadge: "Shop profile",
+    statOrders: "Orders", statRepairs: "Repairs",
     prevPage: "Previous page", nextPage: "Next page", pageN: "Page {n}", pagination: "Pagination", productsPagination: "Products pagination",
     productDetails: "Details", imageUnavailable: "Image unavailable", noAddress: "No address listed",
     addressLabel: "Address", phoneLabel: "Phone", shopReply: "Shop reply",
@@ -296,6 +316,7 @@ const EXTRA = {
   },
   ar: {
     crumbHome: "الرئيسية", crumbBreadcrumb: "مسار التنقل", shopBadge: "ملف المتجر",
+    statOrders: "الطلبات", statRepairs: "الإصلاحات",
     prevPage: "الصفحة السابقة", nextPage: "الصفحة التالية", pageN: "صفحة {n}", pagination: "التنقل بين الصفحات", productsPagination: "التنقل بين صفحات المنتجات",
     productDetails: "التفاصيل", imageUnavailable: "الصورة غير متاحة", noAddress: "لا يوجد عنوان مسجل",
     addressLabel: "العنوان", phoneLabel: "الهاتف", shopReply: "رد المتجر",
@@ -311,6 +332,7 @@ const EXTRA = {
   },
   fr: {
     crumbHome: "Accueil", crumbBreadcrumb: "Fil d'Ariane", shopBadge: "Profil de la boutique",
+    statOrders: "Commandes", statRepairs: "Réparations",
     prevPage: "Page précédente", nextPage: "Page suivante", pageN: "Page {n}", pagination: "Pagination", productsPagination: "Pagination des produits",
     productDetails: "Détails", imageUnavailable: "Image indisponible", noAddress: "Aucune adresse indiquée",
     addressLabel: "Adresse", phoneLabel: "Téléphone", shopReply: "Réponse de la boutique",
@@ -497,6 +519,118 @@ const normalizeProduct = (p) => {
     _cat: p.categoryName || p.category || "",
     _ts: Date.parse(p.createdAt) || 0,
   };
+};
+
+const fold = (s) => String(s ?? "")
+  .normalize("NFKD")
+  .replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, "")
+  .toLowerCase();
+
+const optCount = (...vals) => {
+  for (const v of vals) {
+    if (v === undefined || v === null || v === "") continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+  }
+  return null;
+};
+
+const shopActivityDirect = (s) => ({
+  orders: optCount(s?.completedOrders, s?.completedOrdersCount, s?.ordersCompleted),
+  repairs: optCount(s?.completedRepairs, s?.completedRepairsCount, s?.repairsCompleted),
+});
+
+const activityId = (id) => {
+  if (typeof id !== "string" && typeof id !== "number") return "";
+  const s = String(id);
+  return ACTIVITY_ID_RE.test(s) ? s : "";
+};
+
+const activityNameKey = (v) => {
+  const k = fold(clean(v, 120)).trim();
+  return k ? `n:${k}` : "";
+};
+
+const activityKeysOf = (entity) => {
+  const keys = new Set();
+  const add = (id, name) => {
+    const sid = activityId(id);
+    if (sid) keys.add(`i:${sid}`);
+    else {
+      const nk = activityNameKey(name);
+      if (nk) keys.add(nk);
+    }
+  };
+  add(entity.shopId ?? entity.shop?.id, entity.shopName ?? entity.shop?.name);
+  if (Array.isArray(entity.orderItems)) {
+    const items = entity.orderItems.length > ACTIVITY_ITEMS_MAX ? entity.orderItems.slice(0, ACTIVITY_ITEMS_MAX) : entity.orderItems;
+    for (const it of items) {
+      if (it && typeof it === "object") add(it.shopId ?? it.shop?.id, it.shopName ?? it.shop?.name);
+    }
+  }
+  return keys;
+};
+
+const tallyActivity = (list, doneStatus) => {
+  if (!Array.isArray(list)) return null;
+  const map = new Map();
+  const capped = list.length > ACTIVITY_LIST_MAX ? list.slice(0, ACTIVITY_LIST_MAX) : list;
+  for (const x of capped) {
+    if (!x || typeof x !== "object" || String(x.status || "").toUpperCase() !== doneStatus) continue;
+    for (const k of activityKeysOf(x)) {
+      if (k.length <= ACTIVITY_KEY_MAX) map.set(k, (map.get(k) || 0) + 1);
+    }
+  }
+  return map;
+};
+
+const fetchActivityList = async (path, signal) => {
+  try {
+    const res = await api.get(path, { params: { page: 0, size: ACTIVITY_PAGE_SIZE }, signal });
+    const raw = res.data?.content ?? res.data;
+    return Array.isArray(raw) ? raw : null;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return null;
+  }
+};
+
+const fetchActivityStats = async (signal) => {
+  const [orders, repairs] = await Promise.all([
+    fetchActivityList(ACTIVITY_SOURCES.orders, signal),
+    fetchActivityList(ACTIVITY_SOURCES.repairs, signal),
+  ]);
+  return {
+    orders: tallyActivity(orders, ACTIVITY_DONE.orders),
+    repairs: tallyActivity(repairs, ACTIVITY_DONE.repairs),
+  };
+};
+
+const activityOf = (direct, map, shop, key) => {
+  if (direct[key] != null) return direct[key];
+  const m = map?.[key];
+  if (!m) return null;
+  return m.get(`i:${shop.id}`) ?? m.get(activityNameKey(shop.name)) ?? 0;
+};
+
+const formatStat = (value) => (value > 0 ? `${COMPACT_FORMAT.format(value)}+` : COMPACT_FORMAT.format(0));
+
+const useShopActivity = (shop, enabled, userKey) => {
+  const direct = useMemo(() => shopActivityDirect(shop), [shop]);
+  const needsFetch = !!shop && (direct.orders == null || direct.repairs == null);
+  const q = useQuery({
+    queryKey: ["shopsActivityStats", userKey],
+    queryFn: ({ signal }) => fetchActivityStats(signal),
+    enabled: enabled && needsFetch,
+    staleTime: ACTIVITY_STALE,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  return useMemo(() => ({
+    orders: shop ? activityOf(direct, q.data, shop, "orders") : null,
+    repairs: shop ? activityOf(direct, q.data, shop, "repairs") : null,
+    loading: needsFetch && q.isLoading,
+  }), [direct, q.data, q.isLoading, needsFetch, shop]);
 };
 
 const originsOf = (srcs) => {
@@ -992,6 +1126,121 @@ const ProductPlaceholder = memo(({ name, label }) => (
   </div>
 ));
 
+const ART_STAR = "M0 -9 L2.6 -3 L9 -2.6 L4.2 1.6 L5.6 8 L0 4.6 L-5.6 8 L-4.2 1.6 L-9 -2.6 L-2.6 -3 Z";
+const ART_SPARK = "M0 -8 L2.2 -2.2 L8 0 L2.2 2.2 L0 8 L-2.2 2.2 L-8 0 L-2.2 -2.2 Z";
+
+const EmptyArt = memo(({ kind = "products", className = "" }) => {
+  const uid = useId().replace(/:/g, "");
+  const gid = (n) => `${uid}-${n}`;
+  const ref = (n) => `url(#${gid(n)})`;
+  return (
+    <svg viewBox="0 0 280 210" role="presentation" aria-hidden="true" focusable="false" className={`pointer-events-none select-none ${className}`}>
+      <defs>
+        <radialGradient id={gid("glow")} cx="50%" cy="50%" r="50%">
+          <stop offset="0" stopColor="#39ff88" stopOpacity=".34" />
+          <stop offset="1" stopColor="#39ff88" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={gid("brand")} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#6ee7b7" />
+          <stop offset="1" stopColor="#059669" />
+        </linearGradient>
+        <linearGradient id={gid("amber")} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fde68a" />
+          <stop offset="1" stopColor="#f59e0b" />
+        </linearGradient>
+        <linearGradient id={gid("glass")} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" stopOpacity=".16" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        <filter id={gid("shadow")} x="-30%" y="-30%" width="160%" height="170%">
+          <feDropShadow dx="0" dy="12" stdDeviation="10" floodColor="#052e1e" floodOpacity=".2" />
+        </filter>
+        <filter id={gid("soft")} x="-30%" y="-30%" width="160%" height="170%">
+          <feDropShadow dx="0" dy="6" stdDeviation="5" floodColor="#052e1e" floodOpacity=".16" />
+        </filter>
+      </defs>
+
+      <circle cx="140" cy="102" r="92" fill={ref("glow")} />
+      <circle cx="140" cy="102" r="84" fill="none" stroke="var(--bd)" strokeWidth="2" strokeDasharray="2 9" strokeLinecap="round" />
+      <ellipse cx="140" cy="190" rx="86" ry="9" fill="#052e1e" opacity=".1" />
+
+      {kind === "reviews" ? (
+        <>
+          <g className="pg-bob-b">
+            <g transform="translate(40 52) rotate(-8)" filter={`url(#${gid("soft")})`}>
+              <rect width="64" height="42" rx="14" fill="var(--sf)" stroke="var(--bd)" strokeWidth="2" />
+              <rect x="12" y="13" width="30" height="6" rx="3" fill="var(--tx)" opacity=".22" />
+              <rect x="12" y="25" width="20" height="6" rx="3" fill="var(--tx)" opacity=".12" />
+            </g>
+          </g>
+
+          <g filter={`url(#${gid("shadow")})`}>
+            <path d="M74 54 H206 a22 22 0 0 1 22 22 V120 a22 22 0 0 1 -22 22 H150 L122 166 V142 H74 a22 22 0 0 1 -22 -22 V76 a22 22 0 0 1 22 -22 Z" fill="var(--sf)" stroke="var(--bd)" strokeWidth="2" />
+          </g>
+          <path d="M74 54 H206 a22 22 0 0 1 22 22 V92 H52 V76 a22 22 0 0 1 22 -22 Z" fill={ref("glass")} />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <g key={i} transform={`translate(${92 + i * 24} 84) scale(1.35)`}>
+              <path d={ART_STAR} fill={i < 3 ? ref("amber") : "var(--bd)"} />
+            </g>
+          ))}
+          <rect x="72" y="106" width="108" height="7" rx="3.5" fill="var(--tx)" opacity=".2" />
+          <rect x="72" y="120" width="72" height="7" rx="3.5" fill="var(--tx)" opacity=".1" />
+
+          <g className="pg-bob">
+            <g transform="translate(206 140)" filter={`url(#${gid("soft")})`}>
+              <circle r="22" fill={ref("brand")} />
+              <path d="M-9 1 L-3 7 L10 -6" fill="none" stroke="#ffffff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          </g>
+          <g className="pg-bob-b">
+            <g transform="translate(60 148)" filter={`url(#${gid("soft")})`}>
+              <circle r="15" fill="var(--sf)" stroke="var(--bd)" strokeWidth="2" />
+              <circle cy="-3" r="5" fill="var(--tx)" opacity=".28" />
+              <path d="M-8 9 a8 7 0 0 1 16 0 Z" fill="var(--tx)" opacity=".28" />
+            </g>
+          </g>
+        </>
+      ) : (
+        <>
+          <g className="pg-bob-b">
+            <g transform="translate(34 60) rotate(-9)" filter={`url(#${gid("soft")})`}>
+              <rect width="62" height="46" rx="14" fill="var(--sf)" stroke="var(--bd)" strokeWidth="2" />
+              <circle cx="20" cy="23" r="9" fill={ref("amber")} />
+              <rect x="34" y="17" width="20" height="6" rx="3" fill="var(--tx)" opacity=".22" />
+              <rect x="34" y="28" width="13" height="5" rx="2.5" fill="var(--tx)" opacity=".12" />
+            </g>
+          </g>
+
+          <g filter={`url(#${gid("shadow")})`}>
+            <rect x="78" y="40" width="132" height="116" rx="24" fill="var(--sf)" stroke="var(--bd)" strokeWidth="2" />
+          </g>
+          <rect x="78" y="40" width="132" height="48" rx="24" fill={ref("glass")} />
+          <rect x="92" y="54" width="104" height="52" rx="14" fill={ref("brand")} opacity=".16" />
+          <path d="M98 100 L122 76 L140 94 L156 80 L190 100 Z" fill={ref("brand")} opacity=".7" />
+          <circle cx="172" cy="68" r="7" fill={ref("amber")} />
+          <rect x="92" y="118" width="70" height="8" rx="4" fill="var(--tx)" opacity=".2" />
+          <rect x="92" y="133" width="44" height="7" rx="3.5" fill="var(--tx)" opacity=".1" />
+          <rect x="160" y="130" width="36" height="16" rx="8" fill="none" stroke="#059669" strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" />
+          <path d="M178 134 v8 M174 138 h8" stroke="#059669" strokeWidth="2.4" strokeLinecap="round" />
+
+          <g className="pg-bob">
+            <g transform="translate(204 140)" filter={`url(#${gid("soft")})`}>
+              <circle r="24" fill="var(--sf)" stroke={ref("brand")} strokeWidth="6" />
+              <path d="M17 17 L34 34" stroke={ref("brand")} strokeWidth="8" strokeLinecap="round" />
+              <path d="M-10 -2 a11 11 0 0 1 8 -8" fill="none" stroke="#39ff88" strokeWidth="3" strokeLinecap="round" />
+            </g>
+          </g>
+        </>
+      )}
+
+      <g className="pg-twinkle"><path d={ART_SPARK} transform="translate(232 44) scale(1.2)" fill="#39ff88" /></g>
+      <g className="pg-twinkle" style={{ animationDelay: "-1.2s" }}><path d={ART_SPARK} transform="translate(44 36)" fill="#6ee7b7" /></g>
+      <circle cx="248" cy="104" r="3.5" fill="#fbbf24" opacity=".8" />
+      <circle cx="26" cy="124" r="3" fill="#39ff88" opacity=".7" />
+    </svg>
+  );
+});
+
 const ContactTile = memo(({ icon: Icon, label, href, children }) => {
   const cls = `flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-start ${CHIP_SOFT}`;
   const body = (
@@ -1098,11 +1347,14 @@ const ShopHeader = memo(({ shop, logo, darkMode, title, stats, avgRating, review
             </button>
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-2 border-t-2 border-[color:var(--bd)] pt-4 text-center sm:gap-3">
-            {stats.map((s) => (
-              <div key={s.label} className={`min-w-0 rounded-2xl px-1 py-3 ${CHIP_SOFT}`}>
+          <div className="mt-5 grid grid-cols-6 gap-2 border-t-2 border-[color:var(--bd)] pt-4 text-center sm:gap-3 lg:grid-cols-5">
+            {stats.map((s, i) => (
+              <div key={s.label} className={`min-w-0 rounded-2xl px-1 py-3 ${i < 3 ? "col-span-2" : "col-span-3"} lg:col-span-1 ${CHIP_SOFT}`}>
                 <p className="text-xl font-extrabold tabular-nums sm:text-3xl" dir="ltr"><CountUp value={s.value} /></p>
-                <p className={`truncate px-1 text-[11px] font-bold uppercase sm:text-xs ${MUTED}`}>{s.label}</p>
+                <p className={`flex items-center justify-center gap-1 px-1 text-[11px] font-bold uppercase sm:text-xs ${MUTED}`}>
+                  {s.Icon && <s.Icon aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-[color:var(--acc)]" />}
+                  <span className="truncate">{s.label}</span>
+                </p>
               </div>
             ))}
           </div>
@@ -1781,7 +2033,7 @@ const OptionRow = memo(({ type, label, count, selected, onClick }) => (
   <button
     type="button" role={type === "check" ? "checkbox" : "radio"} aria-checked={selected} onClick={onClick}
     className={`flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border-2 px-3 text-start text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none ${FOCUS} ${
-      selected ? "border-black bg-[#39ff88] font-extrabold text-emerald-950" : "border-transparent hover:bg-[color:var(--sf2)]"
+      selected ? "border-black bg-[#39ff88] font-extrabold text-emerald-950" : "border-transparent hover:bg-[color:var(--sf)]"
     }`}
   >
     <span aria-hidden="true" className={`inline-flex h-4 w-4 flex-none items-center justify-center border-2 border-current ${type === "radio" ? "rounded-full" : "rounded-md"}`}>
@@ -1793,7 +2045,7 @@ const OptionRow = memo(({ type, label, count, selected, onClick }) => (
 ));
 
 const FilterBlock = memo(({ title, isOpen, onToggle, children }) => (
-  <section className="border-t-2 border-[color:var(--bd)] first:border-t-0">
+  <section className="mb-3 rounded-xl bg-[color:var(--sf2)] px-3 last:mb-0">
     <button type="button" onClick={onToggle} aria-expanded={isOpen} className={`flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-md py-3 text-start ${FOCUS}`}>
       <span className="min-w-0 flex-1 truncate text-sm font-extrabold">{title}</span>
       <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`} />
@@ -1904,7 +2156,7 @@ const FilterPanel = memo((p) => {
   const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3">
         <h3 className="flex min-w-0 items-center gap-2 text-base font-extrabold">
           <FiSliders aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${ACC}`} /> <span className="truncate">{t("filters")}</span>
         </h3>
@@ -2160,7 +2412,7 @@ const Pagination = memo(({ page, total, onChange, label, t }) => {
 const ChatCTABanner = memo(({ onOpenChat, t }) => (
   <Reveal as="section" aria-label={t("chatBannerTitle")} className="pg-lazy py-10 sm:py-14">
     <div className={WRAP}>
-      <div onMouseEnter={prefetchChatModal} className={`group relative flex flex-col items-center gap-5 overflow-hidden rounded-3xl border-[3px] border-black bg-gradient-to-br from-emerald-600 to-emerald-900 p-6 text-center text-white sm:flex-row sm:gap-8 sm:p-10 sm:text-start ${SHADOW(6)}`}>
+      <div onMouseEnter={prefetchChatModal} className={`group relative flex flex-col items-center gap-5 overflow-hidden rounded-3xl border-4 border-dotted border-[#39ff88] bg-gradient-to-br from-emerald-600 to-emerald-900 p-6 text-center text-white sm:flex-row sm:gap-8 sm:p-10 sm:text-start ${SHADOW(6)}`}>
         <span aria-hidden="true" className="pg-aurora">
           <span className="pg-blob pg-blob-a" />
           <span className="pg-blob pg-blob-b" />
@@ -2178,9 +2430,13 @@ const ChatCTABanner = memo(({ onOpenChat, t }) => (
   </Reveal>
 ));
 
-const EmptyState = memo(({ illustration, title, text, darkMode, children, compact = false }) => (
+const EmptyState = memo(({ illustration, art, title, text, darkMode, children, compact = false }) => (
   <div className={`pg-pop flex flex-col items-center px-4 text-center ${CARD} ${compact ? "py-10 sm:py-14" : "py-14 sm:py-20"}`}>
-    <IsoIllustration type={illustration} darkMode={darkMode} onGreen={false} className={`mx-auto mb-4 ${compact ? "h-32 w-32 sm:h-36 sm:w-36" : "h-32 w-32 sm:h-40 sm:w-40"}`} />
+    {art ? (
+      <EmptyArt kind={art} className={`mx-auto mb-4 h-40 w-auto max-w-full ${compact ? "sm:h-44" : "sm:h-52"}`} />
+    ) : (
+      <IsoIllustration type={illustration} darkMode={darkMode} onGreen={false} className={`mx-auto mb-4 ${compact ? "h-32 w-32 sm:h-36 sm:w-36" : "h-32 w-32 sm:h-40 sm:w-40"}`} />
+    )}
     <p className="mb-2 text-lg font-extrabold sm:text-2xl">{title}</p>
     {text && <p className={`mb-6 max-w-md text-sm font-medium sm:text-base ${MUTED}`}>{text}</p>}
     {children}
@@ -2331,6 +2587,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
 
   const logo = useMemo(() => rawLogoOf(shop) || "", [shop]);
   const shopTitle = useMemo(() => clean(shop?.name, 120), [shop?.name]);
+  const activity = useShopActivity(shop, isAuthenticated, userId ?? "anon");
 
   useEffect(() => {
     if (shopData && shopId) writeLogo(shopId, logo || null);
@@ -2643,7 +2900,9 @@ const ShopContent = ({ darkMode, addToCart }) => {
     { value: String(products.length), label: t("products") },
     { value: avgRating === "–" ? "–" : `${avgRating}★`, label: t("avgRating") },
     { value: String(reviews.length), label: reviewWord(reviews.length) },
-  ], [products.length, avgRating, reviews.length, reviewWord, t]);
+    { value: activity.orders == null ? "–" : formatStat(activity.orders), label: t("statOrders"), Icon: RiShoppingBag3Fill },
+    { value: activity.repairs == null ? "–" : formatStat(activity.repairs), label: t("statRepairs"), Icon: RiToolsFill },
+  ], [products.length, avgRating, reviews.length, reviewWord, activity.orders, activity.repairs, t]);
 
   const filterPanelProps = useMemo(() => (isSidebarOpen ? {
     t, conditionCounts, selectedConditions: conditions, toggleCondition, categoryOptions, selectedCategory, setSelectedCategory,
@@ -2788,7 +3047,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
                       )}
                     </>
                   ) : (
-                    <EmptyState illustration="shopEmpty" title={t("noProducts")} text={t("adjustFilters")} darkMode={darkMode}>
+                    <EmptyState art="products" title={t("noProducts")} text={t("adjustFilters")} darkMode={darkMode}>
                       {activeFiltersCount > 0 && <button type="button" onClick={clearFilters} className={`${BTN} ${BTN_ON}`}>{t("clearFilters")}</button>}
                     </EmptyState>
                   )}
@@ -2853,7 +3112,7 @@ const ShopContent = ({ darkMode, addToCart }) => {
                     ))}
                   </div>
                 ) : (
-                  <EmptyState compact illustration="shopReviews" title={t("noReviewsYet")} text={t("beFirstReview")} darkMode={darkMode} />
+                  <EmptyState compact art="reviews" title={t("noReviewsYet")} text={t("beFirstReview")} darkMode={darkMode} />
                 )}
               </div>
 
@@ -2874,12 +3133,11 @@ const ShopContent = ({ darkMode, addToCart }) => {
                 <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={closeSidebar} />
                 <m.div {...drawerMotion(isRTL)} style={GPU}
                   className="absolute inset-y-0 start-0 flex w-[22rem] min-w-0 max-w-[90vw] transform-gpu flex-col border-e-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] md:w-96">
-                  <div className="flex items-center justify-between border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3">
-                    <h3 className="text-base font-extrabold"><span className={ACC}>{t("filters")}</span></h3>
+                  <div className="flex flex-none items-center justify-end px-3 pt-3">
                     <button type="button" onClick={closeSidebar} aria-label={t("closeFilters")} className={`${ICON} ${ICON_OFF} h-10 w-10`}><FiX aria-hidden="true" className="h-5 w-5" /></button>
                   </div>
-                  <div className="pg-sb min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pe-5 pt-3"><FilterPanel {...filterPanelProps} /></div>
-                  <div className="border-t-[3px] border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <div className="pg-sb min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pe-5 pt-2"><FilterPanel {...filterPanelProps} /></div>
+                  <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     <button type="button" onClick={() => { closeSidebar(); scrollToProducts(); }} className={`${BTN} ${BTN_ON} w-full`}>{t("showProducts").replace("{count}", filteredProducts.length)}</button>
                   </div>
                 </m.div>

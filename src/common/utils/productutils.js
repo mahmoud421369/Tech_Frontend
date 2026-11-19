@@ -4,8 +4,20 @@ import api from '../api/api';
 export const CONDITIONS = ['NEW', 'USED', 'REFURBISHED'];
 export const CONDITION_LABELS = { NEW: 'جديد', USED: 'مستعمل', REFURBISHED: 'مجدّد', all: 'الكل' };
 
+export const DISCOUNT_TYPES = ['PERCENTAGE', 'FIXED_AMOUNT'];
+export const DEFAULT_DISCOUNT_TYPE = DISCOUNT_TYPES[0];
+
 export const EMPTY_PRODUCT = {
-  name: '', description: '', price: '', categoryId: '', stockQuantity: '', condition: 'NEW', image: null, imageUrl: '', images: [],
+  name: '',
+  description: '',
+  price: '',
+  categoryId: '',
+  stockQuantity: '',
+  condition: 'NEW',
+  images: [],
+  specifications: '',
+  discountType: DEFAULT_DISCOUNT_TYPE,
+  discountValue: '',
 };
 
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -13,10 +25,14 @@ export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const PRICE_MAX = 10_000_000;
 export const STOCK_MAX = 1_000_000;
 export const MAX_GALLERY_IMAGES = 8;
-export const IMAGE_URL_MAX = 500;
+export const MAX_PRODUCT_IMAGES = MAX_GALLERY_IMAGES;
+export const IMAGE_URL_MAX = 1000;
 export const RESOLVE_URL_MAX = 2048;
 export const GALLERY_FIELD = 'images';
-export const KEEP_FIELD = 'keepImages';
+export const MAX_SPEC_LINES = 50;
+export const MAX_SPEC_LENGTH = 200;
+export const NAME_MAX = 120;
+export const DESCRIPTION_MAX = 2000;
 
 export const UPLOADS_BASE = '';
 
@@ -41,24 +57,54 @@ export const onImageError = (e) => {
   img.src = IMAGE_FALLBACK;
 };
 
-const IS_PROD = process.env.NODE_ENV === 'production';
-const MEDIA_BASE = (process.env.REACT_APP_MEDIA_URL || '').trim().replace(/\/+$/, '');
+export const parseSpecs = (raw) => {
+  const text = Array.isArray(raw) ? raw.join(',') : raw == null ? '' : String(raw);
+  if (!text) return [];
+  const seen = new Set();
+  const out = [];
+  for (const part of text.split(/[,،\r\n]+/)) {
+    const s = part.trim();
+    if (s && !seen.has(s)) {
+      seen.add(s);
+      out.push(s);
+    }
+  }
+  return out;
+};
 
-const BASE_BUCKET = (() => {
-  if (!MEDIA_BASE) return '';
+export const specsToText = (raw) => parseSpecs(raw).join(', ');
+
+const DEFAULT_MEDIA_URL = '';
+const DEFAULT_BUCKET = 'product-images';
+
+const RAW_MEDIA = (process.env.REACT_APP_MEDIA_URL ?? DEFAULT_MEDIA_URL).trim().replace(/\/+$/, '');
+
+const MEDIA_URL = (() => {
+  if (!RAW_MEDIA) return null;
   try {
-    return new URL(MEDIA_BASE).pathname.split('/').filter(Boolean).pop()?.toLowerCase() || '';
+    const u = typeof window !== 'undefined' ? new URL(RAW_MEDIA, window.location.origin) : new URL(RAW_MEDIA);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u : null;
   } catch {
-    return '';
+    return null;
   }
 })();
+
+const PARSED_SEGS = MEDIA_URL ? MEDIA_URL.pathname.split('/').filter(Boolean) : [];
+const BUCKET_NAME = (process.env.REACT_APP_MEDIA_BUCKET || PARSED_SEGS[0] || DEFAULT_BUCKET).trim().toLowerCase();
+const MEDIA_SEGS = MEDIA_URL ? (PARSED_SEGS.length ? PARSED_SEGS : [BUCKET_NAME]) : [];
+const MEDIA_BASE = MEDIA_URL ? `${MEDIA_URL.origin}/${MEDIA_SEGS.join('/')}` : '';
+const BASE_BUCKET = MEDIA_SEGS.length ? MEDIA_SEGS[MEDIA_SEGS.length - 1].toLowerCase() : '';
+const MEDIA_HOST = MEDIA_URL ? MEDIA_URL.hostname.toLowerCase() : '';
+
+export const MEDIA_ORIGIN = MEDIA_URL ? MEDIA_URL.origin : '';
 
 const LOGO_BASE = (process.env.REACT_APP_LOGO_URL || '').trim().replace(/\/+$/, '');
 const LOGO_BUCKET = (process.env.REACT_APP_LOGO_BUCKET || '').trim().toLowerCase();
 const LOGO_DIRS = ['shops', 'logos', 'shop-logos'];
 
-const BUCKET_NAME = (process.env.REACT_APP_MEDIA_BUCKET || BASE_BUCKET || 'product-images').trim().toLowerCase();
-const SHOPS_DIR = 'shops';
+const PREFIX_SEGS = new Set(
+  [...MEDIA_SEGS.map((s) => s.toLowerCase()), BUCKET_NAME, BASE_BUCKET, DEFAULT_BUCKET].filter(Boolean)
+);
 
 let cachedOrigin = null;
 const serverOrigin = () => {
@@ -67,82 +113,55 @@ const serverOrigin = () => {
     cachedOrigin = UPLOADS_BASE.replace(/\/+$/, '');
     return cachedOrigin;
   }
+  const pageOrigin = typeof window !== 'undefined' ? window.location.origin : '';
   try {
-    cachedOrigin = new URL(api.defaults?.baseURL || '', window.location.origin).origin;
+    cachedOrigin = pageOrigin
+      ? new URL(api.defaults?.baseURL || '', pageOrigin).origin
+      : new URL(api.defaults?.baseURL || '').origin;
   } catch {
-    cachedOrigin = window.location.origin;
+    cachedOrigin = pageOrigin;
   }
   return cachedOrigin;
-};
-
-let trustedCache = null;
-const trustedOrigins = () => {
-  if (trustedCache) return trustedCache;
-  const set = new Set();
-  for (const base of [MEDIA_BASE, serverOrigin()]) {
-    if (!base) continue;
-    try {
-      set.add(new URL(base, window.location.origin).origin);
-    } catch {}
-  }
-  trustedCache = set;
-  return set;
 };
 
 const BLOB_URL = /^blob:/i;
 const DATA_IMAGE = /^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=]+$/i;
 const HTTP_URL = /^https?:\/\//i;
-const HTTP_ONLY = /^http:\/\//i;
-const LOCAL_HOST = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
 const ANY_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const UNSAFE_CHARS = /[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/;
 const UNSAFE_KEY_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff\\]/;
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-const RESERVED_NAME = /^(localhost|0\.0\.0\.0)$|\.(localhost|local|internal|lan|home|corp|intranet)$/i;
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
-const SAFE_QUERY = /^\?[\w=&%.\-~]{0,200}$/;
+const PRIVATE_HOST = /^(localhost|\[::1?\]|\[f[cd][0-9a-f]{2}:|0\.0\.0\.0|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/i;
+const INTERNAL_SUFFIX = /\.(local|internal|localhost|lan|intranet)$/i;
 
 const NO_SOURCES = Object.freeze([]);
 const SRC_CACHE = new Map();
 const SRC_CACHE_MAX = 800;
 
-const upgradeScheme = (u) => {
-  if (typeof window === 'undefined' || window.location.protocol !== 'https:') return u;
-  if (!HTTP_ONLY.test(u) || LOCAL_HOST.test(u)) return u;
-  return `https://${u.slice(7)}`;
+const isOwnHost = (hostname) => {
+  const h = hostname.toLowerCase();
+  if (MEDIA_HOST && h === MEDIA_HOST) return true;
+  if (typeof window !== 'undefined' && h === window.location.hostname.toLowerCase()) return true;
+  try {
+    return h === new URL(serverOrigin()).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
 };
 
-const isPrivateIPv4 = (host) => {
-  const m = IPV4.exec(host);
-  if (!m) return false;
-  const [a, b] = [Number(m[1]), Number(m[2])];
-  if (m.slice(1).some((n) => Number(n) > 255)) return true;
-  return (
-    a === 0 || a === 10 || a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 192 && b === 0) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224
-  );
+const isBlockedHost = (hostname) => {
+  const h = hostname.toLowerCase();
+  return (PRIVATE_HOST.test(h) || INTERNAL_SUFFIX.test(h)) && !isOwnHost(h);
 };
 
-const isAllowedHost = (hostname) => {
-  const host = hostname.toLowerCase();
-  if (!host || host.length > 253) return false;
-  if (!IS_PROD) return true;
-  if (host.startsWith('[')) return false;
-  if (!host.includes('.') || RESERVED_NAME.test(host) || isPrivateIPv4(host)) return false;
-  if (/^\d+$/.test(host.replace(/\./g, '')) && !IPV4.test(host)) return false;
-  if (/^0x/i.test(host)) return false;
-  return true;
-};
+const isMixedContent = (url) =>
+  typeof window !== 'undefined' && window.location.protocol === 'https:' && /^http:\/\//i.test(url);
 
 const parseRemoteImageUrl = (raw, max = IMAGE_URL_MAX) => {
   if (typeof raw !== 'string') return null;
-  const s = raw.trim().replace(/ /g, '%20');
+  let s = raw.trim().replace(/^[<"'`]+|[>"'`]+$/g, '').trim();
+  if (s.startsWith('//')) s = `https:${s}`;
+  s = s.replace(/ /g, '%20');
   if (!s || s.length > max || UNSAFE_CHARS.test(s) || !HTTP_URL.test(s)) return null;
   let u;
   try {
@@ -152,8 +171,11 @@ const parseRemoteImageUrl = (raw, max = IMAGE_URL_MAX) => {
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   if (u.username || u.password) return null;
-  if (trustedOrigins().has(u.origin)) return u;
-  if (!isAllowedHost(u.hostname)) return null;
+  if (!u.hostname || u.hostname.length > 253) return null;
+  if (isBlockedHost(u.hostname)) return null;
+  if (u.protocol === 'http:' && ((MEDIA_HOST && u.hostname.toLowerCase() === MEDIA_HOST) || isMixedContent(u.href))) {
+    u.protocol = 'https:';
+  }
   return u;
 };
 
@@ -161,102 +183,46 @@ const normalizeRemoteUrl = (raw, max = IMAGE_URL_MAX) => {
   const u = parseRemoteImageUrl(raw, max);
   if (!u) return '';
   u.hash = '';
-  return trustedOrigins().has(u.origin) ? u.href : upgradeScheme(u.href);
+  return u.href;
 };
 
-export const isDirectImageUrl = (value) => {
-  const u = parseRemoteImageUrl(String(value ?? ''));
-  if (!u) return false;
-  return u.protocol === 'https:' || !IS_PROD || trustedOrigins().has(u.origin);
-};
+export const isDirectImageUrl = (value) => !!parseRemoteImageUrl(String(value ?? ''));
 
-export const normalizeImageUrl = (value) => (isDirectImageUrl(value) ? normalizeRemoteUrl(String(value)) : '');
+export const normalizeImageUrl = (value) => normalizeRemoteUrl(String(value ?? ''));
 
-const stripBucket = (parts, bucket) => (
-  bucket && parts.length > 1 && parts[0].toLowerCase() === bucket ? parts.slice(1) : parts
-);
+const secureOnly = (list) => list.filter((x) => !isMixedContent(x));
 
 const relativeCandidates = (input) => {
   const cut = input.search(/[?#]/);
   const path = cut === -1 ? input : input.slice(0, cut);
-  const rawQuery = cut !== -1 && input[cut] === '?' ? input.slice(cut).split('#')[0] : '';
-  const query = SAFE_QUERY.test(rawQuery) ? rawQuery : '';
-
   const parts = path.split('/').filter((p) => p && p !== '.');
   if (!parts.length || parts.includes('..')) return NO_SOURCES;
   const enc = (list) => list.map(encodeURIComponent).join('/');
+  const lower = parts.map((p) => p.toLowerCase());
+  const at = lower.lastIndexOf('uploads');
+  const origin = serverOrigin();
   const out = [];
 
-  const lower = parts.map((p) => p.toLowerCase());
-  const legacy = lower.includes('uploads');
-  const key = stripBucket(stripBucket(parts, BUCKET_NAME), BASE_BUCKET);
-  const variants = parts.length === 1 && !legacy ? [[SHOPS_DIR, ...key], key] : [key];
-  const origin = serverOrigin();
-  const pageOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-
-  for (const k of variants) {
-    if (MEDIA_BASE) out.push(`${MEDIA_BASE}/${enc(BASE_BUCKET || legacy ? k : [BUCKET_NAME, ...k])}${query}`);
-    if (!legacy) {
-      out.push(`${origin}/${enc([BUCKET_NAME, ...k])}${query}`);
-      if (pageOrigin && pageOrigin !== origin) out.push(`${pageOrigin}/${enc([BUCKET_NAME, ...k])}${query}`);
-    }
+  if (at >= 0) {
+    if (MEDIA_BASE) out.push(`${MEDIA_BASE}/${enc(parts)}`);
+    out.push(`${origin}/${enc(['uploads', ...parts.slice(at + 1)])}`);
+  } else {
+    let key = parts;
+    while (key.length > 1 && PREFIX_SEGS.has(key[0].toLowerCase())) key = key.slice(1);
+    if (MEDIA_BASE) out.push(`${MEDIA_BASE}/${enc(key)}`);
+    out.push(`${origin}/${enc([BUCKET_NAME, ...key])}`);
+    out.push(`${origin}/${enc(['uploads', ...key])}`);
   }
 
-  const at = lower.lastIndexOf('uploads');
-  const rel = at >= 0 ? ['uploads', ...parts.slice(at + 1)] : ['uploads', ...parts];
-  out.push(`${origin}/${enc(rel)}${query}`);
-
-  return Object.freeze([...new Set(out)]);
-};
-
-const derivedFromUrl = (u, strict) => {
-  if (u.search) return NO_SOURCES;
-  let path;
-  try {
-    path = decodeURIComponent(u.pathname);
-  } catch {
-    return NO_SOURCES;
-  }
-  if (UNSAFE_KEY_CHARS.test(path)) return NO_SOURCES;
-  if (strict) {
-    const segs = path.toLowerCase().split('/');
-    if (!segs.includes(BUCKET_NAME) && !segs.includes('uploads')) return NO_SOURCES;
-  }
-  return relativeCandidates(path);
-};
-
-const PLACEHOLDER_HOST = /(^|\.)loremflickr\.com$/i;
-
-const placeholderFallbacks = (direct) => {
-  let u;
-  try {
-    u = new URL(direct);
-  } catch {
-    return NO_SOURCES;
-  }
-  if (!PLACEHOLDER_HOST.test(u.hostname)) return NO_SOURCES;
-  const seg = u.pathname.split('/').filter(Boolean);
-  const size = (v) => Math.min(1200, Math.max(50, parseInt(v, 10) || 600));
-  const seed = `${seg.slice(2).join('-')}-${u.searchParams.get('lock') || ''}`.replace(/[^a-z0-9-]/gi, '').slice(0, 60) || 'product';
-  const retry = new URL(direct);
-  retry.searchParams.set('_r', '1');
-  return [retry.href, `https://picsum.photos/seed/${seed}/${size(seg[0])}/${size(seg[1])}`];
+  return Object.freeze([...new Set(secureOnly(out))]);
 };
 
 const buildSources = (s) => {
-  if (HTTP_URL.test(s)) {
+  if (HTTP_URL.test(s) || s.startsWith('//')) {
     const direct = normalizeRemoteUrl(s, RESOLVE_URL_MAX);
-    let u = null;
-    try {
-      u = new URL(s);
-    } catch {
-      u = null;
-    }
-    const derived = u ? derivedFromUrl(u, !!direct) : NO_SOURCES;
-    const fallbacks = direct ? placeholderFallbacks(direct) : NO_SOURCES;
-    return Object.freeze([...new Set([direct, ...fallbacks, ...derived].filter(Boolean))]);
+    return direct ? Object.freeze([direct]) : NO_SOURCES;
   }
-  if (ANY_SCHEME.test(s) || s.startsWith('//') || UNSAFE_KEY_CHARS.test(s)) return NO_SOURCES;
+  if (ANY_SCHEME.test(s) || UNSAFE_KEY_CHARS.test(s)) return NO_SOURCES;
   return relativeCandidates(s);
 };
 
@@ -305,7 +271,7 @@ const logoCandidates = (name) => {
   for (const d of dirs) out.push(`${origin}/uploads/${d}/${enc}`);
   out.push(`${origin}/uploads/${enc}`);
 
-  return [...new Set(out)];
+  return [...new Set(secureOnly(out))];
 };
 
 export const resolveLogoSources = (raw) => {
@@ -370,13 +336,30 @@ export const useImagePreview = ({ file = null, url = '', existing = '' } = {}) =
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
-  return useMemo(
-    () => blobSrc || normalizeImageUrl(debouncedUrl) || resolveImageSrc(existing) || '',
-    [blobSrc, debouncedUrl, existing]
-  );
+  return useMemo(() => {
+    if (blobSrc) return blobSrc;
+    const typed = normalizeImageUrl(debouncedUrl);
+    if (typed) return resolveImageSrc(typed) || '';
+    return resolveImageSrc(existing) || '';
+  }, [blobSrc, debouncedUrl, existing]);
 };
 
 export const rawImageOf = (p) => p?.imageUrl ?? p?.imagePath ?? p?.image ?? p?.imageName ?? p?.imageFileName ?? '';
+
+export const imageListOf = (p) => {
+  const out = [];
+  const seen = new Set();
+  const push = (v) => {
+    const s = typeof v === 'string' ? v.trim() : '';
+    if (s && s.length <= RESOLVE_URL_MAX && !seen.has(s)) {
+      seen.add(s);
+      out.push(s);
+    }
+  };
+  if (Array.isArray(p?.images)) p.images.forEach(push);
+  if (!out.length) push(rawImageOf(p));
+  return out.slice(0, MAX_GALLERY_IMAGES);
+};
 
 export const rawLogoOf = (shop) => {
   for (const v of [shop?.logoUrl, shop?.logo, shop?.logoPath, shop?.logoName, shop?.logoFileName]) {
@@ -407,23 +390,25 @@ export const validateImageFile = async (file) => {
     const jpeg = startsWith(b, [0xff, 0xd8, 0xff]);
     const png = startsWith(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const webp = startsWith(b, [0x52, 0x49, 0x46, 0x46]) && startsWith(b, [0x57, 0x45, 0x42, 0x50], 8);
-    if (!(jpeg || png || webp)) return 'محتوى الملف ليس صورة صالحة';
+    const matches = (jpeg && file.type === 'image/jpeg') || (png && file.type === 'image/png') || (webp && file.type === 'image/webp');
+    if (!matches) return 'محتوى الملف ليس صورة صالحة';
   } catch {
     return 'تعذر قراءة الملف';
   }
   return null;
 };
 
-const validateGallery = (images) => {
-  if (images == null) return null;
-  if (!Array.isArray(images)) return 'قائمة الصور غير صالحة';
-  if (images.length > MAX_GALLERY_IMAGES) return `الحد الأقصى ${MAX_GALLERY_IMAGES} صور إضافية`;
+const validateImages = (images) => {
+  if (!Array.isArray(images) || images.length === 0) return 'يجب إضافة صورة واحدة على الأقل';
+  if (images.length > MAX_GALLERY_IMAGES) return `الحد الأقصى ${MAX_GALLERY_IMAGES} صور`;
   for (const item of images) {
     if (item instanceof File) {
       if (!ALLOWED_IMAGE_TYPES.includes(item.type)) return 'الصيغ المسموحة: JPG أو PNG أو WEBP';
       if (!IMAGE_EXT.test(item.name)) return 'امتداد الملف غير مدعوم';
       if (item.size === 0) return 'الملف فارغ';
       if (item.size > IMAGE_MAX_BYTES) return 'حجم الصورة كبير جداً';
+    } else if (typeof item !== 'string' || !item.trim()) {
+      return 'قائمة الصور غير صالحة';
     }
   }
   return null;
@@ -434,42 +419,20 @@ export const validateProduct = (p, categories = []) => {
   const description = String(p.description ?? '').trim();
   const price = Number(p.price);
   const stock = Number(p.stockQuantity);
-  const link = String(p.imageUrl ?? '').trim();
-  const hasFile = p.image instanceof File;
 
   if (!name) return 'اسم المنتج مطلوب';
-  if (name.length > 120) return 'اسم المنتج طويل جداً (الحد الأقصى ١٢٠ حرفاً)';
+  if (name.length > NAME_MAX) return `اسم المنتج طويل جداً (الحد الأقصى ${NAME_MAX} حرفاً)`;
   if (!description) return 'وصف المنتج مطلوب';
-  if (description.length > 2000) return 'الوصف طويل جداً (الحد الأقصى ٢٠٠٠ حرف)';
+  if (description.length > DESCRIPTION_MAX) return `الوصف طويل جداً (الحد الأقصى ${DESCRIPTION_MAX} حرف)`;
   if (p.price === '' || !Number.isFinite(price) || price <= 0 || price > PRICE_MAX) return 'أدخل سعراً صحيحاً أكبر من صفر';
   if (!p.categoryId) return 'يرجى اختيار فئة';
   if (categories.length && !categories.some((c) => String(c.id) === String(p.categoryId))) return 'الفئة المختارة غير صالحة';
   if (p.stockQuantity === '' || !Number.isInteger(stock) || stock < 0 || stock > STOCK_MAX) return 'أدخل كمية صحيحة (عدد صحيح من صفر فأكثر)';
   if (!CONDITIONS.includes(p.condition)) return 'حالة المنتج غير صالحة';
-
-  if (!hasFile && link && !isDirectImageUrl(link)) {
-    return IS_PROD
-      ? 'رابط الصورة غير صالح (يجب أن يبدأ بـ https:// ويكون من موقع عام)'
-      : 'رابط الصورة غير صالح (يجب أن يبدأ بـ http:// أو https://)';
-  }
-  if (!p.image && !link) return 'صورة المنتج مطلوبة (ارفع ملفاً أو ضع رابطاً)';
-  if (hasFile) {
-    if (!ALLOWED_IMAGE_TYPES.includes(p.image.type)) return 'الصيغ المسموحة: JPG أو PNG أو WEBP';
-    if (!IMAGE_EXT.test(p.image.name)) return 'امتداد الملف غير مدعوم';
-    if (p.image.size === 0) return 'الملف فارغ';
-    if (p.image.size > IMAGE_MAX_BYTES) return 'حجم الصورة كبير جداً';
-  }
-  return validateGallery(p.images);
+  return validateImages(p.images);
 };
 
-const keepValue = (item) => {
-  const v = typeof item === 'string' ? item : item?.id ?? item?.url ?? item?.path ?? '';
-  const s = String(v ?? '').trim();
-  if (!s || s.length > RESOLVE_URL_MAX || UNSAFE_CHARS.test(s) || s.includes('..')) return '';
-  return s;
-};
-
-export const buildFormData = (p) => {
+export const buildFormData = (p, { withFiles = true } = {}) => {
   const fd = new FormData();
   fd.append('name', String(p.name).trim());
   fd.append('description', String(p.description).trim());
@@ -478,24 +441,21 @@ export const buildFormData = (p) => {
   fd.append('stockQuantity', String(parseInt(p.stockQuantity, 10)));
   fd.append('condition', p.condition);
 
-  if (p.image instanceof File) {
-    fd.append('image', p.image, p.image.name);
-  } else {
-    const link = normalizeImageUrl(p.imageUrl);
-    if (link) fd.append('imageUrl', link);
+  const specs = specsToText(p.specifications);
+  if (specs) fd.append('specifications', specs);
+
+  if (parseFloat(p.discountValue) > 0) {
+    fd.append('discountType', DISCOUNT_TYPES.includes(p.discountType) ? p.discountType : DEFAULT_DISCOUNT_TYPE);
+    fd.append('discountValue', String(p.discountValue));
   }
 
-  const gallery = Array.isArray(p.images) ? p.images.slice(0, MAX_GALLERY_IMAGES) : [];
-  const seen = new Set();
-  for (const item of gallery) {
-    if (item instanceof File) {
+  if (withFiles && Array.isArray(p.images)) {
+    let count = 0;
+    for (const item of p.images) {
+      if (!(item instanceof File)) continue;
+      if (count >= MAX_GALLERY_IMAGES) break;
       fd.append(GALLERY_FIELD, item, item.name);
-    } else {
-      const v = keepValue(item);
-      if (v && !seen.has(v)) {
-        seen.add(v);
-        fd.append(KEEP_FIELD, v);
-      }
+      count += 1;
     }
   }
   return fd;

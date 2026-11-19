@@ -76,6 +76,7 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
 const PRESS = 'transition-[transform,box-shadow,background-color,color,border-color] duration-150 active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none';
 const SHADOW = (n) => `[box-shadow:calc(var(--dx)*${n}px)_${n}px_0_0_var(--shd)]`;
 const CARD = `rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(4)}`;
+const EMPTY_CARD = 'w-full overflow-hidden rounded-2xl border-[3px] border-dotted border-[color:var(--acc)] bg-[color:var(--sf)] text-[color:var(--tx)]';
 const CHIP = 'border-2 border-black bg-[#39ff88] text-emerald-950';
 const NODE_IDLE = 'border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] text-[color:var(--mu)]';
 const NODE_BAD = 'border-2 border-black bg-rose-400 text-black';
@@ -298,9 +299,12 @@ const PAGE_CSS = `
 @keyframes tkPing{0%{opacity:.7;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.5)}}
 .tk-live{position:relative}
 .tk-live::after{content:"";position:absolute;inset:-3px;border-radius:9999px;border:2px solid var(--ping);pointer-events:none;animation:tkPing 2s ease-out infinite}
+@keyframes tkFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.tk-float{animation:tkFloat 3.2s ease-in-out infinite;will-change:transform}
+.tk-dots{background-image:radial-gradient(var(--bd) 1.5px,transparent 1.5px);background-size:18px 18px}
 .tk-defer{content-visibility:auto;contain-intrinsic-size:auto 320px}
 .tk-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
-@media (prefers-reduced-motion:reduce){.tk-sk::after,.tk-pop,.tk-body>[data-tk-first],.tk-seg,.tk-live::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.tk-sk::after,.tk-pop,.tk-body>[data-tk-first],.tk-seg,.tk-live::after,.tk-float{animation:none}}
 `;
 
 let stylesInjected = false;
@@ -621,6 +625,44 @@ const StateCard = memo(({ icon: Icon = FiAlertCircle, title, text, children }) =
   </div>
 ));
 
+const EmptyIllustration = memo(() => (
+  <svg viewBox="0 0 320 230" role="presentation" aria-hidden="true" focusable="false" className="h-auto w-full max-w-[22rem] select-none" fill="none" strokeLinecap="round" strokeLinejoin="round">
+    <ellipse cx="160" cy="203" rx="92" ry="12" fill="var(--bd)" />
+    <circle cx="46" cy="70" r="5" fill="#39ff88" stroke="var(--tx)" strokeWidth="2.5" />
+    <circle cx="288" cy="150" r="4" fill="var(--acc)" />
+    <path d="M60 140v14M53 147h14" stroke="var(--acc)" strokeWidth="3" />
+    <path d="M262 92v10M257 97h10" stroke="var(--tx)" strokeWidth="2.5" />
+    <path d="M222 108C262 100 262 66 268 54" stroke="var(--acc)" strokeWidth="4" strokeDasharray="1 9" />
+    <path d="M100 118L160 92V66L100 90Z" fill="var(--sf2)" stroke="var(--tx)" strokeWidth="3" transform="translate(-6 -8)" />
+    <path d="M160 92L220 118L226 84L166 58Z" fill="var(--sf2)" stroke="var(--tx)" strokeWidth="3" transform="translate(0 -8)" />
+    <path d="M100 118L160 144L220 118L160 92Z" fill="var(--bd)" stroke="var(--tx)" strokeWidth="3" />
+    <path d="M100 118L160 144V202L100 176Z" fill="var(--sf2)" stroke="var(--tx)" strokeWidth="3" />
+    <path d="M160 144L220 118V176L160 202Z" fill="var(--sf)" stroke="var(--tx)" strokeWidth="3" />
+    <path d="M114 142L142 154V170L114 158Z" fill="#39ff88" stroke="var(--tx)" strokeWidth="2.5" />
+    <path d="M120 150L134 156M120 156L130 160" stroke="var(--tx)" strokeWidth="2" />
+    <path d="M178 150L204 139" stroke="var(--tx)" strokeWidth="3" strokeDasharray="1 8" />
+    <g className="tk-float">
+      <path d="M268 14a18 18 0 0 1 18 18c0 15-18 34-18 34s-18-19-18-34a18 18 0 0 1 18-18z" fill="#39ff88" stroke="var(--tx)" strokeWidth="3" />
+      <circle cx="268" cy="32" r="7" fill="var(--sf)" stroke="var(--tx)" strokeWidth="2.5" />
+    </g>
+  </svg>
+));
+
+const EmptyOrders = memo(({ title, text, cta }) => (
+  <section data-tk-first aria-label={title} className={EMPTY_CARD}>
+    <div className="flex flex-col items-center gap-6 p-6 sm:p-10 md:flex-row md:gap-12 lg:px-16 lg:py-12">
+      <div className="tk-dots flex w-full flex-shrink-0 items-center justify-center rounded-2xl bg-[color:var(--sf2)] px-4 py-6 md:w-[22rem] lg:w-[26rem]">
+        <EmptyIllustration />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col items-center text-center md:items-start md:text-start">
+        <h2 className="text-2xl font-extrabold tracking-tight rtl:tracking-normal sm:text-3xl">{title}</h2>
+        {text && <p className="mb-7 mt-3 max-w-md text-sm font-medium leading-relaxed text-[color:var(--mu)] sm:text-base">{text}</p>}
+        <Link to="/devices" className={BTN_PRIMARY}><FiShoppingBag aria-hidden="true" className="h-4 w-4" />{cta}</Link>
+      </div>
+    </div>
+  </section>
+));
+
 const SK = 'tk-sk rounded-lg bg-[color:var(--bd)]';
 const SK_STAGES = [0, 1, 2, 3];
 const SK_ROWS = [0, 1, 2, 3, 4];
@@ -730,14 +772,16 @@ const TrackContent = memo(({ darkMode }) => {
   }, [t]);
 
   const steps = useMemo(
-    () => STATUS_STEPS
-      .filter((s) => (isCancelled ? s.key !== 'DELIVERED' : s.key !== 'CANCELLED'))
-      .map((s) => ({ ...s, label: t(s.labelKey), sub: t(s.subKey) })),
-    [isCancelled, t],
+    () => (order
+      ? STATUS_STEPS
+        .filter((s) => (isCancelled ? s.key !== 'DELIVERED' : s.key !== 'CANCELLED'))
+        .map((s) => ({ ...s, label: t(s.labelKey), sub: t(s.subKey) }))
+      : EMPTY_LIST),
+    [order, isCancelled, t],
   );
 
   const stages = useMemo(
-    () => STAGES.map((s) => ({ ...s, label: t(s.labelKey), ts: order ? stageTimestamp(order, s.statuses, loc) : null })),
+    () => (order ? STAGES.map((s) => ({ ...s, label: t(s.labelKey), ts: stageTimestamp(order, s.statuses, loc) })) : EMPTY_LIST),
     [order, t, loc],
   );
 
@@ -746,7 +790,7 @@ const TrackContent = memo(({ darkMode }) => {
   const rows = useMemo(() => (order ? buildDetails(order, t, loc) : EMPTY_LIST), [order, t, loc]);
   const items = useMemo(() => (order ? buildItems(order, loc, t('currency')) : EMPTY_LIST), [order, loc, t]);
   const orderOptions = useMemo(
-    () => orders.map((o) => ({ value: o.id, label: `${t('orderNumber')} #${shortId(o)} · ${statusLabel(o.status)}` })),
+    () => (orders.length > 1 ? orders.map((o) => ({ value: o.id, label: `${t('orderNumber')} #${shortId(o)} · ${statusLabel(o.status)}` })) : EMPTY_LIST),
     [orders, t, statusLabel],
   );
 
@@ -780,11 +824,7 @@ const TrackContent = memo(({ darkMode }) => {
       </StateCard>
     );
   } else if (!order) {
-    body = (
-      <StateCard icon={FiShoppingBag} title={t('noOrders')} text={t('startShopping')}>
-        <Link to="/devices" className={BTN_PRIMARY}><FiShoppingBag aria-hidden="true" className="h-4 w-4" />{t('startShoppingButton')}</Link>
-      </StateCard>
-    );
+    body = <EmptyOrders title={t('noOrders')} text={t('startShopping')} cta={t('startShoppingButton')} />;
   } else {
     body = (
       <div data-tk-first className="space-y-6">

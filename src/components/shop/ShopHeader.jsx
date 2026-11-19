@@ -3,7 +3,7 @@ import {
   FiLogOut, FiMenu, FiX, FiBox, FiTool, FiSearch, FiBell,
   FiGrid, FiTag, FiMessageSquare, FiShoppingBag, FiCreditCard, FiPackage,
   FiCalendar, FiInfo, FiAlertTriangle, FiAlertCircle, FiChevronRight, FiUser,
-  FiBarChart2, FiStar,
+  FiBarChart2, FiStar, FiCheckCircle,
 } from "react-icons/fi";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
@@ -80,10 +80,44 @@ const applyBadges = (prev, patch) => {
 };
 
 const CHATS_PATH = "/shop/chats";
+const DASHBOARD_PATH = "/shop/dashboard";
 const MOBILE_QUERY = "(max-width: 1023px)";
 const THEME_EVENT = "appDarkModeChanged";
 const REPORTS_LABEL = { ar: "التقارير", en: "Reports" };
 const REVIEWS_LABEL = { ar: "التقييمات", en: "Reviews" };
+
+const HDR_TEXT = {
+  ar: {
+    hi: "أهلًا، {name}",
+    summaryTitle: "يحتاج انتباهك",
+    summaryClear: "كل شيء جاهز",
+    openDashboard: "افتح لوحة التحكم",
+    orders: "الطلبات",
+    repairs: "التصليح",
+    stock: "المخزون",
+    activities: "آخر الأنشطة",
+    promoTitle: "طوّر اشتراكك",
+    promoText: "احصل على أدوات أكثر لمتجرك مع باقة أعلى",
+    promoBtn: "ترقية الآن",
+    close: "إغلاق",
+    panelAria: "الملخص والإشعارات",
+  },
+  en: {
+    hi: "Hi, {name}",
+    summaryTitle: "Needs your attention",
+    summaryClear: "All clear",
+    openDashboard: "Open dashboard",
+    orders: "Orders",
+    repairs: "Repairs",
+    stock: "Stock",
+    activities: "New activities",
+    promoTitle: "Upgrade your plan",
+    promoText: "Unlock more tools for your shop with a higher plan",
+    promoBtn: "Upgrade now",
+    close: "Close",
+    panelAria: "Summary and notifications",
+  },
+};
 
 const BADGE_BY_PATH = {
   "/shop/orders": { key: "orders", cls: "nb-badge-orders" },
@@ -95,7 +129,7 @@ const MENU_GROUPS = [
   {
     key: "main",
     items: [
-      { key: "dashboard", path: "/shop/dashboard", icon: FiGrid },
+      { key: "dashboard", path: DASHBOARD_PATH, icon: FiGrid },
       { key: "reports", path: "/shop/reports", icon: FiBarChart2 },
       { key: "chats", path: CHATS_PATH, icon: FiMessageSquare },
       { key: "reviews", path: "/shop/reviews", icon: FiStar },
@@ -337,12 +371,15 @@ html,body{overflow-x:hidden;max-width:100vw}
 .nb-btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--nb-shadow)}
 .nb-btn:active:not(:disabled){transform:translate(1px,1px);box-shadow:0 0 0 var(--nb-shadow)}
 .nb-btn:disabled{opacity:.45;cursor:not-allowed}
+.nb-btn-go,.nb-btn-go:hover:not(:disabled){background:var(--nb-grad);color:var(--nb-on);border:2px solid #000;box-shadow:3px 3px 0 #000}
+.nb-btn-go:hover:not(:disabled){box-shadow:4px 4px 0 #000}
+.nb-btn-go:active:not(:disabled){box-shadow:0 0 0 #000}
 .nb-btn-logout,.nb-btn-logout:hover:not(:disabled){background:linear-gradient(135deg,#fb7185 0%,#e11d48 100%);color:#fff;border:2px solid #000;box-shadow:3px 3px 0 #000}
 .nb-btn-logout:hover:not(:disabled){background:linear-gradient(135deg,#fda4af 0%,#f43f5e 100%);box-shadow:4px 4px 0 #000}
 .nb-btn-logout:active:not(:disabled){box-shadow:0 0 0 #000}
 .nb-bell,.nb-bell:hover:not(:disabled){background:linear-gradient(135deg,#818cf8,#6366f1);color:#fff;border-radius:9999px}
 .nb-bell-open,.nb-bell-open:hover:not(:disabled){background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1f1300}
-.nb-btn:focus-visible,.nb-field:focus-within,.nb-field:focus-visible,.nb-link:focus-visible,.nb-orb:focus-visible{outline:3px solid var(--nb-accent);outline-offset:2px}
+.nb-btn:focus-visible,.nb-field:focus-within,.nb-field:focus-visible,.nb-link:focus-visible,.nb-orb:focus-visible,.nb-summary-chip:focus-visible{outline:3px solid var(--nb-accent);outline-offset:2px}
 .nb-field{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow)}
 .nb-field-link{transition:transform .12s ease,box-shadow .12s ease}
 .nb-field-link:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--nb-shadow)}
@@ -358,6 +395,12 @@ html,body{overflow-x:hidden;max-width:100vw}
 .nb-badge-orders{background:#3b82f6;color:#fff}
 .nb-badge-repairs{background:#f59e0b;color:#1f1300}
 .nb-badge-stock{background:#8b5cf6;color:#fff}
+.nb-summary{background:var(--nb-grad);color:var(--nb-on);border:2px solid #000;box-shadow:3px 3px 0 #000}
+.nb-summary-chip{padding:6px 8px;text-align:start;min-width:0;background:color-mix(in srgb,var(--nb-on) 14%,transparent);border:2px solid color-mix(in srgb,var(--nb-on) 32%,transparent);color:inherit;cursor:pointer;transition:background-color .12s ease}
+.nb-summary-chip:hover{background:color-mix(in srgb,var(--nb-on) 26%,transparent)}
+.nb-skel{background:linear-gradient(90deg,color-mix(in srgb,var(--nb-ink) 8%,transparent) 25%,color-mix(in srgb,var(--nb-ink) 17%,transparent) 50%,color-mix(in srgb,var(--nb-ink) 8%,transparent) 75%);background-size:200% 100%;animation:nbShimmer 1.3s linear infinite}
+.nb-skel-on{background:linear-gradient(90deg,color-mix(in srgb,var(--nb-on) 14%,transparent) 25%,color-mix(in srgb,var(--nb-on) 30%,transparent) 50%,color-mix(in srgb,var(--nb-on) 14%,transparent) 75%);background-size:200% 100%;animation:nbShimmer 1.3s linear infinite}
+.nb-skel-light{background:linear-gradient(90deg,rgba(15,23,42,.07) 25%,rgba(15,23,42,.15) 50%,rgba(15,23,42,.07) 75%);background-size:200% 100%;animation:nbShimmer 1.3s linear infinite}
 .nb-notif{position:relative;display:flex;align-items:flex-start;gap:12px;padding:12px 14px;background:#ffffff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.06);content-visibility:auto;contain-intrinsic-size:auto 76px;transition:opacity .2s ease,transform .2s ease,box-shadow .15s ease}
 .nb-notif:hover{box-shadow:0 6px 16px rgba(15,23,42,.1)}
 .nb-notif-unread{border-color:var(--nb-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--nb-accent) 22%,transparent)}
@@ -368,24 +411,28 @@ html,body{overflow-x:hidden;max-width:100vw}
 .nb-nt{display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:12px;background:var(--nb-grad);color:var(--nb-on);box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
 .nb-nt-yellow{background:linear-gradient(135deg,#fde047,#eab308);color:#422006}
 .nb-nt-red{background:linear-gradient(135deg,#fb7185,#dc2626);color:#fff}
-.custom-scrollbar-thin{scrollbar-width:thin;scrollbar-color:rgba(52,211,153,.6) transparent}
-.custom-scrollbar-thin::-webkit-scrollbar{width:5px}
+.custom-scrollbar-thin{scrollbar-width:thin;scrollbar-color:#d4d4d8 transparent}
+.custom-scrollbar-thin::-webkit-scrollbar{width:6px;height:6px}
 .custom-scrollbar-thin::-webkit-scrollbar-track{background:transparent}
-.custom-scrollbar-thin::-webkit-scrollbar-thumb{background:rgba(52,211,153,.55)}
-.custom-scrollbar-thin::-webkit-scrollbar-thumb:hover{background:#34d399}
+.custom-scrollbar-thin::-webkit-scrollbar-thumb{background:#d4d4d8;border-radius:9999px}
+.custom-scrollbar-thin::-webkit-scrollbar-thumb:hover{background:#a1a1aa}
+.custom-scrollbar-thin::-webkit-scrollbar-button{display:none;width:0;height:0}
+.custom-scrollbar-thin::-webkit-scrollbar-corner{background:transparent}
 @keyframes nbIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @keyframes nbPop{0%{transform:scale(.4);opacity:0}65%{transform:scale(1.25)}100%{transform:scale(1);opacity:1}}
 @keyframes nbWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(14deg)}75%{transform:rotate(-14deg)}}
 @keyframes nbFade{from{opacity:0}to{opacity:1}}
 @keyframes nbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes nbShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
 .notif-panel{animation:nbIn .16s ease-out both;transform-origin:top}
 .badge-pop{animation:nbPop .3s ease-out both}
 .bell-ring{animation:nbWiggle .5s ease-in-out 3;transform-origin:50% 0}
 .lang-fade{animation:nbFade .2s ease-out both}
 .empty-float{animation:nbFloat 3.2s ease-in-out infinite}
+@media (max-height:720px){.nb-promo{display:none}}
 @media (prefers-reduced-motion:reduce){
-  .nb-btn,.nb-link,.nb-field-link,.nb-notif,.nb-notif-del{transition:none}
-  .notif-panel,.badge-pop,.bell-ring,.lang-fade,.empty-float{animation:none}
+  .nb-btn,.nb-link,.nb-field-link,.nb-notif,.nb-notif-del,.nb-summary-chip{transition:none}
+  .notif-panel,.badge-pop,.bell-ring,.lang-fade,.empty-float,.nb-skel,.nb-skel-on,.nb-skel-light{animation:none}
 }
 `;
 
@@ -430,7 +477,32 @@ const AllCaughtUp = memo(() => {
   );
 });
 
-const SidebarLink = memo(({ item, label, active, badge, badgeCls, onClick }) => {
+const PromoArt = memo(() => (
+  <svg viewBox="0 0 80 64" className="h-full w-full" aria-hidden="true" focusable="false">
+    <ellipse cx="40" cy="58" rx="22" ry="3.5" style={{ fill: "var(--nb-ink)" }} opacity=".1" />
+    <g className="empty-float">
+      <path d="M30 22v-4a10 10 0 0120 0v4" fill="none" style={{ stroke: "var(--nb-ink)" }} strokeWidth="3" strokeLinecap="round" />
+      <rect x="20" y="22" width="40" height="32" style={{ fill: "var(--nb-btn)", stroke: "var(--nb-ink)" }} strokeWidth="2.5" />
+      <circle cx="40" cy="38" r="7" style={{ fill: "var(--nb-card)" }} />
+      <path d="M37 38l2.5 2.5 4.5-5" fill="none" style={{ stroke: "var(--nb-btn)" }} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+    <path d="M10 20l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" style={{ fill: "var(--nb-accent)" }} />
+    <circle cx="68" cy="16" r="3" style={{ fill: "var(--nb-accent)" }} opacity=".7" />
+  </svg>
+));
+
+const PromoCard = memo(({ x, onClick }) => (
+  <div className="nb-promo nb-gray nb-line mx-2 mb-2 flex-shrink-0 border-2 p-3 text-center">
+    <div className="mx-auto h-14 w-20"><PromoArt /></div>
+    <p className="mt-1 text-xs font-extrabold">{x.promoTitle}</p>
+    <p className="nb-muted mt-0.5 text-[10px] font-semibold leading-snug">{x.promoText}</p>
+    <Link to="/shop/subscriptions" onClick={onClick} className="nb-btn nb-btn-go mt-2.5 h-9 w-full text-[11px] uppercase">
+      {x.promoBtn}
+    </Link>
+  </div>
+));
+
+const SidebarLink = memo(({ item, label, active, badge, badgeCls, loading, onClick }) => {
   const Icon = item.icon;
   return (
     <Link
@@ -442,12 +514,13 @@ const SidebarLink = memo(({ item, label, active, badge, badgeCls, onClick }) => 
     >
       <Icon size={NAV_ICON} aria-hidden="true" className="flex-shrink-0" />
       <span className="flex-1 truncate">{label}</span>
+      {loading && badge === 0 && <span aria-hidden="true" className="nb-skel h-5 w-5 flex-shrink-0 rounded-full" />}
       {badge > 0 && <span className={`nb-badge flex-shrink-0 ${badgeCls}`}>{badgeText(badge)}</span>}
     </Link>
   );
 });
 
-const SidebarNav = memo(({ t, pathname, chatUnread, badges, onClick }) => (
+const SidebarNav = memo(({ t, pathname, chatUnread, badges, badgesLoading, onClick }) => (
   <nav
     aria-label={t.navAria}
     className="lang-fade flex-1 overflow-y-auto overscroll-contain px-2 py-3 flex flex-col gap-1 custom-scrollbar-thin"
@@ -463,6 +536,7 @@ const SidebarNav = memo(({ t, pathname, chatUnread, badges, onClick }) => (
           active={pathname === item.path}
           badge={isChats ? chatUnread : b ? badges[b.key] : 0}
           badgeCls={b ? b.cls : ""}
+          loading={!!b && badgesLoading}
           onClick={onClick}
         />
       );
@@ -479,8 +553,31 @@ const SidebarFooter = memo(({ t, onLogout }) => (
   </div>
 ));
 
+const SEARCH_DEBOUNCE_MS = 250;
+
+const useDebounced = (value, ms) => {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return debounced;
+};
+
+const findMatches = (items, query) => {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const out = [];
+  for (let i = 0; i < items.length && out.length < 6; i++) {
+    if (items[i].lower.includes(q)) out.push(items[i]);
+  }
+  return out;
+};
+
 const SearchBox = memo(({ t, onNavigate }) => {
   const [query, setQuery] = useState("");
+  const debounced = useDebounced(query, SEARCH_DEBOUNCE_MS);
+  const settled = debounced === query;
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -488,15 +585,7 @@ const SearchBox = memo(({ t, onNavigate }) => {
     () => ALL_ITEMS.map((i) => ({ ...i, name: t.pages[i.key], lower: String(t.pages[i.key] ?? "").toLowerCase() })),
     [t]
   );
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const out = [];
-    for (let i = 0; i < items.length && out.length < 6; i++) {
-      if (items[i].lower.includes(q)) out.push(items[i]);
-    }
-    return out;
-  }, [query, items]);
+  const results = useMemo(() => findMatches(items, debounced), [debounced, items]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -512,13 +601,16 @@ const SearchBox = memo(({ t, onNavigate }) => {
   }, [onNavigate]);
 
   const onKeyDown = (e) => {
-    if (e.key === "Enter" && results[0]) goTo(results[0].path);
+    if (e.key === "Enter") {
+      const first = findMatches(items, query)[0];
+      if (first) goTo(first.path);
+    }
     if (e.key === "Escape") { setQuery(""); setOpen(false); }
   };
 
   return (
-    <div ref={ref} role="search" className="relative w-full max-w-md">
-      <div className="nb-field flex h-10 items-center gap-2 px-3">
+    <div ref={ref} role="search" className="relative w-full max-w-xl">
+      <div className="nb-field flex h-10 items-center gap-2 rounded-full ps-4 pe-3">
         <FiSearch size={16} aria-hidden="true" className="flex-shrink-0" />
         <label htmlFor="shop-search" className="sr-only">{t.searchLabel}</label>
         <input
@@ -538,8 +630,8 @@ const SearchBox = memo(({ t, onNavigate }) => {
         />
       </div>
 
-      {open && query.trim() && (
-        <div className="nb-menu absolute inset-x-0 top-12 z-10 overflow-hidden">
+      {open && query.trim() && (settled || results.length > 0) && (
+        <div className="nb-menu absolute inset-x-0 top-12 z-10 overflow-hidden rounded-2xl">
           {results.length ? results.map((r) => {
             const Icon = r.icon;
             return (
@@ -558,6 +650,16 @@ const SearchBox = memo(({ t, onNavigate }) => {
     </div>
   );
 });
+
+const NotifSkeleton = memo(() => (
+  <div className="nb-notif" aria-hidden="true">
+    <div className="nb-skel-light h-9 w-9 flex-shrink-0 rounded-xl" />
+    <div className="flex-1 space-y-2 pt-1">
+      <div className="nb-skel-light h-2.5 w-2/3 rounded" />
+      <div className="nb-skel-light h-2 w-full rounded" />
+    </div>
+  </div>
+));
 
 const NotifItem = memo(({ notif, t, locale, onDelete }) => {
   const { Icon, tone } = useMemo(() => getNotifMeta(notif.type), [notif.type]);
@@ -603,12 +705,57 @@ const NotifItem = memo(({ notif, t, locale, onDelete }) => {
       >
         <FiX size={13} aria-hidden="true" />
       </button>
-
     </div>
   );
 });
 
-const NotificationPanel = memo(({ t, locale, notifications, loading, unreadCount, onDelete }) => {
+const SummaryCard = memo(({ x, badges, loading, onGo }) => {
+  const total = badges.orders + badges.repairs + badges.stock;
+  const rows = [
+    { key: "orders", label: x.orders, path: "/shop/orders", n: badges.orders },
+    { key: "repairs", label: x.repairs, path: "/shop/repair-requests", n: badges.repairs },
+    { key: "stock", label: x.stock, path: "/shop/inventory", n: badges.stock },
+  ];
+  const openDashboard = useCallback(() => onGo(DASHBOARD_PATH), [onGo]);
+
+  return (
+    <section aria-busy={loading} className="nb-summary space-y-3 p-3.5">
+      <div>
+        <p className="text-[11px] font-extrabold uppercase opacity-80">{x.summaryTitle}</p>
+        {loading ? (
+          <span className="nb-skel-on mt-2 block h-8 w-24" aria-hidden="true" />
+        ) : total > 0 ? (
+          <p className="mt-1 text-3xl font-extrabold leading-none tabular-nums">{badgeText(total)}</p>
+        ) : (
+          <p className="mt-1 flex items-center gap-2 text-lg font-extrabold">
+            <FiCheckCircle size={20} aria-hidden="true" /> {x.summaryClear}
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        {rows.map((r) => (
+          <button key={r.key} type="button" onClick={() => onGo(r.path)} className="nb-summary-chip">
+            <span className="block truncate text-[10px] font-bold uppercase">{r.label}</span>
+            {loading ? (
+              <span className="nb-skel-on mt-1 block h-4 w-6" aria-hidden="true" />
+            ) : (
+              <span className="block text-base font-extrabold leading-tight tabular-nums">{badgeText(r.n)}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <button type="button" onClick={openDashboard} className="nb-btn h-10 w-full text-xs uppercase">
+        {x.openDashboard} <FiChevronRight size={14} aria-hidden="true" className="rtl:rotate-180" />
+      </button>
+    </section>
+  );
+});
+
+const NotificationPanel = memo(({
+  t, x, locale, name, notifications, loading, unreadCount, badges, badgesLoading, onDelete, onGo, onClose,
+}) => {
   const n = t.notifications;
   const visible = useMemo(
     () => (notifications.length > MAX_RENDERED_NOTIFS ? notifications.slice(0, MAX_RENDERED_NOTIFS) : notifications),
@@ -618,56 +765,64 @@ const NotificationPanel = memo(({ t, locale, notifications, loading, unreadCount
   return (
     <div
       role="dialog"
-      aria-label={n.title}
+      aria-label={x.panelAria}
       onClick={(e) => e.stopPropagation()}
-      className="notif-panel nb-menu fixed top-[4.25rem] inset-x-3 sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-3 sm:w-[380px] overflow-hidden z-50"
+      className="notif-panel nb-menu fixed top-[4.25rem] inset-x-3 sm:inset-x-auto sm:end-3 sm:w-[380px] max-h-[calc(100dvh-5.5rem)] flex flex-col overflow-hidden z-50"
     >
-      <div className="nb-line flex items-center justify-between gap-2 px-3.5 py-2.5 border-b-2">
-        <div className="flex items-baseline gap-2 min-w-0">
-          <h2 className="text-sm font-extrabold uppercase">{n.title}</h2>
-          {unreadCount > 0 && (
-            <span className="nb-muted text-[11px] font-bold">{tpl(n.newCount, { n: unreadCount })}</span>
-          )}
+      <div className="nb-line flex flex-shrink-0 items-center justify-between gap-3 border-b-2 px-3.5 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="nb-tile nb-avatar h-9 w-9 text-sm font-extrabold uppercase">
+            {name ? name.charAt(0) : <FiUser size={16} aria-hidden="true" />}
+          </span>
+          <p className="truncate text-sm font-extrabold">{tpl(x.hi, { name: name || t.owner })}</p>
         </div>
+        <button type="button" onClick={onClose} aria-label={x.close} className="nb-btn h-8 w-8 flex-shrink-0">
+          <FiX size={15} aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="nb-gray max-h-[min(420px,60vh)] overflow-y-auto custom-scrollbar-thin overscroll-contain">
-        {loading ? (
-          <div className="p-2.5 space-y-2" role="status" aria-label={t.loadingAria}>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="nb-notif animate-pulse motion-reduce:animate-none">
-                <div className="w-9 h-9 rounded-xl bg-slate-200" />
-                <div className="flex-1 space-y-2 pt-1">
-                  <div className="h-2.5 w-2/3 rounded bg-slate-200" />
-                  <div className="h-2 w-full rounded bg-slate-100" />
-                </div>
+      <div className="nb-gray min-h-0 flex-1 overflow-y-auto overscroll-contain custom-scrollbar-thin">
+        <div className="space-y-4 p-3">
+          <SummaryCard x={x} badges={badges} loading={badgesLoading} onGo={onGo} />
+
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold uppercase">{x.activities}</h2>
+              {unreadCount > 0 && (
+                <span className="nb-muted text-[11px] font-bold">{tpl(n.newCount, { n: unreadCount })}</span>
+              )}
+            </div>
+
+            {loading ? (
+              <div className="space-y-2" role="status" aria-label={t.loadingAria}>
+                {[0, 1, 2, 3].map((i) => <NotifSkeleton key={i} />)}
               </div>
-            ))}
-          </div>
-        ) : notifications.length === 0 ? (
-          <div className="flex flex-col items-center py-8 gap-1.5">
-            <div className="w-28 h-28"><AllCaughtUp /></div>
-            <p className="nb-muted text-sm font-extrabold uppercase">{n.empty}</p>
-            <p className="nb-muted px-4 text-center text-xs font-semibold">{n.emptyHint}</p>
-          </div>
-        ) : (
-          <div className="p-2.5 space-y-2">
-            {visible.map((x) => (
-              <NotifItem key={x.id} notif={x} t={t} locale={locale} onDelete={onDelete} />
-            ))}
-            {notifications.length > visible.length && (
-              <p className="nb-muted px-3 py-1 text-center text-[10px] font-bold">
-                {tpl(n.onlyLatest, { n: MAX_RENDERED_NOTIFS })}
-              </p>
+            ) : notifications.length === 0 ? (
+              <div className="flex flex-col items-center gap-1.5 py-6">
+                <div className="h-28 w-28"><AllCaughtUp /></div>
+                <p className="nb-muted text-sm font-extrabold uppercase">{n.empty}</p>
+                <p className="nb-muted px-4 text-center text-xs font-semibold">{n.emptyHint}</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {visible.map((item) => (
+                  <NotifItem key={item.id} notif={item} t={t} locale={locale} onDelete={onDelete} />
+                ))}
+                {notifications.length > visible.length && (
+                  <p className="nb-muted px-3 py-1 text-center text-[10px] font-bold">
+                    {tpl(n.onlyLatest, { n: MAX_RENDERED_NOTIFS })}
+                  </p>
+                )}
+              </div>
             )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
 });
 
-const NotificationCenter = memo(({ t, locale, token }) => {
+const NotificationCenter = memo(({ t, x, locale, token, name, badges, badgesLoading, onNavigate }) => {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
@@ -748,6 +903,7 @@ const NotificationCenter = memo(({ t, locale, token }) => {
   }, []);
 
   const toggle = useCallback(() => setOpen((v) => !v), []);
+  const close = useCallback(() => setOpen(false), []);
 
   return (
     <div className="relative flex-shrink-0" ref={wrapRef}>
@@ -774,11 +930,17 @@ const NotificationCenter = memo(({ t, locale, token }) => {
       {open && (
         <NotificationPanel
           t={t}
+          x={x}
           locale={locale}
+          name={name}
           notifications={notifications}
           loading={loading}
           unreadCount={unreadCount}
+          badges={badges}
+          badgesLoading={badgesLoading}
           onDelete={handleDelete}
+          onGo={onNavigate}
+          onClose={close}
         />
       )}
     </div>
@@ -803,6 +965,7 @@ const ShopHeader = () => {
     }),
     [base, language]
   );
+  const x = HDR_TEXT[language] || HDR_TEXT.en;
   const locale = L.locale;
   const dir = isAr ? "rtl" : "ltr";
   const fontStyle = useMemo(() => getFontStyle(language), [language]);
@@ -812,6 +975,7 @@ const ShopHeader = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [chatUnread, setChatUnread] = useState(0);
   const [badges, setBadges] = useState(INITIAL_BADGES);
+  const [badgesLoaded, setBadgesLoaded] = useState(false);
   const token = useMemo(() => {
     const stored = readStorage("authToken");
     return isTokenExpired(stored) ? null : stored;
@@ -829,6 +993,7 @@ const ShopHeader = () => {
   const onChatsPage = pathname === CHATS_PATH;
   const drawerOpen = sidebarOpen && isMobile;
   const menuBadgeTotal = chatUnread + badges.orders + badges.repairs + badges.stock;
+  const badgesLoading = !!token && !badgesLoaded;
 
   useEffect(() => {
     if (!token) navigate("/login", { replace: true });
@@ -900,6 +1065,7 @@ const ShopHeader = () => {
     if (s.status === "fulfilled") patch.stock = countLowStock(s.value.data);
     const got = Object.keys(patch).length > 0;
     if (got) setBadges((prev) => applyBadges(prev, patch));
+    setBadgesLoaded(true);
     return got;
   }, []);
 
@@ -963,9 +1129,10 @@ const ShopHeader = () => {
   }), [fontStyle]);
 
   const pageKey = PATH_KEY[pathname];
-  const pageTitle = pathname === "/shop/dashboard"
+  const pageTitle = pathname === DASHBOARD_PATH
     ? t.dashboardTitle
     : (pageKey && t.pages[pageKey]) || t.pages.fallback;
+  const greeting = tpl(x.hi, { name: profileName || t.owner });
 
   return (
     <div className={`nb ${darkMode ? "nb-dark" : ""} contents`} dir={dir} lang={language} style={fontStyle}>
@@ -988,7 +1155,7 @@ const ShopHeader = () => {
       >
         <div className="nb-line flex items-center justify-between gap-2 px-3 h-16 flex-shrink-0 border-b-2">
           <Link
-            to="/shop/dashboard"
+            to={DASHBOARD_PATH}
             aria-label={t.logoAlt}
             onClick={closeSidebar}
             className="nb-link !border-transparent !bg-transparent !p-1 !shadow-none flex items-center gap-2 min-w-0"
@@ -1022,44 +1189,62 @@ const ShopHeader = () => {
           )}
         </div>
 
-        <SidebarNav key={language} t={t} pathname={pathname} chatUnread={chatUnread} badges={badges} onClick={closeSidebar} />
+        <SidebarNav
+          key={language}
+          t={t}
+          pathname={pathname}
+          chatUnread={chatUnread}
+          badges={badges}
+          badgesLoading={badgesLoading}
+          onClick={closeSidebar}
+        />
+
+        <PromoCard x={x} onClick={closeSidebar} />
 
         <SidebarFooter t={t} onLogout={handleLogout} />
       </aside>
 
       <header
         role="banner"
-        className="nb-surface nb-line fixed top-0 start-0 end-0 lg:start-52 h-16 z-40 border-b-2 flex items-center justify-between gap-4 px-4 sm:px-6"
+        className="nb-surface nb-line fixed top-0 start-0 end-0 lg:start-52 h-16 z-40 border-b-2 flex items-center gap-3 px-4 sm:px-6"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          {isMobile && (
-            <button
-              type="button"
-              onClick={openSidebar}
-              aria-label={t.openMenu}
-              aria-expanded={sidebarOpen}
-              className="nb-btn relative w-10 h-10 flex-shrink-0"
-            >
-              <FiMenu size={20} aria-hidden="true" />
-              {menuBadgeTotal > 0 && (
-                <span aria-hidden="true" className="nb-badge absolute -top-2 -end-2">{badgeText(menuBadgeTotal)}</span>
-              )}
-            </button>
-          )}
-          <h1
-            key={`${language}-${pathname}`}
-            className="lang-fade text-base sm:text-lg font-extrabold uppercase tracking-tight truncate"
+        {isMobile && (
+          <button
+            type="button"
+            onClick={openSidebar}
+            aria-label={t.openMenu}
+            aria-expanded={sidebarOpen}
+            className="nb-btn relative w-10 h-10 flex-shrink-0"
           >
-            {pageTitle}
-          </h1>
+            <FiMenu size={20} aria-hidden="true" />
+            {menuBadgeTotal > 0 && (
+              <span aria-hidden="true" className="nb-badge absolute -top-2 -end-2">{badgeText(menuBadgeTotal)}</span>
+            )}
+          </button>
+        )}
+
+        <h1
+          key={`${language}-${pathname}`}
+          className="lang-fade min-w-0 flex-1 truncate text-base sm:hidden xl:block xl:flex-none xl:max-w-[200px] font-extrabold uppercase tracking-tight"
+        >
+          {pageTitle}
+        </h1>
+
+        <div className="hidden sm:block min-w-0 flex-1">
+          <SearchBox t={t} onNavigate={goTo} />
         </div>
 
-        <div className="flex items-center gap-2.5 flex-1 justify-end min-w-0">
-          <div className="hidden sm:flex flex-1 justify-end min-w-0">
-            <SearchBox t={t} onNavigate={goTo} />
-          </div>
-
-          <NotificationCenter t={t} locale={locale} token={token} />
+        <div className="flex flex-shrink-0 items-center gap-2.5">
+          <NotificationCenter
+            t={t}
+            x={x}
+            locale={locale}
+            token={token}
+            name={profileName}
+            badges={badges}
+            badgesLoading={badgesLoading}
+            onNavigate={goTo}
+          />
 
           <Link
             to="/shop/profile"
@@ -1070,9 +1255,7 @@ const ShopHeader = () => {
               {profileName ? profileName.charAt(0) : <FiUser size={16} aria-hidden="true" />}
             </span>
             <span key={language} className="lang-fade hidden md:block leading-tight text-start">
-              <span className="block text-xs font-extrabold uppercase truncate max-w-[110px]">
-                {profileName || t.owner}
-              </span>
+              <span className="block text-xs font-extrabold truncate max-w-[130px]">{greeting}</span>
               <span className="nb-muted block text-[10px] font-bold">{t.businessProfile}</span>
             </span>
           </Link>

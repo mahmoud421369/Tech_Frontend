@@ -14,8 +14,10 @@ export const POLL_MS = 60_000;
 export const SEARCH_MAX = 60;
 export const SPAN_MS = { today: 864e5, week: 6048e5, month: 2592e6 };
 
-export const REDUCED = typeof window !== 'undefined'
+export const reducedMotion = () => typeof window !== 'undefined'
   && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+export const REDUCED = reducedMotion();
 
 export const DEFAULT_LABELS = {
   paginationAria: 'Pagination',
@@ -30,21 +32,21 @@ export const DEFAULT_LABELS = {
 };
 
 export const BTN = 'nb-btn';
-export const BTN_MD = `${BTN} px-3 py-2 text-xs`;
-export const BTN_ICON = `${BTN} w-8 h-8`;
-export const BTN_PRIMARY = `${BTN} nb-btn-a px-3 py-2 text-xs`;
-export const BTN_DANGER = `${BTN} nb-btn-danger px-3 py-2 text-xs`;
+export const BTN_MD = `${BTN} px-4 h-11 text-sm`;
+export const BTN_ICON = `${BTN} w-10 h-10`;
+export const BTN_PRIMARY = `${BTN} nb-btn-a px-4 h-11 text-sm`;
+export const BTN_DANGER = `${BTN} nb-btn-danger px-4 h-11 text-sm`;
 export const CARD = 'nb-card';
 export const PANEL = 'nb-gray nb-line border-2 border-dotted';
-export const FIELD = 'nb-input w-full h-10 px-3 text-sm font-semibold';
-export const LABEL = 'nb-muted block text-[10px] font-bold uppercase rtl:tracking-normal mb-1.5';
-export const TH = 'px-3 py-2.5 text-start text-[10px] font-extrabold uppercase rtl:tracking-normal';
+export const FIELD = 'nb-input w-full h-11 px-3 text-base sm:text-sm font-semibold';
+export const LABEL = 'nb-muted block text-xs font-bold rtl:tracking-normal mb-1.5';
+export const TH = 'px-3 py-3 text-start text-xs font-extrabold rtl:tracking-normal';
 export const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400';
 export const ROW_CLS = 'nb-line border-b-2 last:border-b-0';
 
 export const FLOAT_BASE = 'nb-muted pointer-events-none absolute start-3 z-[1] max-w-[calc(100%-1.5rem)] -translate-y-1/2 truncate px-1 font-bold transition-all duration-150 motion-reduce:transition-none';
-export const FLOAT_REST = 'top-1/2 text-sm group-focus-within:top-0 group-focus-within:text-[10px] group-focus-within:uppercase group-focus-within:bg-[var(--nb-card)] group-focus-within:text-[color:var(--nb-accent)] rtl:group-focus-within:tracking-normal';
-export const FLOAT_UP = 'top-0 text-[10px] uppercase bg-[var(--nb-card)] rtl:tracking-normal group-focus-within:text-[color:var(--nb-accent)]';
+export const FLOAT_REST = 'top-1/2 text-sm group-focus-within:top-0 group-focus-within:text-xs group-focus-within:bg-[var(--nb-card)] group-focus-within:text-[color:var(--nb-accent)]';
+export const FLOAT_UP = 'top-0 text-xs bg-[var(--nb-card)] group-focus-within:text-[color:var(--nb-accent)]';
 
 export const TONE_BG = {
   em: '#34d399',
@@ -63,24 +65,28 @@ export const TONE_BG = {
 const INK = '#04261a';
 
 export const STATUS_STYLE = {
-  PENDING:     { hex: '#f59e0b', ink: INK },
-  SUBMITTED:   { hex: '#f59e0b', ink: INK },
-  PROCESSING:  { hex: '#3b82f6', ink: '#ffffff' },
+  PENDING: { hex: '#f59e0b', ink: INK },
+  SUBMITTED: { hex: '#f59e0b', ink: INK },
+  PROCESSING: { hex: '#3b82f6', ink: '#ffffff' },
   IN_PROGRESS: { hex: '#3b82f6', ink: '#ffffff' },
-  SHIPPED:     { hex: '#6366f1', ink: '#ffffff' },
-  DELIVERED:   { hex: '#10b981', ink: INK },
-  COMPLETED:   { hex: '#34d399', ink: INK },
-  REJECTED:    { hex: '#ef4444', ink: '#ffffff' },
-  CANCELLED:   { hex: '#ef4444', ink: '#ffffff' },
+  SHIPPED: { hex: '#6366f1', ink: '#ffffff' },
+  DELIVERED: { hex: '#10b981', ink: INK },
+  COMPLETED: { hex: '#34d399', ink: INK },
+  REJECTED: { hex: '#ef4444', ink: '#ffffff' },
+  CANCELLED: { hex: '#ef4444', ink: '#ffffff' },
 };
 const FALLBACK_STATUS = { hex: '#9ca3af', ink: INK };
 export const normStatus = (s) => (s ? String(s).toUpperCase() : '');
 export const getStatusStyle = (s) => STATUS_STYLE[normStatus(s)] || FALLBACK_STATUS;
 
 export const NB_CSS = `
-:root{--nb-bg:#f9fafb;--nb-card:#ffffff;--nb-ink:#04261a;--nb-muted:#4b6b5c;--nb-line:#04261a;--nb-shadow:#04261a;--nb-gray:#e8ebe9;--nb-dot:#04261a;--nb-accent:#10b981;--nb-btn:#059669;--nb-on:#ffffff}
-:root.dark{--nb-bg:#141414;--nb-card:#2a2a2a;--nb-ink:#ffffff;--nb-muted:#a3a3a3;--nb-line:#000000;--nb-shadow:#000000;--nb-gray:#1e1e1e;--nb-dot:#3f3f3f;--nb-accent:#39ff88;--nb-btn:#39ff88;--nb-on:#022c22}
-.nb-page{background:var(--nb-bg);color:var(--nb-ink)}
+:root{--nb-bg:#f9fafb;--nb-card:#ffffff;--nb-ink:#04261a;--nb-muted:#47665a;--nb-line:#04261a;--nb-shadow:#04261a;--nb-gray:#e8ebe9;--nb-dot:#04261a;--nb-accent:#10b981;--nb-btn:#059669;--nb-on:#ffffff}
+:root.dark{--nb-bg:#141414;--nb-card:#2a2a2a;--nb-ink:#ffffff;--nb-muted:#b0b0b0;--nb-line:#000000;--nb-shadow:#000000;--nb-gray:#1e1e1e;--nb-dot:#3f3f3f;--nb-accent:#39ff88;--nb-btn:#39ff88;--nb-on:#022c22}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-stopped{overflow:hidden}
+[data-lenis-prevent]{overscroll-behavior:contain}
+.nb-page{background:var(--nb-bg);color:var(--nb-ink);font-size:14px;line-height:1.5}
 .nb-gray{background:var(--nb-gray)}
 .nb-muted{color:var(--nb-muted)}
 .nb-ic{color:var(--nb-accent)}
@@ -88,11 +94,10 @@ export const NB_CSS = `
 .nb-card{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:3px 3px 0 var(--nb-shadow);transition:transform .15s ease,box-shadow .15s ease}
 .nb-lift:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--nb-shadow)}
 .nb-bar{display:inline-block;width:40px;height:12px;background:var(--nb-accent);border:2px solid var(--nb-line)}
-.nb-chip{display:inline-flex;align-items:center;gap:4px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);padding:1px 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.5;white-space:nowrap}
-[dir=rtl] .nb-chip{letter-spacing:0}
+.nb-chip{display:inline-flex;align-items:center;gap:5px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);padding:2px 9px;font-size:12px;font-weight:800;line-height:1.5;white-space:nowrap}
 .nb-chip-n{background:var(--nb-gray);color:var(--nb-muted);border-style:dashed}
 .nb-ico{display:inline-flex;align-items:center;justify-content:center;flex:none;border:2px solid var(--nb-line);color:#04261a}
-.nb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow);font-weight:700;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease}
+.nb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow);font-weight:700;cursor:pointer;touch-action:manipulation;transition:transform .12s ease,box-shadow .12s ease,background-color .12s ease}
 .nb-btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--nb-shadow)}
 .nb-btn:active:not(:disabled){transform:translate(1px,1px);box-shadow:0 0 0 var(--nb-shadow)}
 .nb-btn:disabled{opacity:.45;cursor:not-allowed}
@@ -102,10 +107,10 @@ export const NB_CSS = `
 .nb-field{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow)}
 .nb-input{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:2px 2px 0 var(--nb-shadow);outline:none}
 .nb-input:focus{outline:3px solid var(--nb-accent);outline-offset:2px}
-.nb-input::placeholder{opacity:.6}
+.nb-input::placeholder{opacity:.65}
 .nb-page select option{background:var(--nb-card);color:var(--nb-ink)}
 .nb-menu{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-line);box-shadow:3px 3px 0 var(--nb-shadow)}
-.nb-opt{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;font-size:12px;font-weight:700;text-transform:uppercase;text-align:start;cursor:pointer}
+.nb-opt{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;font-size:14px;font-weight:700;text-align:start;cursor:pointer}
 .nb-opt:hover{background:var(--nb-gray)}
 .nb-opt[aria-selected=true]{background:var(--nb-btn);color:var(--nb-on)}
 .nb-rows>tr+tr{border-top:2px dotted var(--nb-dot)}
@@ -115,13 +120,15 @@ export const NB_CSS = `
 @keyframes nbTwinkle{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
 @keyframes nbBob{0%,100%{transform:translate(0,0) rotate(0deg)}50%{transform:translate(-4px,-5px) rotate(-5deg)}}
 @keyframes nbScan{0%,100%{transform:translateY(0);opacity:.0}15%{opacity:.9}50%{transform:translateY(58px);opacity:.9}85%{opacity:.0}}
+@keyframes nbFade{from{opacity:0}to{opacity:1}}
+.nb-fade{animation:nbFade .2s ease-out both}
 .nb-float{animation:nbFloat 4s ease-in-out infinite}
 .nb-twinkle{transform-box:fill-box;transform-origin:center;animation:nbTwinkle 2.4s ease-in-out infinite}
 .nb-twinkle-b{animation-delay:.8s}
 .nb-twinkle-c{animation-delay:1.6s}
 .nb-bob{transform-box:fill-box;transform-origin:center;animation:nbBob 3.6s ease-in-out infinite}
 .nb-scan{animation:nbScan 4.2s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.nb-card,.nb-btn{transition:none}.nb-lift:hover,.nb-btn:hover:not(:disabled),.nb-btn:active:not(:disabled){transform:none}.nb-float,.nb-twinkle,.nb-bob,.nb-scan{animation:none}.nb-scan{opacity:0}}
+@media (prefers-reduced-motion:reduce){.nb-card,.nb-btn{transition:none}.nb-lift:hover,.nb-btn:hover:not(:disabled),.nb-btn:active:not(:disabled){transform:none}.nb-float,.nb-twinkle,.nb-bob,.nb-scan,.nb-fade{animation:none}.nb-scan{opacity:0}}
 `;
 
 const SCROLL_BASE = `
@@ -145,6 +152,110 @@ export const getFormats = (locale) => (FORMATS[locale] ||= {
 const COLLATORS = {};
 export const getCollator = (locale) => (COLLATORS[locale] ||= new Intl.Collator(locale));
 
+let gsapLib = null;
+let gsapLoading = null;
+let lenisInstance = null;
+let lenisUsers = 0;
+let lenisCleanup = null;
+
+export const loadGsap = () => {
+  if (!gsapLoading) {
+    gsapLoading = import('gsap')
+      .then((m) => { gsapLib = m.gsap || m.default; return gsapLib; })
+      .catch(() => { gsapLoading = null; return null; });
+  }
+  return gsapLoading;
+};
+
+export const getGsap = () => gsapLib;
+export const getLenis = () => lenisInstance;
+
+export const scrollToEl = (el, offset = -88) => {
+  if (!el) return;
+  if (lenisInstance) lenisInstance.scrollTo(el, { offset, duration: 0.8 });
+  else el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+};
+
+export const useSmoothScroll = () => {
+  useEffect(() => {
+    if (reducedMotion()) return undefined;
+    lenisUsers += 1;
+    if (!lenisInstance) {
+      Promise.all([import('lenis'), loadGsap()]).then(([mod, gsap]) => {
+        if (lenisUsers <= 0 || lenisInstance || !gsap) return;
+        const Lenis = mod.default || mod.Lenis;
+        const lenis = new Lenis({ lerp: 0.1, smoothWheel: true, anchors: false });
+        const tick = (time) => lenis.raf(time * 1000);
+        lenisInstance = lenis;
+        gsap.ticker.add(tick);
+        gsap.ticker.lagSmoothing(0);
+        lenisCleanup = () => {
+          gsap.ticker.remove(tick);
+          lenis.destroy();
+          lenisInstance = null;
+          lenisCleanup = null;
+        };
+      }).catch(() => {});
+    }
+    return () => {
+      lenisUsers -= 1;
+      if (lenisUsers <= 0) {
+        lenisUsers = 0;
+        lenisCleanup?.();
+      }
+    };
+  }, []);
+};
+
+export const useLockScroll = () => {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    lenisInstance?.stop();
+    return () => {
+      document.body.style.overflow = prev;
+      lenisInstance?.start();
+    };
+  }, []);
+};
+
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+export const useFocusTrap = (ref) => {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const prev = document.activeElement;
+    const list = () => [...el.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null || n === document.activeElement);
+    const first = el.querySelector('[data-autofocus]') || list()[0] || el;
+    first.focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (e.key !== 'Tab') return;
+      const l = list();
+      if (!l.length) { e.preventDefault(); return; }
+      const a = l[0];
+      const z = l[l.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    };
+    el.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('keydown', onKey);
+      if (prev && prev.focus) prev.focus({ preventScroll: true });
+    };
+  }, [ref]);
+};
+
+export const useMedia = (query) => useSyncExternalStore(
+  (cb) => {
+    const m = window.matchMedia(query);
+    m.addEventListener('change', cb);
+    return () => m.removeEventListener('change', cb);
+  },
+  () => window.matchMedia(query).matches,
+  () => true,
+);
+
 export const useShopLocale = () => {
   const language = useAppLanguage();
   return useMemo(() => {
@@ -167,7 +278,7 @@ const TPL_PART_RE = /^\{(\w+)\}$/;
 const SEARCH_STRIP_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069<>]/g;
 const MULTI_SPACE_RE = /\s{2,}/g;
 const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const CSV_DANGER_RE = /^[=+\-@\t\r]/;
+const CSV_DANGER_RE = /^[\s\u0000-\u001F]*[=+\-@]/;
 
 export const tpl = (str, vars = {}) => (str == null
   ? ''
@@ -205,7 +316,14 @@ export const sanitizeSearch = (v) => String(v ?? '')
   .slice(0, SEARCH_MAX);
 
 export const isSafeId = (id) => SAFE_ID_RE.test(String(id));
-export const safePhone = (p) => String(p ?? '').replace(/[^\d+]/g, '').slice(0, 20);
+
+export const safePhone = (p) => {
+  const s = String(p ?? '').trim();
+  const digits = s.replace(/\D/g, '').slice(0, 19);
+  if (!digits) return '';
+  return s.startsWith('+') ? `+${digits}` : digits;
+};
+
 export const shortId = (id) => String(id ?? '').slice(0, 8);
 export const errText = (err) => String(err?.response?.data?.message || '').slice(0, 120) || undefined;
 export const upper = (v) => String(v ?? '').toUpperCase();
@@ -221,14 +339,20 @@ export const pageList = (cur, total) => {
 };
 
 export const csvCell = (v) => {
-  let s = String(v ?? '');
+  let s = String(v ?? '').replace(/\u0000/g, '');
   if (CSV_DANGER_RE.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 };
 
 let swalPromise = null;
 const loadSwal = () => (swalPromise ||= import('sweetalert2').then((m) => m.default).catch((e) => { swalPromise = null; throw e; }));
-export const confirmDialog = (o) => loadSwal().then((S) => S.fire({ showCancelButton: true, ...o }));
+export const confirmDialog = (o) => loadSwal().then((S) => S.fire({
+  showCancelButton: true,
+  heightAuto: false,
+  scrollbarPadding: false,
+  reverseButtons: document.dir === 'rtl',
+  ...o,
+}));
 
 const darkListeners = new Set();
 let darkObserver = null;
@@ -295,15 +419,16 @@ export const NbStyles = memo(() => <style>{SCROLL_CSS}</style>);
 
 export const ShopPage = memo(({ children, className = '' }) => {
   const { language, dir, font } = useShopLocale();
+  useSmoothScroll();
   return (
     <div
       dir={dir}
       lang={language}
       style={font}
-      className={`nb-page min-h-screen py-6 lg:ps-52 mt-16 text-start ${className}`}
+      className={`nb-page mt-16 min-h-screen overflow-x-hidden py-5 text-start sm:py-6 lg:ps-52 ${className}`}
     >
       <NbStyles />
-      <div key={language} className="lang-fade mx-auto max-w-7xl space-y-6 px-4 sm:px-6">
+      <div key={language} className="lang-fade mx-auto max-w-7xl space-y-5 px-3 sm:space-y-6 sm:px-6">
         {children}
       </div>
     </div>
@@ -311,13 +436,13 @@ export const ShopPage = memo(({ children, className = '' }) => {
 });
 
 export const Spinner = memo(({ size = 20, className = '' }) => (
-  <svg className={`animate-spin motion-reduce:animate-none ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <svg className={`animate-spin motion-reduce:animate-none ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" role="presentation" aria-hidden="true">
     <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" className="opacity-20" />
     <path d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
   </svg>
 ));
 
-export const EmptyIllustration = memo(({ className = 'h-44 w-auto' }) => {
+export const EmptyIllustration = memo(({ className = 'h-40 w-auto sm:h-44' }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const blob = `nb-blob-${uid}`;
   const glass = `nb-glass-${uid}`;
@@ -411,16 +536,16 @@ export const EmptyIllustration = memo(({ className = 'h-44 w-auto' }) => {
 export const EmptyState = memo(({ title, subtitle, className = '' }) => (
   <div role="status" className={`flex flex-col items-center gap-3 text-center ${className}`}>
     <EmptyIllustration />
-    <div className="max-w-xs">
-      <p className="text-base font-extrabold uppercase rtl:tracking-normal">{title}</p>
-      {subtitle && <p className="nb-muted mt-1.5 text-xs font-semibold leading-relaxed">{subtitle}</p>}
+    <div className="max-w-sm">
+      <p className="text-lg font-extrabold rtl:tracking-normal">{title}</p>
+      {subtitle && <p className="nb-muted mt-1.5 text-sm font-medium leading-relaxed">{subtitle}</p>}
     </div>
   </div>
 ));
 
 export const SectionTitle = memo(({ icon: Icon, children }) => (
-  <h3 className="flex items-center gap-2 text-sm font-extrabold uppercase">
-    {Icon && <Icon size={14} className="nb-ic flex-shrink-0" aria-hidden="true" />}
+  <h3 className="flex items-center gap-2 text-base font-extrabold">
+    {Icon && <Icon size={16} className="nb-ic flex-shrink-0" aria-hidden="true" />}
     <span>{children}</span>
   </h3>
 ));
@@ -439,15 +564,15 @@ export const Meter = memo(({ pct, color, className = 'h-2.5' }) => (
 ));
 
 export const SkeletonBlock = memo(({ className = '' }) => (
-  <div className={`${CARD} nb-gray animate-pulse motion-reduce:animate-none ${className}`} />
+  <div className={`${CARD} nb-gray animate-pulse motion-reduce:animate-none ${className}`} aria-hidden="true" />
 ));
 
 export const Panel = memo(({ title, subtitle, icon, action, children, className = '' }) => (
-  <section className={`${CARD} flex min-w-0 flex-col p-5 ${className}`}>
+  <section className={`${CARD} flex min-w-0 flex-col p-4 sm:p-5 ${className}`}>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <SectionTitle icon={icon}>{title}</SectionTitle>
-        {subtitle && <p className="nb-muted mt-1.5 text-[11px] font-semibold">{subtitle}</p>}
+        {subtitle && <p className="nb-muted mt-1 text-sm font-medium">{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -458,7 +583,7 @@ export const Panel = memo(({ title, subtitle, icon, action, children, className 
 export const StatusChip = memo(({ status, labels = {} }) => {
   const st = getStatusStyle(status);
   return (
-    <span className="nb-chip !normal-case" style={{ background: st.hex, color: st.ink }}>
+    <span className="nb-chip" style={{ background: st.hex, color: st.ink }}>
       {labels[normStatus(status)] || status || '—'}
     </span>
   );
@@ -466,17 +591,17 @@ export const StatusChip = memo(({ status, labels = {} }) => {
 
 export const TableShell = memo(({ icon, tone, title, children }) => (
   <section className={`${CARD} min-w-0 overflow-hidden`}>
-    <div className="nb-gray nb-line flex items-center gap-2.5 border-b-2 px-5 py-3.5">
-      <IconTile icon={icon} tone={tone} className="h-9 w-9 flex-shrink-0" size={16} />
-      <h3 className="text-sm font-extrabold uppercase">{title}</h3>
+    <div className="nb-gray nb-line flex items-center gap-2.5 border-b-2 px-4 py-3.5 sm:px-5">
+      <IconTile icon={icon} tone={tone} className="h-10 w-10 flex-shrink-0" size={18} />
+      <h3 className="text-base font-extrabold">{title}</h3>
     </div>
-    <div className="slim-scroll min-h-[260px] overflow-x-auto">{children}</div>
+    <div data-lenis-prevent className="slim-scroll min-h-[260px] overflow-x-auto">{children}</div>
   </section>
 ));
 
 export const TableHead = memo(({ cols }) => (
   <thead>
-    <tr className="nb-line border-b-2">
+    <tr className="nb-line nb-gray border-b-2">
       {cols.map(([label, align = 'text-start'], i) => (
         <th key={label} scope="col" className={`${TH} ${i === 0 || i === cols.length - 1 ? 'px-5' : ''} ${align}`}>{label}</th>
       ))}
@@ -491,19 +616,19 @@ export const IconTile = memo(({ icon: Icon, tone = 'em', className = 'w-11 h-11'
 ));
 
 export const StatCard = memo(({ label, value, description, icon, tone, percent, color }) => (
-  <div className="nb-card nb-lift p-4 min-w-0">
-    <div className="flex items-center gap-3.5">
-      <IconTile icon={icon} tone={tone} className="w-12 h-12 flex-shrink-0" size={20} />
+  <div className="nb-card nb-lift min-w-0 p-3.5 sm:p-4">
+    <div className="flex items-center gap-3 sm:gap-3.5">
+      <IconTile icon={icon} tone={tone} className="h-11 w-11 flex-shrink-0 sm:h-12 sm:w-12" size={20} />
       <div className="min-w-0 text-start">
-        <p className="nb-muted text-[11px] font-bold uppercase rtl:tracking-normal truncate">{label}</p>
-        <p className="text-2xl font-extrabold leading-tight tabular-nums truncate">{value}</p>
-        {description && <p className="nb-muted text-[10px] font-semibold truncate">{description}</p>}
+        <p className="nb-muted truncate text-xs font-bold sm:text-sm">{label}</p>
+        <p className="truncate text-2xl font-extrabold leading-tight tabular-nums sm:text-3xl">{value}</p>
+        {description && <p className="nb-muted hidden truncate text-xs font-medium sm:block">{description}</p>}
       </div>
     </div>
     {percent !== undefined && (
       <div className="mt-3 flex items-center gap-2">
         <Meter pct={percent} color={color || TONE_BG[tone]} className="h-2.5 flex-1" />
-        <span className="w-9 text-end text-[10px] font-extrabold tabular-nums">{percent}%</span>
+        <span className="w-10 text-end text-xs font-extrabold tabular-nums">{percent}%</span>
       </div>
     )}
   </div>
@@ -514,12 +639,28 @@ export const RowsDropdown = memo(({ value, onChange, label, formatNumber }) => {
   const close = useCallback(() => setOpen(false), []);
   const toggle = useCallback(() => setOpen((o) => !o), []);
   const ref = useDismiss(open, close);
+  const menuRef = useRef(null);
   const text = label || DEFAULT_LABELS.rows;
 
   const select = useCallback((e) => {
     onChange(Number(e.currentTarget.dataset.n));
     setOpen(false);
   }, [onChange]);
+
+  useEffect(() => {
+    if (!open) return;
+    const sel = menuRef.current?.querySelector('[aria-selected="true"]');
+    sel?.focus({ preventScroll: true });
+  }, [open]);
+
+  const onMenuKey = useCallback((e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...menuRef.current.querySelectorAll('[role="option"]')];
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+    items[next]?.focus();
+  }, []);
 
   return (
     <div className="relative" ref={ref}>
@@ -528,13 +669,13 @@ export const RowsDropdown = memo(({ value, onChange, label, formatNumber }) => {
         onClick={toggle}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`${BTN_MD} h-10 min-w-[120px] justify-between uppercase`}
+        className={`${BTN_MD} min-w-[130px] justify-between`}
       >
         <span>{tpl(text, { n: formatNumber(value) })}</span>
-        <FiChevronDown size={14} className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        <FiChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div role="listbox" className="nb-menu absolute z-20 mt-2 w-full overflow-hidden">
+        <div ref={menuRef} role="listbox" onKeyDown={onMenuKey} className="nb-menu absolute z-20 mt-2 w-full overflow-hidden">
           {ROWS_OPTIONS.map((n) => (
             <button
               key={n}
@@ -555,12 +696,12 @@ export const RowsDropdown = memo(({ value, onChange, label, formatNumber }) => {
 });
 
 export const SortTh = memo(({ label, active, dir, onClick, className = '' }) => (
-  <th className={`${TH} ${className}`} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-    <button type="button" onClick={onClick} className={`inline-flex items-center gap-1 uppercase hover:underline underline-offset-4 ${FOCUS}`}>
+  <th scope="col" className={`${TH} ${className}`} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <button type="button" onClick={onClick} className={`inline-flex items-center gap-1 underline-offset-4 hover:underline ${FOCUS}`}>
       {label}
       <span className={`flex flex-col -space-y-1 ${active ? 'nb-ic' : 'nb-muted'}`} aria-hidden="true">
-        <FiChevronUp size={10} className={active && dir === 'asc' ? '' : 'opacity-50'} />
-        <FiChevronDown size={10} className={active && dir === 'desc' ? '' : 'opacity-50'} />
+        <FiChevronUp size={11} className={active && dir === 'asc' ? '' : 'opacity-50'} />
+        <FiChevronDown size={11} className={active && dir === 'desc' ? '' : 'opacity-50'} />
       </span>
     </button>
   </th>
@@ -573,7 +714,7 @@ const PageBtn = memo(({ p, current, onChange, formatNumber }) => {
       type="button"
       onClick={click}
       aria-current={current ? 'page' : undefined}
-      className={`${BTN} w-8 h-8 text-xs tabular-nums ${current ? 'nb-btn-on' : ''}`}
+      className={`${BTN} h-10 min-w-[40px] px-2 text-sm tabular-nums ${current ? 'nb-btn-on' : ''}`}
     >
       {formatNumber(p)}
     </button>
@@ -586,30 +727,44 @@ export const Pagination = memo(({ page, total, onChange, labels = {}, formatNumb
   const next = useCallback(() => onChange(page + 1), [onChange, page]);
 
   return (
-    <nav className="flex items-center gap-1.5" aria-label={labels.paginationAria || DEFAULT_LABELS.paginationAria}>
+    <nav className="flex flex-wrap items-center justify-center gap-1.5" aria-label={labels.paginationAria || DEFAULT_LABELS.paginationAria}>
       <button type="button" className={BTN_ICON} onClick={prev} disabled={page <= 1} aria-label={labels.prev || DEFAULT_LABELS.prev}>
-        <FiChevronLeft size={16} className="rtl:rotate-180" />
+        <FiChevronLeft size={16} className="rtl:rotate-180" aria-hidden="true" />
       </button>
       {pages.map((p) => (typeof p === 'string'
-        ? <span key={p} className="w-6 text-center text-xs font-bold" aria-hidden="true">…</span>
+        ? <span key={p} className="w-6 text-center text-sm font-bold" aria-hidden="true">…</span>
         : <PageBtn key={p} p={p} current={p === page} onChange={onChange} formatNumber={formatNumber} />))}
       <button type="button" className={BTN_ICON} onClick={next} disabled={page >= total} aria-label={labels.next || DEFAULT_LABELS.next}>
-        <FiChevronRight size={16} className="rtl:rotate-180" />
+        <FiChevronRight size={16} className="rtl:rotate-180" aria-hidden="true" />
       </button>
     </nav>
   );
 });
 
 export const Overlay = memo(({ onClose, children, bottom = false }) => {
+  const ref = useRef(null);
+  useLockScroll();
+  useFocusTrap(ref);
+
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
+    const dialog = ref.current?.lastElementChild;
+    if (!dialog) return undefined;
+    let tween;
+    let dead = false;
+    loadGsap().then((gsap) => {
+      if (dead || !gsap || reducedMotion()) return;
+      tween = gsap.fromTo(dialog, { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: 'power3.out', clearProps: 'transform,opacity' });
+    });
+    return () => { dead = true; tween?.kill(); };
   }, []);
 
   return (
-    <div className={`fixed inset-0 z-[100] flex justify-center p-4 ${bottom ? 'items-end lg:items-center p-0 lg:p-4' : 'items-center'}`}>
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className={`fixed inset-0 z-[100] flex justify-center outline-none ${bottom ? 'items-end p-0 lg:items-center lg:p-4' : 'items-center p-3 sm:p-4'}`}
+    >
+      <div className="nb-fade absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       {children}
     </div>
   );
@@ -622,7 +777,7 @@ export const Choice = memo(({ active, onClick, value, onSelect, children }) => {
       type="button"
       onClick={handle}
       aria-pressed={active}
-      className={`${BTN} px-4 py-2.5 text-xs uppercase rtl:tracking-normal ${active ? 'nb-btn-on' : ''}`}
+      className={`${BTN} h-11 px-4 text-sm rtl:tracking-normal ${active ? 'nb-btn-on' : ''}`}
     >
       {children}
     </button>
@@ -630,36 +785,36 @@ export const Choice = memo(({ active, onClick, value, onSelect, children }) => {
 });
 
 const FilterGroup = memo(({ title, options, value, onChange }) => (
-  <div>
-    <p className="nb-muted text-[11px] font-bold uppercase rtl:tracking-normal mb-2.5">{title}</p>
+  <fieldset>
+    <legend className="mb-2.5 text-sm font-extrabold rtl:tracking-normal">{title}</legend>
     <div className="flex flex-wrap gap-2">
       {options.map((o) => (
         <Choice key={o.value} value={o.value} active={value === o.value} onSelect={onChange}>{o.label}</Choice>
       ))}
     </div>
-  </div>
+  </fieldset>
 ));
 
 export const FilterPanel = memo(({ title, note, groups, onReset, onClose, labels = {} }) => {
   useEscape(onClose);
   return (
     <Overlay onClose={onClose} bottom>
-      <div role="dialog" aria-modal="true" aria-label={title} className="nb-card relative w-full lg:max-w-md overflow-hidden max-h-[90vh] flex flex-col">
-        <div className="nb-gray nb-line px-5 py-4 border-b-2 flex items-center justify-between flex-shrink-0">
+      <div role="dialog" aria-modal="true" aria-label={title} className="nb-card relative flex max-h-[92dvh] w-full flex-col overflow-hidden border-b-0 lg:max-w-md lg:border-b-2">
+        <div className="nb-gray nb-line flex flex-shrink-0 items-center justify-between gap-3 border-b-2 px-5 py-4">
           <div className="min-w-0">
-            <h3 className="text-sm font-extrabold uppercase">{title}</h3>
-            {note && <p className="nb-muted text-[11px] font-semibold mt-1.5">{note}</p>}
+            <h3 className="text-base font-extrabold">{title}</h3>
+            {note && <p className="nb-muted mt-1 text-sm font-medium">{note}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label={labels.close || DEFAULT_LABELS.close} className={BTN_ICON}><FiX size={15} /></button>
+          <button type="button" onClick={onClose} aria-label={labels.close || DEFAULT_LABELS.close} className={BTN_ICON}><FiX size={17} aria-hidden="true" /></button>
         </div>
-        <div className="p-5 space-y-5 overflow-y-auto slim-scroll">
+        <div data-lenis-prevent className="slim-scroll space-y-5 overflow-y-auto p-5">
           {groups.map(([gTitle, options, value, onChange]) => (
             <FilterGroup key={gTitle} title={gTitle} options={options} value={value} onChange={onChange} />
           ))}
         </div>
-        <div className="nb-gray nb-line px-5 py-4 border-t-2 flex gap-2.5 flex-shrink-0">
-          <button type="button" onClick={onReset} className={`${BTN_MD} flex-1 uppercase`}>{labels.reset || DEFAULT_LABELS.reset}</button>
-          <button type="button" onClick={onClose} className={`${BTN_PRIMARY} flex-1 uppercase`}>{labels.apply || DEFAULT_LABELS.apply}</button>
+        <div className="nb-gray nb-line flex flex-shrink-0 gap-2.5 border-t-2 px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={onReset} className={`${BTN_MD} flex-1`}>{labels.reset || DEFAULT_LABELS.reset}</button>
+          <button type="button" onClick={onClose} className={`${BTN_PRIMARY} flex-1`}>{labels.apply || DEFAULT_LABELS.apply}</button>
         </div>
       </div>
     </Overlay>

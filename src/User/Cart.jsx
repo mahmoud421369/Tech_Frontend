@@ -64,6 +64,7 @@ const EMPTY_LIST = Object.freeze([]);
 const EMPTY_OBJECT = Object.freeze({});
 const EMPTY_SET = new Set();
 const SKELETON_ROWS = [1, 2, 3, 4];
+const PAYMENT_CASH = 'CASH';
 
 const CART_CSS = `
   @font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
@@ -71,9 +72,8 @@ const CART_CSS = `
   .lenis.lenis-smooth{scroll-behavior:auto!important}
   .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
   .lenis.lenis-stopped{overflow:clip}
-  .ct{--dx:1;--pg:#ffffff;--pgtx:#052e1e;--pgmu:rgba(5,46,30,.68);--band:#047857;--bandtx:#ffffff;--card:#ffffff;--txt:#052e1e;--mut:rgba(5,46,30,.68);--line:#e5e7eb;--bd:#000000;--shd:#000000;--soft:#f3f4f6;--acc:#059669;--ring:#000000;--ink:#000000;--sale:#c2410c;background:var(--pg);color:var(--pgtx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-  .ct[dir=rtl]{--dx:-1}
-  .ct-dark{--pg:#141414;--pgtx:#ffffff;--pgmu:rgba(255,255,255,.66);--band:#022c22;--bandtx:#39ff88;--card:#1c1c1e;--txt:#ffffff;--mut:rgba(255,255,255,.66);--line:rgba(255,255,255,.16);--bd:rgba(255,255,255,.42);--shd:#0b4a35;--soft:#2a2a2e;--acc:#39ff88;--ring:#39ff88;--ink:#000000;--sale:#fdba74;color-scheme:dark}
+  .ct{--pg:#ffffff;--pgtx:#052e1e;--pgmu:rgba(5,46,30,.68);--band:#047857;--bandtx:#ffffff;--card:#ffffff;--txt:#052e1e;--mut:rgba(5,46,30,.68);--line:#e5e7eb;--bd:#e5e7eb;--shd:rgba(0,0,0,.06);--soft:#f3f4f6;--acc:#059669;--ring:#059669;--ink:#000000;--sale:#c2410c;background:var(--pg);color:var(--pgtx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  .ct-dark{--pg:#141414;--pgtx:#ffffff;--pgmu:rgba(255,255,255,.66);--band:#022c22;--bandtx:#39ff88;--card:#1c1c1e;--txt:#ffffff;--mut:rgba(255,255,255,.66);--line:rgba(255,255,255,.12);--bd:rgba(255,255,255,.14);--shd:rgba(0,0,0,.45);--soft:#2a2a2e;--acc:#39ff88;--ring:#39ff88;--ink:#000000;--sale:#fdba74;color-scheme:dark}
   .ct[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
   .ct[lang=ar] *{letter-spacing:0!important}
   .ct button,.ct input{font-family:inherit}
@@ -111,23 +111,23 @@ const injectCartStylesOnce = () => {
 };
 injectCartStylesOnce();
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
-const SH = (n) => `[box-shadow:calc(var(--dx)*${n}px)_${n}px_0_0_var(--shd)]`;
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
+const SH = '[box-shadow:0_1px_2px_0_var(--shd)]';
 
 const BTN =
   'inline-flex cursor-pointer select-none items-center justify-center gap-2 rounded-xl font-bold ' +
-  'transition-[transform,background-color,border-color,box-shadow,opacity] duration-150 motion-reduce:transition-none active:translate-y-0.5 active:[box-shadow:none] ' +
+  'transition-[transform,background-color,border-color,box-shadow,opacity] duration-150 motion-reduce:transition-none active:translate-y-px ' +
   `disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
-const BTN_ACCENT = `${BTN} border-[3px] border-black bg-[#39ff88] text-emerald-950 ${SH(3)} hover:bg-[#7dffb0]`;
-const BTN_PLAIN = `${BTN} border-2 border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH(2)} hover:bg-[color:var(--soft)]`;
+const BTN_ACCENT = `${BTN} border border-transparent bg-[#39ff88] text-emerald-950 ${SH} hover:bg-[#7dffb0]`;
+const BTN_PLAIN = `${BTN} border border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH} hover:bg-[color:var(--soft)]`;
 
-const CARD = `rounded-2xl border-[3px] border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH(4)}`;
-const CARD_INNER = `rounded-2xl border-[3px] border-dotted border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH(4)}`;
-const PLAIN = 'rounded-2xl border-[3px] border-solid border-[color:var(--bd)] text-[color:var(--pgtx)]';
-const HEAD = 'rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-transparent text-[color:var(--txt)]';
-const DOTTED_ROW = 'rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-transparent';
+const CARD = `rounded-2xl border border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH}`;
+const CARD_INNER = `rounded-2xl border border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)] ${SH}`;
+const PLAIN = 'rounded-2xl border border-solid border-[color:var(--bd)] text-[color:var(--pgtx)]';
+const HEAD = 'rounded-xl border border-solid border-[color:var(--bd)] bg-transparent text-[color:var(--txt)]';
+const ROW = 'rounded-xl border border-solid border-[color:var(--bd)] bg-transparent';
 
-const TILE = 'flex flex-shrink-0 items-center justify-center rounded-lg border-2 border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--acc)]';
+const TILE = 'flex flex-shrink-0 items-center justify-center rounded-lg border border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--acc)]';
 
 const cleanText = (v, max = 120) => String(v ?? '').normalize('NFKC').replace(CTRL_RE, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -609,8 +609,8 @@ const StepIndicator = memo(({ current, t }) => {
           <React.Fragment key={s.id}>
             <li className="flex items-center gap-2" aria-current={i === idx ? 'step' : undefined}>
               <span
-                className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-extrabold transition-colors duration-150 motion-reduce:transition-none ${
-                  reached ? 'border-black bg-[#39ff88] text-emerald-950' : 'border-dotted border-[color:var(--bd)] bg-[color:var(--soft)] text-[color:var(--mut)]'
+                className={`flex h-8 w-8 items-center justify-center rounded-full border border-solid text-xs font-extrabold transition-colors duration-150 motion-reduce:transition-none ${
+                  reached ? 'border-transparent bg-[#39ff88] text-emerald-950' : 'border-[color:var(--bd)] bg-[color:var(--soft)] text-[color:var(--mut)]'
                 }`}
               >
                 {i < idx ? <FiCheck className="h-4 w-4" strokeWidth={3} /> : <s.Icon className="h-4 w-4" />}
@@ -668,7 +668,7 @@ const CartItem = memo(({ item, priority, onUpdate, onRemove, onOpen, t, viewLabe
           type="button"
           onClick={open}
           aria-label={`${viewLabel}: ${item.productName}`}
-          className={`relative h-24 w-24 flex-shrink-0 cursor-pointer self-start overflow-hidden rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-white sm:h-28 sm:w-28 ${FOCUS}`}
+          className={`relative h-24 w-24 flex-shrink-0 cursor-pointer self-start overflow-hidden rounded-xl border border-solid border-[color:var(--bd)] bg-white sm:h-28 sm:w-28 ${FOCUS}`}
         >
           <ProductThumb raw={item._img} name={item.productName} darkMode={darkMode} priority={priority} ratio="aspect-square" />
         </button>
@@ -676,19 +676,15 @@ const CartItem = memo(({ item, priority, onUpdate, onRemove, onOpen, t, viewLabe
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <ul className="space-y-1.5 text-xs font-medium text-[color:var(--mut)]">
             {deliveryLabel && (
-              <li className="inline-flex max-w-full items-center gap-1.5 rounded-lg border-2 border-dotted border-[color:var(--bd)] px-2 py-1 font-bold text-[color:var(--txt)]">
+              <li className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-solid border-[color:var(--bd)] px-2 py-1 font-bold text-[color:var(--txt)]">
                 <FiClock className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" aria-hidden="true" />
                 <span className="truncate">{deliveryLabel}</span>
               </li>
             )}
-            <li className="flex items-center gap-1.5">
-              <FiTruck className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" aria-hidden="true" />
-              <span className="truncate">{t('cashOnDelivery')}</span>
-            </li>
           </ul>
 
           <div className="mt-auto flex items-center justify-between gap-2">
-            <div className="inline-flex items-center rounded-full border-2 border-dotted border-[color:var(--bd)] bg-[color:var(--card)] p-0.5">
+            <div className="inline-flex items-center rounded-full border border-solid border-[color:var(--bd)] bg-[color:var(--card)] p-0.5">
               <button type="button" className={STEP_BTN} disabled={busy} onClick={dec} aria-label={qty <= 1 ? t('removeItem') : t('decreaseQuantity')}>
                 {qty <= 1 ? <FiTrash2 className="h-4 w-4 text-rose-500" aria-hidden="true" /> : <FiMinus className="h-4 w-4" aria-hidden="true" />}
               </button>
@@ -721,7 +717,7 @@ const RecommendedCard = memo(({ product, onOpen, darkMode, viewLabel }) => {
         type="button"
         onClick={open}
         aria-label={`${viewLabel}: ${product.name}`}
-        className={`group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border-2 border-dotted border-[color:var(--bd)] bg-transparent text-start text-[color:var(--pgtx)] ${SH(3)} transition-[transform,box-shadow] duration-150 hover:-translate-y-px active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none ${FOCUS}`}
+        className={`group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-solid border-[color:var(--bd)] bg-transparent text-start text-[color:var(--pgtx)] ${SH} transition-[transform,box-shadow] duration-150 hover:-translate-y-px active:translate-y-px motion-reduce:transition-none ${FOCUS}`}
       >
         <ProductThumb raw={product.img} name={product.name} darkMode={darkMode} ratio="aspect-square" />
         <span className="flex flex-1 flex-col gap-1 p-3">
@@ -747,7 +743,7 @@ const Recommended = memo(({ products, onOpen, darkMode, title, viewLabel }) => {
   );
 });
 
-const ConfirmOrder = ({ address, count, total, processing, onConfirm, onCancel, labels, t }) => {
+const ConfirmOrder = ({ address, count, total, processing, onConfirm, onCancel, labels, paymentText, t }) => {
   const dialogRef = useRef(null);
   const confirmRef = useRef(null);
   const processingRef = useRef(processing);
@@ -788,7 +784,7 @@ const ConfirmOrder = ({ address, count, total, processing, onConfirm, onCancel, 
   const rows = [
     [FiMapPin, labels.deliverTo, address],
     [FiPackage, labels.itemsLabel, String(count)],
-    [FiTruck, labels.paymentLabel, t('cashOnDelivery')],
+    [FiTruck, labels.paymentLabel, paymentText],
   ];
 
   return (
@@ -822,7 +818,7 @@ const ConfirmOrder = ({ address, count, total, processing, onConfirm, onCancel, 
             ))}
           </dl>
 
-          <div className={`${DOTTED_ROW} mt-4 flex items-center justify-between px-3 py-2.5`}>
+          <div className={`${ROW} mt-4 flex items-center justify-between px-3 py-2.5`}>
             <span className="text-sm font-bold">{t('total')}</span>
             <span dir="ltr" className="text-xl font-extrabold tabular-nums">{money(total)}</span>
           </div>
@@ -848,14 +844,14 @@ const SectionTitle = ({ Icon, children }) => (
   </h2>
 );
 
-const Summary = memo(({ step, total, originalTotal, units, itemCount, canOrder, processing, onCheckout, onOrder, t, secureLabel }) => {
+const Summary = memo(({ step, total, originalTotal, units, itemCount, canOrder, processing, onCheckout, onOrder, t, secureLabel, paymentNote }) => {
   const isCart = step === 'cart';
   const hasSavings = originalTotal > total;
   return (
     <aside aria-label={t('orderSummary')} className={`p-3 sm:p-4 lg:sticky lg:top-32 ${PLAIN}`}>
       <div className="mb-4 flex items-center justify-between gap-3 px-1">
         <h2 className="text-lg font-extrabold">{t('orderSummary')}</h2>
-        <span className="rounded-full border-2 border-dotted border-[color:var(--bd)] bg-white px-2.5 py-0.5 text-xs font-bold text-emerald-950">
+        <span className="rounded-full border border-solid border-[color:var(--bd)] bg-[color:var(--soft)] px-2.5 py-0.5 text-xs font-bold text-[color:var(--txt)]">
           <span dir="ltr">{itemCount}</span> {itemCount !== 1 ? t('items') : t('item')}
         </span>
       </div>
@@ -890,7 +886,7 @@ const Summary = memo(({ step, total, originalTotal, units, itemCount, canOrder, 
         )}
         <ul className="mt-4 space-y-2 text-xs font-medium text-[color:var(--mut)]">
           <li className="flex items-center gap-2"><FiShield className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" aria-hidden="true" />{secureLabel}</li>
-          <li className="flex items-center gap-2"><FiTruck className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" aria-hidden="true" />{t('cashOnDelivery')} · {t('payOnReceive')}</li>
+          <li className="flex items-center gap-2"><FiTruck className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" aria-hidden="true" />{paymentNote}</li>
         </ul>
       </div>
     </aside>
@@ -1127,11 +1123,12 @@ function CartContent({ darkMode }) {
 
     setIsProcessing(true);
     try {
-      const res = await api.post('/api/users/orders', { deliveryAddressId: String(selectedAddress), paymentMethod: 'CASH' });
+      const res = await api.post('/api/users/orders', { deliveryAddressId: String(selectedAddress), paymentMethod: PAYMENT_CASH });
       const newId = res.data?.id;
-      setOrderId(newId != null && ID_RE.test(String(newId)) ? String(newId) : null);
+      const safeId = newId != null && ID_RE.test(String(newId)) ? String(newId) : null;
       qc.setQueryData(cartKey, []);
       window.dispatchEvent(new Event('cart:updated'));
+      setOrderId(safeId);
       setCheckoutStep('complete');
     } catch (err) {
       showToast('error', friendlyError(err, t('orderFailed')), 4000);
@@ -1150,6 +1147,9 @@ function CartContent({ darkMode }) {
   const goShopping = useCallback(() => navigate('/devices'), [navigate]);
   const goLogin = useCallback(() => navigate('/login'), [navigate]);
   const retryCart = useCallback(() => { refetchCart(); }, [refetchCart]);
+
+  const paymentText = t('cashOnDelivery');
+  const paymentNote = `${t('cashOnDelivery')} · ${t('payOnReceive')}`;
 
   const loading = isAuthenticated && checkoutStep !== 'complete' && (isCartLoading || (checkoutStep === 'checkout' && isAddressLoading));
   const headIcon = checkoutStep === 'cart' ? FiShoppingCart : checkoutStep === 'checkout' ? FiTruck : FiCheck;
@@ -1326,8 +1326,8 @@ function CartContent({ darkMode }) {
                     <SectionTitle Icon={FiPackage}>{t('orderSummary')}</SectionTitle>
                     <div className="space-y-3 px-1 pb-1 text-sm font-medium">
                       {cartItems.map((item) => (
-                        <div key={item.id} className={`${DOTTED_ROW} flex items-center gap-3 p-2.5`}>
-                          <div className="w-14 flex-shrink-0 overflow-hidden rounded-xl border-2 border-dotted border-[color:var(--bd)]">
+                        <div key={item.id} className={`${ROW} flex items-center gap-3 p-2.5`}>
+                          <div className="w-14 flex-shrink-0 overflow-hidden rounded-xl border border-solid border-[color:var(--bd)]">
                             <ProductThumb raw={item._img} name={item.productName} darkMode={darkMode} ratio="aspect-square" />
                           </div>
                           <span className="min-w-0 flex-1 truncate">{item.productName} <span dir="ltr" className="text-[color:var(--mut)]">×{item.quantity}</span></span>
@@ -1347,7 +1347,7 @@ function CartContent({ darkMode }) {
                     <p className="mt-3 text-sm font-medium text-[color:var(--mut)]">{t('orderConfirmedMessage')}</p>
                   </div>
                   {orderId != null && <p className="text-sm font-extrabold tabular-nums" dir="ltr">#{cleanText(orderId, 8)}</p>}
-                  <p className={`${DOTTED_ROW} w-full p-4 text-sm font-medium`}>{t('orderPreparing')}</p>
+                  <p className={`${ROW} w-full p-4 text-sm font-medium`}>{t('orderPreparing')}</p>
                   <button type="button" onClick={goShopping} className={`${BTN_ACCENT} min-h-12 w-full py-3.5 text-sm`}>{t('continueShopping')}</button>
                 </div>
               )}
@@ -1366,6 +1366,7 @@ function CartContent({ darkMode }) {
                 onOrder={requestOrder}
                 t={t}
                 secureLabel={secureLabel}
+                paymentNote={paymentNote}
               />
             )}
           </div>
@@ -1381,6 +1382,7 @@ function CartContent({ darkMode }) {
           onConfirm={createOrder}
           onCancel={closeConfirm}
           labels={confirmLabels}
+          paymentText={paymentText}
           t={t}
         />
       )}

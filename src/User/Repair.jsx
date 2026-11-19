@@ -8,7 +8,7 @@ import {
   FiTag, FiXCircle, FiPackage, FiTruck, FiSlash, FiShield, FiChevronLeft, FiChevronRight, FiArrowRight,
   FiRefreshCw, FiSmartphone, FiLock,
 } from 'react-icons/fi';
-import { RiStoreLine, RiStarFill, RiVerifiedBadgeLine } from 'react-icons/ri';
+import { RiStoreLine, RiStarFill, RiVerifiedBadgeLine, RiShoppingBag3Fill, RiToolsFill } from 'react-icons/ri';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -19,9 +19,9 @@ import poppins400 from '@fontsource/poppins/files/poppins-latin-400-normal.woff2
 import poppins600 from '@fontsource/poppins/files/poppins-latin-600-normal.woff2';
 import poppins700 from '@fontsource/poppins/files/poppins-latin-700-normal.woff2';
 import api from '../common/api/api';
-import { useModalLock, clean, kindOfCategory } from '../components/user/ListingKit';
+import { useModalLock, clean } from '../components/user/ListingKit';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
-import { IsoIllustration, isoCatKey } from '../components/user/IsoIllustrations';
+import { IsoIllustration } from '../components/user/IsoIllustrations';
 import { Defs3D, Device3DStyles } from '../components/user/Device3D';
 import { authHeaders, cleanText, expireSession, isUnauthorized, useAuthGuard } from '../common/utils/auth';
 import enTranslations from '../locales/en/translation.json';
@@ -73,6 +73,7 @@ const LOCAL_TEXT = {
     summaryNote: 'You approve the price before any repair starts.',
     pickShop: 'Select shop',
     scrollProgress: 'Page progress',
+    statOrders: 'Orders', statRepairs: 'Repairs',
   },
   ar: {
     crumbHome: 'الرئيسية', crumbRepair: 'إصلاح', breadcrumb: 'مسار التنقل', progress: 'التقدم',
@@ -92,6 +93,7 @@ const LOCAL_TEXT = {
     summaryNote: 'توافق على السعر قبل بدء أي إصلاح.',
     pickShop: 'اختر المتجر',
     scrollProgress: 'تقدم الصفحة',
+    statOrders: 'الطلبات', statRepairs: 'الإصلاحات',
   },
   fr: {
     crumbHome: 'Accueil', crumbRepair: 'Réparation', breadcrumb: "Fil d'Ariane", progress: 'Progression',
@@ -111,6 +113,7 @@ const LOCAL_TEXT = {
     summaryNote: 'Vous validez le prix avant toute réparation.',
     pickShop: 'Choisir',
     scrollProgress: 'Progression de la page',
+    statOrders: 'Commandes', statRepairs: 'Réparations',
   },
 };
 
@@ -136,9 +139,14 @@ ${EXTRAS_CSS}
 .rp-sh6{box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd)}
 .rp-sh8{box-shadow:calc(var(--dx)*8px) 8px 0 0 var(--shd)}
 .rp-pick,.rp-pick:hover{box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd);outline:3px solid var(--acc);outline-offset:2px}
+.rp-pick-bg,.rp-pick-bg:hover{background-color:#39ff88!important;color:#052e1e!important}
 @media (hover:hover){.rp-lift{transition:transform .15s ease,box-shadow .15s ease}.rp-lift:hover{transform:translate3d(0,-2px,0);box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd)}}
 .rp-flip{display:inline-block}
 .rp[dir=rtl] .rp-flip{transform:scaleX(-1)}
+.rp-art{fill:#fff;stroke:#000;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.rp-art .na{fill:var(--ac,#39ff88)}
+.rp-art .nn{fill:none}
+.rp-art .nk{fill:#000}
 @keyframes rpShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .rp-sk{position:relative;overflow:hidden}
 .rp-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--hi),transparent);animation:rpShimmer 1.3s ease-in-out infinite}
@@ -160,13 +168,20 @@ ${EXTRAS_CSS}
 @keyframes rpModalOut{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,24px,0)}}
 .rp-modal{animation:rpModal .24s cubic-bezier(.2,.8,.2,1) both}
 .rp-modal-out{animation:rpModalOut .18s ease-in both}
+@keyframes rpDraw{from{stroke-dashoffset:40}to{stroke-dashoffset:0}}
+.rp-draw{stroke-dasharray:40;animation:rpDraw .55s .55s ease-out both}
+@keyframes rpFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-6px,0)}}
+.rp-float{animation:rpFloat 4.2s ease-in-out infinite}
+.rp-float-b{animation:rpFloat 5.2s -1.8s ease-in-out infinite}
+@keyframes rpTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
+.rp-twinkle{animation:rpTwinkle 2.6s ease-in-out infinite}
 .rp-defer{content-visibility:auto;contain-intrinsic-size:auto 520px}
 .rp-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
 .lenis.lenis-stopped{overflow:clip}
-@media (prefers-reduced-motion:reduce){.rp-sk::after,.rp-rise,.rp-in,.rp-seg,.rp-live::after,.rp-fade,.rp-fade-out,.rp-modal,.rp-modal-out{animation:none}.rp-lift,.rp-lift:hover{transition:none;transform:none}}
+@media (prefers-reduced-motion:reduce){.rp-sk::after,.rp-rise,.rp-in,.rp-seg,.rp-live::after,.rp-fade,.rp-fade-out,.rp-modal,.rp-modal-out,.rp-draw,.rp-float,.rp-float-b,.rp-twinkle{animation:none}.rp-lift,.rp-lift:hover{transition:none;transform:none}}
 `;
 
 if (typeof document !== 'undefined') {
@@ -200,6 +215,9 @@ const CATEGORY_PAGE_SIZE = 6;
 const SHOP_PAGE_SIZE = 4;
 const CATEGORIES_MAX = 200;
 const SHOPS_MAX = 500;
+const STATS_PAGE_SIZE = 1000;
+const STATS_LIST_MAX = 5000;
+const STATS_STALE = 5 * 60 * 1000;
 const SUGGESTION_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6'];
 const EMPTY_LIST = [];
 const SK_CATEGORIES = [0, 1, 2, 3, 4, 5];
@@ -207,6 +225,14 @@ const SK_SHOPS = [0, 1, 2, 3];
 const SK = 'rp-sk rounded-lg bg-[color:var(--bd)]';
 const LOCALES = { en: 'en-GB', ar: 'ar-EG', fr: 'fr-FR' };
 const SHOP_TYPES = new Set(['BOTH', 'REPAIRER', 'SELLER']);
+const COUNT_FORMAT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const STATS_SOURCES = Object.freeze({ orders: '/api/users/orders', repairs: '/api/users/repair-request' });
+const STATS_DONE = Object.freeze({ orders: 'DELIVERED', repairs: 'DEVICE_DELIVERED' });
+
+const STAT_ITEMS = Object.freeze([
+  { key: 'statOrders', field: 'orders', Icon: RiShoppingBag3Fill, bg: 'bg-[#39ff88]' },
+  { key: 'statRepairs', field: 'repairs', Icon: RiToolsFill, bg: 'bg-[#fbbf24]' },
+]);
 
 const STEP_DEFS = [
   { labelKey: 'describe', icon: FiFileText },
@@ -372,6 +398,15 @@ const toList = (res) => {
   const raw = res?.data?.content || res?.data || [];
   return Array.isArray(raw) ? raw : [];
 };
+
+const toCount = (v) => {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+const formatStat = (value) => (value > 0 ? `${COUNT_FORMAT.format(value)}+` : COUNT_FORMAT.format(value));
+
 const validId = (x) => !!x && typeof x === 'object' && x.id != null && ID_RE.test(String(x.id));
 const normalizeCategory = (c) => ({ id: String(c.id), name: clean(String(c.name ?? ''), 80) });
 const normalizeShop = (s) => {
@@ -389,10 +424,65 @@ const normalizeShop = (s) => {
     activate: s.activate === true,
     rating: Number.isFinite(rating) && rating > 0 ? Math.min(5, rating) : null,
     createdAt: typeof s.createdAt === 'string' || typeof s.createdAt === 'number' ? s.createdAt : null,
+    orders: toCount(s.completedOrders ?? s.completedOrdersCount ?? s.ordersCompleted),
+    repairs: toCount(s.completedRepairs ?? s.completedRepairsCount ?? s.repairsCompleted),
     shopAddress: addr
       ? { street: clean(String(addr.street || ''), 120), city: clean(String(addr.city || ''), 80), state: clean(String(addr.state || ''), 80) }
       : null,
   };
+};
+
+const nameKey = (v) =>
+  `n:${String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '').toLowerCase().trim()}`;
+
+const shopKeysOf = (entity) => {
+  const keys = new Set();
+  if (!entity || typeof entity !== 'object') return keys;
+  const add = (id, name) => {
+    if (id != null && id !== '') keys.add(`i:${String(id).slice(0, 64)}`);
+    else if (typeof name === 'string' && name.trim()) keys.add(nameKey(name.slice(0, 120)));
+  };
+  add(entity.shopId ?? entity.shop?.id, entity.shopName ?? entity.shop?.name);
+  if (Array.isArray(entity.orderItems)) {
+    for (const it of entity.orderItems.slice(0, 100)) add(it?.shopId ?? it?.shop?.id, it?.shopName ?? it?.shop?.name);
+  }
+  return keys;
+};
+
+const tally = (list, doneStatus) => {
+  if (!Array.isArray(list)) return null;
+  const map = new Map();
+  for (const x of list.slice(0, STATS_LIST_MAX)) {
+    if (!x || String(x.status || '').toUpperCase() !== doneStatus) continue;
+    for (const k of shopKeysOf(x)) map.set(k, (map.get(k) || 0) + 1);
+  }
+  return map;
+};
+
+const fetchStatsList = async (path, signal) => {
+  try {
+    const res = await api.get(path, { params: { page: 0, size: STATS_PAGE_SIZE }, headers: authHeaders(), signal });
+    const raw = res?.data?.content ?? res?.data;
+    return Array.isArray(raw) ? raw : null;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return null;
+  }
+};
+
+const fetchShopStats = async (signal) => {
+  const [orders, repairs] = await Promise.all([
+    fetchStatsList(STATS_SOURCES.orders, signal),
+    fetchStatsList(STATS_SOURCES.repairs, signal),
+  ]);
+  return { orders: tally(orders, STATS_DONE.orders), repairs: tally(repairs, STATS_DONE.repairs) };
+};
+
+const statOf = (shop, stats, key) => {
+  if (shop[key] != null) return shop[key];
+  const map = stats?.[key];
+  if (!map) return null;
+  return map.get(`i:${shop.id}`) ?? map.get(nameKey(shop.name)) ?? 0;
 };
 
 const shopAddressLine = (shop, withState) => {
@@ -411,6 +501,75 @@ const pageWindow = (cur, total) => {
   nums.forEach((x, i) => { if (i && x - nums[i - 1] > 1) out.push(`gap-${x}`); out.push(x); });
   return out;
 };
+
+const CategoryArt = memo(({ className = '' }) => (
+  <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" className={`rp-art ${className}`}>
+    <rect x="6" y="12" width="40" height="28" rx="4" />
+    <rect x="11" y="17" width="30" height="18" rx="1.5" className="na" />
+    <path d="M2 44h48l-3.500 7H5.500z" />
+    <rect x="40" y="24" width="18" height="32" rx="5" />
+    <rect x="43.500" y="29" width="11" height="20" rx="1.5" className="na" />
+    <path d="M47 53h4" className="nn" />
+  </svg>
+));
+
+const SuccessArt = memo(({ className = '' }) => {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline();
+      tl.from('[data-s="card"]', { y: 22, opacity: 0, scale: 0.9, duration: 0.5, ease: 'power3.out', svgOrigin: '116 102' })
+        .from('[data-s="badge"]', { scale: 0, duration: 0.55, ease: 'back.out(2)', svgOrigin: '170 148' }, '-=0.15')
+        .from('[data-s="bit"]', { scale: 0, opacity: 0, duration: 0.45, ease: 'back.out(2.2)', stagger: 0.06, transformOrigin: '50% 50%' }, '-=0.3');
+    }, el);
+    return () => ctx.revert();
+  }, []);
+  return (
+    <svg ref={ref} viewBox="0 0 240 200" role="presentation" aria-hidden="true" focusable="false" className={`pointer-events-none select-none ${className}`}>
+      <ellipse cx="120" cy="188" rx="78" ry="7" fill="#000" opacity=".12" />
+      <circle cx="120" cy="100" r="82" fill="#39ff88" opacity=".2" />
+      <circle cx="120" cy="100" r="94" fill="none" stroke="#39ff88" strokeWidth="3" strokeDasharray="1 11" strokeLinecap="round" />
+
+      <g className="rp-float">
+        <g data-s="card">
+          <rect x="66" y="48" width="112" height="120" rx="16" fill="#000" />
+          <rect x="60" y="42" width="112" height="120" rx="16" fill="#fff" stroke="#000" strokeWidth="3" />
+          <rect x="72" y="54" width="40" height="40" rx="10" fill="#39ff88" stroke="#000" strokeWidth="2.5" />
+          <rect x="85" y="60" width="14" height="28" rx="4" fill="#fff" stroke="#000" strokeWidth="2" />
+          <path d="M89 82h6" stroke="#000" strokeWidth="2" strokeLinecap="round" />
+          <rect x="120" y="62" width="40" height="7" rx="3.5" fill="#000" opacity=".2" />
+          <rect x="120" y="76" width="28" height="7" rx="3.5" fill="#000" opacity=".1" />
+          <rect x="72" y="108" width="88" height="7" rx="3.5" fill="#000" opacity=".14" />
+          <rect x="72" y="124" width="62" height="7" rx="3.5" fill="#000" opacity=".1" />
+          <rect x="72" y="140" width="48" height="7" rx="3.5" fill="#000" opacity=".1" />
+        </g>
+      </g>
+
+      <g className="rp-float-b">
+        <g data-s="badge">
+          <circle cx="173" cy="151" r="28" fill="#000" />
+          <circle cx="170" cy="148" r="28" fill="#39ff88" stroke="#000" strokeWidth="3.5" />
+          <path d="M156 149l10 10 19-22" fill="none" stroke="#000" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" pathLength="40" className="rp-draw" />
+        </g>
+      </g>
+
+      <g className="rp-twinkle">
+        <path data-s="bit" d="M204 44l4 11 11 4-11 4-4 11-4-11-11-4 11-4z" fill="#fbbf24" stroke="#000" strokeWidth="2" strokeLinejoin="round" />
+      </g>
+      <g className="rp-twinkle" style={{ animationDelay: '-1.2s' }}>
+        <path data-s="bit" d="M34 70l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#39ff88" stroke="#000" strokeWidth="2" strokeLinejoin="round" />
+      </g>
+      <circle data-s="bit" cx="214" cy="112" r="4.5" fill="#fb7185" stroke="#000" strokeWidth="2" />
+      <circle data-s="bit" cx="30" cy="132" r="4" fill="#fbbf24" stroke="#000" strokeWidth="2" />
+      <rect data-s="bit" x="40" y="160" width="12" height="7" rx="2" fill="#38bdf8" stroke="#000" strokeWidth="2" transform="rotate(-24 46 163)" />
+      <rect data-s="bit" x="196" y="170" width="11" height="6" rx="2" fill="#39ff88" stroke="#000" strokeWidth="2" transform="rotate(28 201 173)" />
+      <circle data-s="bit" cx="92" cy="26" r="3.5" fill="#39ff88" stroke="#000" strokeWidth="2" />
+      <path data-s="bit" d="M150 20v10M145 25h10" stroke="#000" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+});
 
 const CardTitle = memo(({ children, className = 'mb-4' }) => (
   <h3 className={`${className} text-sm font-extrabold tracking-wide rtl:tracking-normal`}>{children}</h3>
@@ -491,7 +650,7 @@ const NavButtons = memo(({ onBack, onNext, nextLabel, nextDisabled, isLoading, s
 ));
 
 const CategorySkeleton = memo(() => (
-  <div className={`flex flex-col items-center gap-2.5 p-3 sm:p-4 ${CARD}`}>
+  <div className={`flex flex-col items-center gap-2.5 border-dotted p-3 sm:p-4 ${CARD}`}>
     <div className={`${SK} h-16 w-full sm:h-20`} />
     <div className={`${SK} h-4 w-2/3`} />
   </div>
@@ -565,14 +724,14 @@ const DescribeStep = memo(({ initial, onChange, t }) => {
   return (
     <div className="max-w-3xl">
       <label htmlFor="repair-description" className="sr-only">{t('describeProblem')}</label>
-      <div className={`rp-sh3 overflow-hidden rounded-xl border-[3px] bg-[color:var(--sf)] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[color:var(--acc)] ${blank ? 'border-rose-500' : 'border-[color:var(--ln)]'}`}>
+      <div className={`rp-sh3 overflow-hidden rounded-xl border-[3px] border-dotted bg-[color:var(--sf)] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[color:var(--acc)] ${blank ? 'border-rose-500' : 'border-[color:var(--ln)]'}`}>
         <textarea
           id="repair-description" value={value} onChange={handleChange}
           maxLength={MAX_DESC} placeholder={t('issuePlaceholder')} aria-required="true" autoComplete="off" spellCheck
           aria-invalid={blank} aria-describedby={blank ? 'repair-description-error' : undefined}
           className="block min-h-[170px] w-full resize-none rounded-none border-0 bg-transparent px-4 py-3.5 text-base font-semibold leading-relaxed text-[color:var(--tx)] outline-none placeholder:font-normal placeholder:opacity-70 sm:min-h-[200px] sm:text-sm"
         />
-        <div className="flex items-center justify-between gap-3 border-t-2 border-[color:var(--bd)] px-4 py-2 text-xs font-semibold text-[color:var(--mu)]">
+        <div className="flex items-center justify-between gap-3 border-t-2 border-dotted border-[color:var(--ln)] px-4 py-2 text-xs font-semibold text-[color:var(--mu)]">
           <span className="min-w-0 truncate">{t('tip')}</span>
           <span dir="ltr" className="flex-shrink-0 tabular-nums" style={value.length > 900 ? { color: 'var(--warn)' } : undefined}>{value.length} / {MAX_DESC}</span>
         </div>
@@ -592,20 +751,19 @@ const DescribeStep = memo(({ initial, onChange, t }) => {
   );
 });
 
-const CategoryTile = memo(({ cat, active, onSelect, darkMode }) => {
-  const catKey = useMemo(() => isoCatKey(kindOfCategory(cat.name)), [cat.name]);
+const CategoryTile = memo(({ cat, active, onSelect }) => {
   const select = useCallback(() => onSelect(cat), [onSelect, cat]);
   return (
     <button
       type="button" aria-pressed={active} onClick={select}
-      className={`rp-lift relative flex min-h-11 w-full cursor-pointer flex-col items-center gap-2.5 p-3 text-center sm:p-4 ${CARD} ${FOCUS} ${active ? 'rp-pick' : ''}`}
+      className={`rp-lift relative flex min-h-11 w-full cursor-pointer flex-col items-center gap-2.5 border-dotted p-3 text-center sm:p-4 ${CARD} ${FOCUS} ${active ? 'rp-pick rp-pick-bg' : ''}`}
     >
-      <span className="flex w-full items-center justify-center rounded-xl border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] py-2">
-        <IsoIllustration type={catKey} darkMode={darkMode} onGreen={false} className="h-12 w-12 sm:h-14 sm:w-14" />
+      <span className="flex w-full items-center justify-center rounded-xl border-2 border-dotted border-black bg-white py-2">
+        <CategoryArt className="h-12 w-12 sm:h-14 sm:w-14" />
       </span>
       <span className="line-clamp-1 w-full text-sm font-extrabold">{cat.name}</span>
       {active && (
-        <span aria-hidden="true" className={`absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full ${CHIP}`}>
+        <span aria-hidden="true" className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border-2 border-black bg-white text-emerald-950">
           <FiCheck className="h-3.5 w-3.5" strokeWidth={4} />
         </span>
       )}
@@ -674,7 +832,30 @@ const DetailRow = memo(({ Icon, label, value, ltr }) => (
   </div>
 ));
 
-const ShopDetailModal = memo(({ shop, language, onClose, t }) => {
+const ShopStats = memo(({ shop, stats, loading, t }) => (
+  <dl className="grid grid-cols-2 gap-3">
+    {STAT_ITEMS.map(({ key, field, Icon, bg }) => {
+      const value = statOf(shop, stats, field);
+      return (
+        <div key={key} className="flex min-w-0 items-center gap-2.5 rounded-xl border-2 border-dotted border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
+          <span aria-hidden="true" className={`grid h-10 w-10 flex-none place-items-center rounded-full border-[3px] border-black text-emerald-950 rp-sh2 ${bg}`}>
+            <Icon className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <dt className="truncate text-xs font-semibold text-[color:var(--mu)]">{t(key)}</dt>
+            <dd dir="ltr" className="text-base font-extrabold leading-tight tabular-nums">
+              {value == null && loading
+                ? <span className={`${SK} inline-block h-4 w-8 align-middle`} />
+                : value == null ? '—' : formatStat(value)}
+            </dd>
+          </div>
+        </div>
+      );
+    })}
+  </dl>
+));
+
+const ShopDetailModal = memo(({ shop, stats, statsLoading, language, onClose, t }) => {
   const [leaving, requestClose] = useLeave(onClose);
   useModalLock(true, requestClose);
   useBodyScrollLock(true);
@@ -707,6 +888,7 @@ const ShopDetailModal = memo(({ shop, language, onClose, t }) => {
         </header>
         <div data-lenis-prevent className="rp-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           {shop.description && <p className="text-sm leading-relaxed text-[color:var(--mu)]">{shop.description}</p>}
+          <ShopStats shop={shop} stats={stats} loading={statsLoading} t={t} />
           <dl className="space-y-4">
             {rows.map(({ Icon, label, value, ltr }) => (
               <DetailRow key={label} Icon={Icon} label={label} value={value} ltr={ltr} />
@@ -782,17 +964,17 @@ const JourneySection = memo(({ t }) => {
     return () => ctx.revert();
   }, []);
   return (
-  <div ref={rootRef} className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <section aria-label={t('repairJourney')} className={`p-5 sm:p-8 ${CARD}`}>
-      <h2 className="text-xl font-extrabold tracking-tight rtl:tracking-normal sm:text-2xl">{t('repairJourney')}</h2>
-      <p className="mb-6 mt-1.5 text-sm font-medium text-[color:var(--mu)]">{t('journeySub')}</p>
-      <ol>
-        {STATUS_JOURNEY.map(({ key, labelKey, descKey, Icon, danger }, i) => (
-          <JourneyRow key={key} Icon={Icon} label={t(labelKey)} desc={t(descKey)} danger={danger} last={i === STATUS_JOURNEY.length - 1} />
-        ))}
-      </ol>
-    </section>
-  </div>
+    <div ref={rootRef} className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <section aria-label={t('repairJourney')} className={`p-5 sm:p-8 ${CARD}`}>
+        <h2 className="text-xl font-extrabold tracking-tight rtl:tracking-normal sm:text-2xl">{t('repairJourney')}</h2>
+        <p className="mb-6 mt-1.5 text-sm font-medium text-[color:var(--mu)]">{t('journeySub')}</p>
+        <ol>
+          {STATUS_JOURNEY.map(({ key, labelKey, descKey, Icon, danger }, i) => (
+            <JourneyRow key={key} Icon={Icon} label={t(labelKey)} desc={t(descKey)} danger={danger} last={i === STATUS_JOURNEY.length - 1} />
+          ))}
+        </ol>
+      </section>
+    </div>
   );
 });
 
@@ -874,13 +1056,23 @@ const RepairRequestContent = memo(({ darkMode }) => {
     staleTime: 5 * 60 * 1000,
   });
 
+  const categories = categoriesQ.data || EMPTY_LIST;
+  const shops = shopsQ.data || EMPTY_LIST;
+
+  const needsStats = useMemo(() => shops.some((s) => s.orders == null || s.repairs == null), [shops]);
+
+  const statsQ = useQuery({
+    queryKey: ['repairShopStats'],
+    queryFn: ({ signal }) => fetchShopStats(signal),
+    enabled: !!token && step === 3 && shopsQ.isSuccess && needsStats,
+    staleTime: STATS_STALE,
+  });
+
   useEffect(() => {
     const err = categoriesQ.error || shopsQ.error;
     if (err && isUnauthorized(err)) expireSession(navigate);
   }, [categoriesQ.error, shopsQ.error, navigate]);
 
-  const categories = categoriesQ.data || EMPTY_LIST;
-  const shops = shopsQ.data || EMPTY_LIST;
   const categoryPages = Math.max(1, Math.ceil(categories.length / CATEGORY_PAGE_SIZE));
   const shopPages = Math.max(1, Math.ceil(shops.length / SHOP_PAGE_SIZE));
   const safeCatPage = Math.min(categoryPage, categoryPages);
@@ -1021,7 +1213,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
                         <div role="group" aria-label={t('deviceType')} className="grid grid-cols-2 gap-5 p-2 sm:grid-cols-3">
                           {pagedCategories.map((c) => (
                             <div key={c.id} data-tile className="min-w-0">
-                              <CategoryTile cat={c} active={category?.id === c.id} onSelect={setCategory} darkMode={darkMode} />
+                              <CategoryTile cat={c} active={category?.id === c.id} onSelect={setCategory} />
                             </div>
                           ))}
                         </div>
@@ -1059,11 +1251,8 @@ const RepairRequestContent = memo(({ darkMode }) => {
 
                 {step === 4 && (
                   <div className="flex flex-col items-center py-4 text-center" role="status">
-                    <IsoIllustration type="marketplace" tone="emerald" onGreen={false} darkMode={darkMode} className="h-32 w-32" />
-                    <span aria-hidden="true" className={`mt-2 flex h-12 w-12 items-center justify-center rounded-full ${CHIP}`}>
-                      <FiCheck className="h-6 w-6" strokeWidth={4} />
-                    </span>
-                    <h3 className="mt-5 text-xl font-extrabold sm:text-2xl">{t('requestSent')}</h3>
+                    <SuccessArt className="h-44 w-auto max-w-full sm:h-52" />
+                    <h3 className="mt-3 text-xl font-extrabold sm:text-2xl">{t('requestSent')}</h3>
                     <p className="mt-4 text-sm text-[color:var(--mu)]">{t('requestSentTo')}</p>
                     <p className="mt-1 text-base font-extrabold">{submittedShop?.name || t('defaultShopName')}</p>
                     <p className="text-sm text-[color:var(--mu)]">
@@ -1092,7 +1281,17 @@ const RepairRequestContent = memo(({ darkMode }) => {
         {journeyNear && <JourneySection t={t} />}
       </div>
 
-      {infoShop && <ShopDetailModal key={infoShop.id} shop={infoShop} language={language} onClose={closeInfo} t={t} />}
+      {infoShop && (
+        <ShopDetailModal
+          key={infoShop.id}
+          shop={infoShop}
+          stats={statsQ.data}
+          statsLoading={statsQ.isLoading}
+          language={language}
+          onClose={closeInfo}
+          t={t}
+        />
+      )}
     </div>
   );
 });

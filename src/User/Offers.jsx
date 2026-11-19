@@ -126,12 +126,18 @@ html.lenis,html.lenis body{height:auto}
 .of-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
 .of-layer{will-change:opacity;contain:layout paint style}
 @media (hover:hover){.of-lift{transition:transform .15s ease,box-shadow .15s ease}.of-lift:hover{transform:translate3d(0,-3px,0);box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd)}.of-zoom img{transition:transform .5s cubic-bezier(.22,.8,.2,1)}.of-zoom:hover img{transform:scale3d(1.05,1.05,1)}}
-@media (prefers-reduced-motion:reduce){.of-sk::after,.of-fade,.of-fade-out,`;
-if (typeof document !== 'undefined' && !document.querySelector('style[data-offers-styles]')) {
-  const tag = document.createElement('style');
-  tag.setAttribute('data-offers-styles', 'true');
-  tag.textContent = PAGE_CSS;
-  document.head.appendChild(tag);
+@media (prefers-reduced-motion:reduce){.of-sk::after,.of-fade,.of-fade-out,.of-drawer,.of-drawer-out,.of-pop{animation:none!important}.of-lift,.of-zoom img{transition:none!important}.of-lift:hover,.of-zoom:hover img{transform:none!important}}
+`;
+if (typeof document !== 'undefined') {
+  const existing = document.querySelector('style[data-offers-styles]');
+  if (!existing) {
+    const tag = document.createElement('style');
+    tag.setAttribute('data-offers-styles', 'true');
+    tag.textContent = PAGE_CSS;
+    document.head.appendChild(tag);
+  } else if (existing.textContent !== PAGE_CSS) {
+    existing.textContent = PAGE_CSS;
+  }
 }
 
 const PAGE_SIZE = 12;
@@ -699,15 +705,18 @@ const Pager = memo(({ page, totalPages, onChange, pending, t }) => {
   );
 });
 
-const FilterGroup = memo(({ title, children }) => (
-  <fieldset className="border-b-2 border-[color:var(--bd)] py-4 first:pt-0 last:border-b-0 last:pb-0">
+const FilterGroup = memo(({ title, boxed, children }) => (
+  <fieldset className={boxed ? 'py-3 first:pt-0 last:pb-0' : 'border-b-2 border-[color:var(--bd)] py-4 first:pt-0 last:border-b-0 last:pb-0'}>
     <legend className="mb-3 text-sm font-extrabold">{title}</legend>
-    <div className="flex flex-col gap-1.5">{children}</div>
+    <div className={`flex flex-col ${boxed ? 'gap-2' : 'gap-1.5'}`}>{children}</div>
   </fieldset>
 ));
 
-const FilterOption = memo(({ active, label, count, onClick }) => {
+const FilterOption = memo(({ active, label, count, onClick, boxed }) => {
   const disabled = count === 0 && !active;
+  const idle = boxed
+    ? 'border-transparent bg-[color:var(--sf2,#f3f4f6)] hover:border-[color:var(--ln)]'
+    : 'border-transparent hover:bg-[color:var(--sf2)]';
   return (
     <button
       type="button"
@@ -715,8 +724,8 @@ const FilterOption = memo(({ active, label, count, onClick }) => {
       disabled={disabled}
       onClick={onClick}
       className={`flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border-2 px-3 text-start text-sm font-bold transition-colors duration-150 motion-reduce:transition-none ${FOCUS} disabled:cursor-not-allowed disabled:opacity-40 ${
-        active ? 'border-black bg-[#39ff88] text-emerald-950' : 'border-transparent hover:bg-[color:var(--sf2)]'
-      }`}
+        active ? 'border-black bg-[#39ff88] text-emerald-950' : idle
+      } ${boxed ? '!min-h-11 !rounded-xl' : ''}`}
     >
       <span aria-hidden="true" className={`inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border-2 ${active ? 'border-black' : 'border-[color:var(--ln)]'}`}>
         {active && <FiCheck className="h-3 w-3" strokeWidth={4} />}
@@ -727,18 +736,18 @@ const FilterOption = memo(({ active, label, count, onClick }) => {
   );
 });
 
-const FilterPanel = memo(({ type, typeCounts, onType, shop, shops, onShop, t }) => (
+const FilterPanel = memo(({ type, typeCounts, onType, shop, shops, onShop, boxed = false, t }) => (
   <div>
-    <FilterGroup title={t('discountType')}>
+    <FilterGroup title={t('discountType')} boxed={boxed}>
       {FILTERS.map(([key, labelKey]) => (
-        <FilterOption key={key} active={type === key} label={t(labelKey)} count={typeCounts[key]} onClick={() => onType(key)} />
+        <FilterOption key={key} boxed={boxed} active={type === key} label={t(labelKey)} count={typeCounts[key]} onClick={() => onType(key)} />
       ))}
     </FilterGroup>
     {shops.length > 0 && (
-      <FilterGroup title={t('shops')}>
-        <FilterOption active={!shop} label={t('allShops')} count={shops.reduce((n, s) => n + s.count, 0)} onClick={() => onShop('')} />
+      <FilterGroup title={t('shops')} boxed={boxed}>
+        <FilterOption boxed={boxed} active={!shop} label={t('allShops')} count={shops.reduce((n, s) => n + s.count, 0)} onClick={() => onShop('')} />
         {shops.map((s) => (
-          <FilterOption key={s.id} active={shop === s.id} label={s.name} count={s.count} onClick={() => onShop(s.id)} />
+          <FilterOption key={s.id} boxed={boxed} active={shop === s.id} label={s.name} count={s.count} onClick={() => onShop(s.id)} />
         ))}
       </FilterGroup>
     )}
@@ -753,17 +762,16 @@ const FilterDrawer = memo(({ onClose, t, total, onClear, hasFilters, darkMode, l
     <Overlay darkMode={darkMode} language={language}>
       <div className="fixed inset-0 z-[1100]" role="dialog" aria-modal="true" aria-label={t('filters')}>
         <div className={`${leaving ? 'of-fade-out' : 'of-fade'} of-layer absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
-        <div className={`${CARD} of-solid ${leaving ? 'of-drawer-out' : 'of-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col overflow-hidden !rounded-s-none`}>
-          <div className="of-solid-2 flex items-center justify-between border-b-[3px] border-[color:var(--ln)] p-4">
-            <h2 className="text-base font-extrabold">{t('filters')}</h2>
+        <div className={`of-solid ${leaving ? 'of-drawer-out' : 'of-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col overflow-hidden border-e-[3px] border-[color:var(--ln)] text-[color:var(--tx)]`}>
+          <div className="flex flex-none items-center justify-end px-3 pt-3">
             <button type="button" onClick={requestClose} aria-label={t('close')} className={`${BTN_ICON} h-9 w-9`}>
               <FiX aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
           <div data-lenis-prevent className="of-scroll flex-1 overflow-y-auto p-4">{children}</div>
-          <div className="flex gap-3 border-t-[3px] border-[color:var(--ln)] p-4">
+          <div className="flex gap-3 p-4">
             {hasFilters && (
-              <button type="button" onClick={onClear} className={`${BTN_SECONDARY} ${BTN_SMALL} flex-1`}>{t('clearAll')}</button>
+              <button type="button" onClick={onClear} className={`${BTN_SECONDARY} ${BTN_SMALL} of-solid-2 flex-1`}>{t('clearAll')}</button>
             )}
             <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} ${BTN_SMALL} flex-[2]`}>
               {t('showResults')} (<span dir="ltr" className="tabular-nums">{total}</span>)
@@ -1073,6 +1081,14 @@ const OffersContent = memo(({ darkMode }) => {
     />
   );
 
+  const drawerPanel = (
+    <FilterPanel
+      boxed
+      type={type} typeCounts={typeCounts} onType={changeType}
+      shop={shop} shops={shopOptions} onShop={changeShop} t={t}
+    />
+  );
+
   return (
     <div
       ref={rootRef}
@@ -1190,7 +1206,7 @@ const OffersContent = memo(({ darkMode }) => {
 
       {drawerOpen && !isDesktop && (
         <FilterDrawer onClose={closeDrawer} t={t} total={filtered.length} onClear={clearAll} hasFilters={hasFilters} darkMode={darkMode} language={language}>
-          {panel}
+          {drawerPanel}
         </FilterDrawer>
       )}
     </div>

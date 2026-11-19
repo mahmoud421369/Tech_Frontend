@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useId, memo } from 'react';
-import { FiChevronLeft, FiChevronRight, FiCalendar, FiPercent, FiTag } from 'react-icons/fi';
+import React, { useState, useEffect, useCallback, useId, useMemo, memo } from 'react';
+import { FiChevronLeft, FiChevronRight, FiCalendar, FiPercent, FiTag, FiClock } from 'react-icons/fi';
 import { RiStore2Line } from 'react-icons/ri';
 import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import api from '../../common/api/api';
@@ -26,14 +26,18 @@ const t = (language, key, vars) => {
 const LOCALES = { en: 'en-US', ar: 'ar-EG', fr: 'fr-FR' };
 const dateFmts = {};
 const numFmts = {};
+const rtfs = {};
 const dateFmt = (language) =>
   dateFmts[language] || (dateFmts[language] = new Intl.DateTimeFormat(LOCALES[language] || LOCALES.en, { month: 'short', day: 'numeric', year: 'numeric' }));
 const numFmt = (language) =>
   numFmts[language] || (numFmts[language] = new Intl.NumberFormat(LOCALES[language] || LOCALES.en, { maximumFractionDigits: 2 }));
+const rtf = (language) =>
+  rtfs[language] || (rtfs[language] = new Intl.RelativeTimeFormat(LOCALES[language] || LOCALES.en, { numeric: 'auto' }));
 
 const MAX_OFFERS = 12;
 const MAX_FETCHED = 100;
 const AUTOPLAY_MS = 5500;
+const SOON_DAYS = 3;
 const EMPTY = [];
 const SKELETONS = [1, 2, 3];
 const FONT_LATIN = 'font-[Poppins,ui-sans-serif,system-ui,sans-serif]';
@@ -53,9 +57,9 @@ const selectLatest = (list) => {
 };
 
 const STATUS_STYLES = {
-  active: '!bg-emerald-600 !text-white',
-  expired: '!bg-rose-600 !text-white',
-  pending: '!bg-amber-400 !text-amber-950',
+  active: 'bg-emerald-600 text-white',
+  expired: 'bg-rose-600 text-white',
+  pending: 'bg-amber-400 text-amber-950',
 };
 const STATUS_KEYS = { active: 'statusActive', expired: 'statusExpired', pending: 'statusPending' };
 
@@ -63,41 +67,46 @@ const pick = (obj, key) => (typeof key === 'string' && Object.prototype.hasOwnPr
 const clean = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const pad = (n) => String(n).padStart(2, '0');
 
+const toDate = (v) => {
+  if (v == null || v === '') return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 const formatDate = (d, language) => {
-  if (!d) return t(language, 'notAvailable');
-  const date = new Date(d);
-  return Number.isNaN(date.getTime()) ? t(language, 'notAvailable') : dateFmt(language).format(date);
+  const date = toDate(d);
+  return date ? dateFmt(language).format(date) : t(language, 'notAvailable');
+};
+
+const daysLeftOf = (end) => {
+  const e = toDate(end);
+  if (!e) return null;
+  const diff = Math.ceil((e.getTime() - Date.now()) / 86400000);
+  return diff < 0 ? null : diff;
 };
 
 const OF_CSS = `
-.of-root{--dx:1;--of-bg:#f9fafb;--of-card:#ffffff;--of-ink:#022c22;--of-muted:#4b5563;--of-line:#022c22;--of-shadow:#022c22;--of-gray:#f3f4f6;--of-accent:#34d399;--of-on:#022c22;background:var(--of-bg);color:var(--of-ink)}
+.of-root{--dx:1;--bd:#e5e7eb;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.68);--acc:#059669;--ln:#000000;--shd:#000000;--pg:#ffffff;--neon:#39ff88;--sale:#c2410c;--on:#022c22;background:var(--pg);color:var(--tx)}
 .of-root[dir=rtl]{--dx:-1}
-.of-dark{--of-bg:#141414;--of-card:#2a2a2a;--of-ink:#ffffff;--of-muted:#a3a3a3;--of-line:#000;--of-shadow:#000;--of-gray:#1e1e1e;--of-accent:#39ff88;--of-on:#04261a}
-.of-gray{background:var(--of-gray)}
-.of-muted{color:var(--of-muted)}
-.of-line{border-color:var(--of-line)}
-.of-ticket{--stub:7rem;position:relative;display:flex;width:100%;height:100%;background:var(--of-card);border:3px solid var(--of-line);box-shadow:calc(var(--dx)*6px) 6px 0 var(--of-shadow);transition:transform .15s ease,box-shadow .15s ease}
-.of-ticket:hover{transform:translate(calc(var(--dx)*3px),3px);box-shadow:calc(var(--dx)*3px) 3px 0 var(--of-shadow)}
-@media (min-width:640px){.of-ticket{--stub:9rem}}
-.of-stub{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:var(--stub);border-inline-end:3px dashed var(--of-line)}
-.of-notch{position:absolute;z-index:2;width:24px;height:24px;border-radius:50%;background:var(--of-bg);border:3px solid var(--of-line);inset-inline-start:calc(var(--stub) - 13.5px)}
+.of-dark{--bd:rgba(255,255,255,.16);--sf:#1c1c1e;--sf2:#2a2a2e;--tx:#ffffff;--mu:rgba(255,255,255,.66);--acc:#39ff88;--ln:rgba(255,255,255,.16);--shd:#0b4a35;--pg:#141414;--sale:#fb923c;--on:#022c22}
+.of-ticket{--stub:6.5rem;position:relative;display:flex;width:100%;height:100%;min-height:200px;background:var(--sf);color:var(--tx);border:3px solid var(--ln);box-shadow:calc(var(--dx)*6px) 6px 0 var(--shd);transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s cubic-bezier(.22,1,.36,1)}
+@media (hover:hover){.of-ticket:hover{transform:translate(calc(var(--dx)*3px),3px);box-shadow:calc(var(--dx)*3px) 3px 0 var(--shd)}}
+@media (min-width:640px){.of-ticket{--stub:8rem}}
+.of-stub{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:var(--stub);background:var(--sf2);border-inline-end:3px dashed var(--ln)}
+.of-notch{position:absolute;z-index:2;width:24px;height:24px;border-radius:50%;background:var(--pg);border:3px solid var(--ln);inset-inline-start:calc(var(--stub) - 13.5px)}
 .of-notch-t{top:-15px;clip-path:inset(50% 0 0 0)}
 .of-notch-b{bottom:-15px;clip-path:inset(0 0 50% 0)}
-.of-code{flex:none;align-self:stretch;width:16px;margin:14px 12px 14px 4px;opacity:.5;background:repeating-linear-gradient(to bottom,var(--of-ink) 0 2px,transparent 2px 4px,var(--of-ink) 4px 5px,transparent 5px 9px,var(--of-ink) 9px 12px,transparent 12px 14px)}
-.of-num{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;background:var(--of-accent);color:var(--of-on);border:2px solid var(--of-line);box-shadow:calc(var(--dx)*2px) 2px 0 var(--of-shadow);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
-.of-bar{display:inline-block;width:48px;height:14px;background:var(--of-accent);border:2px solid var(--of-line)}
-.of-ul{text-decoration:underline;text-decoration-color:var(--of-accent);text-decoration-thickness:4px;text-underline-offset:5px;text-decoration-skip-ink:none}
-.of-squig path{stroke:var(--of-accent)}
-.of-chip{display:inline-flex;align-items:center;gap:4px;background:var(--of-card);color:var(--of-ink);border:2px solid var(--of-line);padding:1px 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.5}
-.of-btn{display:inline-flex;align-items:center;justify-content:center;background:var(--of-accent);color:var(--of-on);border:2px solid var(--of-line);box-shadow:calc(var(--dx)*3px) 3px 0 var(--of-shadow);cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
-.of-btn:active:not(:disabled){transform:translate(calc(var(--dx)*3px),3px);box-shadow:0 0 0 var(--of-shadow)}
-.of-btn:disabled{opacity:.4;cursor:not-allowed}
-.of-btn:focus-visible,.of-pip:focus-visible{outline:3px solid var(--of-accent);outline-offset:3px}
-.of-pip{height:12px;border:2px solid var(--of-line);background:var(--of-card);transition:width .25s ease,background-color .25s ease}
-.of-dark .of-pip{border-color:#525252}
-.of-pip-on{background:var(--of-accent)}
-.of-dark .of-pip-on{border-color:#000}
-@keyframes ofFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.of-code{flex:none;align-self:stretch;width:16px;margin-block:14px;margin-inline:4px 12px;opacity:.5;background:repeating-linear-gradient(to bottom,var(--tx) 0 2px,transparent 2px 4px,var(--tx) 4px 5px,transparent 5px 9px,var(--tx) 9px 12px,transparent 12px 14px)}
+.of-num{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;background:var(--neon);color:#022c22;border:2px solid #000;box-shadow:calc(var(--dx)*2px) 2px 0 var(--shd);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.of-ul{text-decoration:underline;text-decoration-color:var(--neon);text-decoration-thickness:4px;text-underline-offset:5px;text-decoration-skip-ink:none}
+.of-bar{display:inline-block;width:48px;height:14px;background:var(--neon);border:2px solid var(--ln)}
+.of-squig path{stroke:var(--neon)}
+.of-sk{height:200px;background:var(--sf2);border:3px solid var(--ln);box-shadow:calc(var(--dx)*6px) 6px 0 var(--shd)}
+.of-empty{background-color:var(--sf2);background-image:radial-gradient(color-mix(in srgb,var(--neon) 28%,transparent) 1.4px,transparent 1.4px);background-size:20px 20px}
+.of-pip{height:12px;border:2px solid var(--ln);border-radius:999px;background:var(--sf);cursor:pointer;transition:width .25s ease,background-color .25s ease}
+.of-pip-on{background:var(--neon);border-color:#000}
+.of-pip:focus-visible{outline:3px solid var(--neon);outline-offset:3px}
+@keyframes ofFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-6px,0)}}
 @keyframes ofTwinkle{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
 @keyframes ofFade{from{opacity:0}to{opacity:1}}
 .of-float{animation:ofFloat 4.2s ease-in-out infinite}
@@ -105,14 +114,19 @@ const OF_CSS = `
 .of-twinkle{transform-box:fill-box;transform-origin:center;animation:ofTwinkle 2.8s ease-in-out infinite}
 .of-twinkle-b{transform-box:fill-box;transform-origin:center;animation:ofTwinkle 2.8s ease-in-out infinite;animation-delay:-1.4s}
 .of-fade-in{animation:ofFade .2s ease-out both}
-.of-empty{background-image:radial-gradient(color-mix(in srgb,var(--of-accent) 22%,transparent) 1.4px,transparent 1.4px);background-size:20px 20px}
 .anim-paused .of-float,.anim-paused .of-float-slow,.anim-paused .of-twinkle,.anim-paused .of-twinkle-b{animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){.of-ticket,.of-btn,.of-pip{transition:none}.of-float,.of-float-slow,.of-twinkle,.of-twinkle-b,.of-fade-in{animation:none}}
+@media (prefers-reduced-motion:reduce){.of-ticket,.of-pip{transition:none}.of-float,.of-float-slow,.of-twinkle,.of-twinkle-b,.of-fade-in{animation:none}}
 `;
 
 let ofStylesInjected = false;
 const injectOfStylesOnce = () => {
   if (ofStylesInjected || typeof document === 'undefined') return;
+  const existing = document.querySelector('style[data-offers-styles]');
+  if (existing) {
+    if (existing.textContent !== OF_CSS) existing.textContent = OF_CSS;
+    ofStylesInjected = true;
+    return;
+  }
   const tag = document.createElement('style');
   tag.setAttribute('data-offers-styles', 'true');
   tag.textContent = OF_CSS;
@@ -120,6 +134,11 @@ const injectOfStylesOnce = () => {
   ofStylesInjected = true;
 };
 injectOfStylesOnce();
+
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--neon)]';
+const ARROW = `inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] [box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--shd)] transition-[transform,box-shadow,background-color,color] duration-150 enabled:hover:bg-[color:var(--neon)] enabled:hover:text-emerald-950 active:translate-y-0.5 active:[box-shadow:none] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${FOCUS}`;
+const CHIP = 'inline-flex items-center gap-1 border-2 border-black px-1.5 py-px text-[10px] font-extrabold uppercase leading-normal tracking-[.04em] rtl:tracking-normal';
+const MUTED = 'text-[color:var(--mu)]';
 
 const OfferDefs = memo(({ gid }) => (
   <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
@@ -133,20 +152,15 @@ const OfferDefs = memo(({ gid }) => (
 const OfferArt = memo(({ gid, className = '' }) => (
   <svg viewBox="0 0 160 120" className={className} role="presentation" aria-hidden="true" focusable="false">
     <ellipse cx="78" cy="109" rx="56" ry="7" fill="#000" opacity=".28" />
-
     <polygon points="26,62 56,50 118,50 88,62" fill="#a7f3d0" />
     <rect x="26" y="62" width="62" height="44" rx="3" fill={`url(#${gid}front)`} />
     <polygon points="88,62 118,50 118,94 88,106" fill="#065f46" />
-
     <rect x="51" y="62" width="12" height="44" fill="#fbbf24" />
     <polygon points="51,62 63,62 93,50 81,50" fill="#fde68a" />
     <polygon points="88,78 118,66 118,74 88,86" fill="#d97706" />
-
     <path d="M72 52c-10-14-26-10-22-3 3 5 14 5 22 3zM72 52c10-14 26-10 22-3-3 5-14 5-22 3z" fill="#f59e0b" />
     <circle cx="72" cy="52" r="4" fill="#fbbf24" />
-
     <rect x="26" y="62" width="10" height="44" rx="3" fill="#fff" opacity=".16" />
-
     <g transform="translate(96 8) rotate(12)">
       <rect x="2" y="4" width="54" height="40" rx="9" fill="#b45309" opacity=".35" />
       <rect x="0" y="0" width="54" height="40" rx="9" fill={`url(#${gid}tag)`} />
@@ -156,7 +170,6 @@ const OfferArt = memo(({ gid, className = '' }) => (
       <circle cx="41" cy="28" r="4.5" fill="none" stroke="#fff" strokeWidth="3" />
       <line x1="43" y1="11" x2="24" y2="32" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" />
     </g>
-
     <path d="M0-6 1.5-1.5 6 0 1.5 1.5 0 6-1.5 1.5-6 0-1.5-1.5z" fill="#34d399" transform="translate(16 36)" />
     <path d="M0-6 1.5-1.5 6 0 1.5 1.5 0 6-1.5 1.5-6 0-1.5-1.5z" fill="#fbbf24" transform="translate(146 76) scale(.8)" />
   </svg>
@@ -267,49 +280,67 @@ const OfferCard = memo(({ offer, index, language, gid }) => {
   const statusLower = rawStatus.toLowerCase();
   const statusKey = pick(STATUS_KEYS, statusLower);
   const statusText = statusKey ? t(language, statusKey) : rawStatus;
-  const statusCls = pick(STATUS_STYLES, statusLower) || '!bg-gray-600 !text-white';
+  const statusCls = pick(STATUS_STYLES, statusLower) || 'bg-gray-600 text-white';
+
+  const timing = useMemo(() => {
+    const days = daysLeftOf(offer.endDate);
+    return {
+      remaining: days === null ? '' : rtf(language).format(days, 'day'),
+      urgent: days !== null && days <= SOON_DAYS,
+      ends: t(language, 'ends', { date: formatDate(offer.endDate, language) }),
+    };
+  }, [offer.endDate, language]);
+
+  const amount = useMemo(() => (hasDiscount ? numFmt(language).format(value) : ''), [hasDiscount, value, language]);
 
   return (
     <article className="of-ticket">
       <span className="of-notch of-notch-t" aria-hidden="true" />
       <span className="of-notch of-notch-b" aria-hidden="true" />
 
-      <div className="of-stub of-gray px-2 pb-1 pt-3">
+      <div className="of-stub px-2 pb-1 pt-3">
         {hasDiscount ? (
           <div className="flex flex-col items-center leading-none" dir="ltr">
             <div className="flex items-baseline gap-0.5">
               {!isPercentage && <span className="text-xs font-extrabold">{t(language, 'currency')}</span>}
-              <span className="text-3xl font-black tabular-nums tracking-tight">{numFmt(language).format(value)}</span>
-              {isPercentage && <FiPercent className="h-5 w-5 self-center" strokeWidth={3} />}
+              <span className="text-3xl font-black tabular-nums tracking-tight">{amount}</span>
+              {isPercentage && <FiPercent aria-hidden="true" className="h-5 w-5 self-center" strokeWidth={3} />}
             </div>
             <span className="mt-1 text-[10px] font-extrabold uppercase tracking-widest">{t(language, 'off')}</span>
           </div>
         ) : (
-          <span className="of-num !h-9 !w-9"><FiTag className="h-4 w-4" /></span>
+          <span className="of-num !h-9 !w-9"><FiTag aria-hidden="true" className="h-4 w-4" /></span>
         )}
-        <OfferArt gid={gid} className="h-16 w-full" />
+        <OfferArt gid={gid} className="h-14 w-full sm:h-16" />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2 py-3 pe-2 ps-4 sm:py-4 sm:ps-5">
         <div className="flex items-center justify-between gap-2">
           <span className="of-num">{pad(index + 1)}</span>
-          <span className={`of-chip ${statusCls}`}>{statusText}</span>
+          <span className={`${CHIP} ${statusCls}`}>{statusText}</span>
         </div>
         <h3 className="line-clamp-2 text-[13px] font-extrabold uppercase leading-snug sm:text-sm">
           <span className="of-ul">{clean(offer.name, 120)}</span>
         </h3>
-        <p className="of-muted line-clamp-2 min-h-[2.5rem] text-xs font-medium leading-5">
+        <p className={`line-clamp-2 min-h-[2.5rem] text-xs font-medium leading-5 ${MUTED}`}>
           {clean(offer.description, 140) || t(language, 'defaultDescription')}
         </p>
-        <div className="of-line mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-dashed pt-2.5 text-[11px]">
+        <div className="mt-auto flex flex-col gap-1 border-t-2 border-dashed border-[color:var(--ln)] pt-2.5 text-[11px]">
           <span className="flex min-w-0 items-center gap-1.5 font-bold uppercase">
             <RiStore2Line aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />
             <span className="truncate">{clean(offer.shopName, 60) || t(language, 'partnerShop')}</span>
           </span>
-          <span className="of-muted flex items-center gap-1 font-semibold">
-            <FiCalendar aria-hidden="true" className="h-3 w-3 flex-shrink-0" />
-            {t(language, 'ends', { date: formatDate(offer.endDate, language) })}
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            {timing.remaining ? (
+              <span className={`flex items-center gap-1 font-extrabold ${timing.urgent ? 'text-[color:var(--sale)]' : MUTED}`}>
+                <FiClock aria-hidden="true" className="h-3 w-3 flex-shrink-0" />{timing.remaining}
+              </span>
+            ) : <span />}
+            <span className={`flex items-center gap-1 font-semibold ${MUTED}`}>
+              <FiCalendar aria-hidden="true" className="h-3 w-3 flex-shrink-0" />
+              <span dir="ltr">{timing.ends}</span>
+            </span>
+          </div>
         </div>
       </div>
 
@@ -319,7 +350,7 @@ const OfferCard = memo(({ offer, index, language, gid }) => {
 });
 
 const SkeletonCard = memo(({ className = '' }) => (
-  <div className={`of-gray h-[190px] animate-pulse ${className}`} />
+  <div aria-hidden="true" className={`of-sk animate-pulse motion-reduce:animate-none ${className}`} />
 ));
 
 const computeCount = () => {
@@ -346,7 +377,8 @@ const prefersReducedMotion = () =>
 
 const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
   const language = useAppLanguage();
-  const isRtl = languageDirection(language) === 'rtl';
+  const dir = languageDirection(language);
+  const isRtl = dir === 'rtl';
   const isAr = language === 'ar';
   const gid = useId().replace(/:/g, '');
 
@@ -392,11 +424,14 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
   const atEnd = currentIndex >= maxIndex;
   const cardPct = 100 / visibleCount;
   const offset = currentIndex * cardPct * (isRtl ? 1 : -1);
+  const trackStyle = useMemo(() => ({ transform: `translate3d(${offset}%,0,0)` }), [offset]);
+  const cardStyle = useMemo(() => ({ minWidth: `${cardPct}%` }), [cardPct]);
+  const pips = useMemo(() => Array.from({ length: maxIndex + 1 }, (_, i) => i), [maxIndex]);
 
   return (
     <section
       ref={wrapRef}
-      dir={languageDirection(language)}
+      dir={dir}
       lang={language}
       className={`of-root ${darkMode ? 'of-dark' : ''} relative overflow-hidden py-14 sm:py-20 [content-visibility:auto] [contain-intrinsic-size:auto_520px] ${onScreen ? '' : 'anim-paused'} ${isAr ? 'font-cairo' : FONT_LATIN}`}
     >
@@ -413,14 +448,14 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
             <h2 className={`text-3xl font-extrabold [text-wrap:balance] sm:text-5xl lg:text-6xl ${isAr ? 'leading-[1.4] tracking-normal' : 'leading-[1.18] tracking-[-0.04em]'}`}>
               <UnderlinedTitle text={t(language, 'title')} />
             </h2>
-            <p className="of-muted mt-5 max-w-2xl text-base font-medium leading-relaxed sm:text-lg">{t(language, 'subtitle')}</p>
+            <p className={`mt-5 max-w-2xl text-base font-medium leading-relaxed sm:text-lg ${MUTED}`}>{t(language, 'subtitle')}</p>
           </div>
           {showArrows && (
             <div className="flex gap-3 pb-2 pe-2">
-              <button type="button" onClick={goPrev} disabled={atStart} aria-label={t(language, 'previous')} className="of-btn h-11 w-11">
+              <button type="button" onClick={goPrev} disabled={atStart} aria-label={t(language, 'previous')} className={ARROW}>
                 <FiChevronLeft className={`h-5 w-5 ${isRtl ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
-              <button type="button" onClick={goNext} disabled={atEnd} aria-label={t(language, 'next')} className="of-btn h-11 w-11">
+              <button type="button" onClick={goNext} disabled={atEnd} aria-label={t(language, 'next')} className={ARROW}>
                 <FiChevronRight className={`h-5 w-5 ${isRtl ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
             </div>
@@ -428,14 +463,14 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
         </header>
 
         {isLoading ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+          <div className="grid grid-cols-1 gap-5 pb-4 pe-2 md:grid-cols-2 xl:grid-cols-3" role="status" aria-busy="true" aria-label={t(language, 'title')}>
             {SKELETONS.map((i) => <SkeletonCard key={i} className={i === 3 ? 'hidden xl:block' : i === 2 ? 'hidden md:block' : ''} />)}
           </div>
         ) : offers.length === 0 ? (
-          <div className="of-gray of-empty of-fade-in flex flex-col items-center gap-3 border-[3px] border-dashed border-[color:var(--of-accent)]/50 px-5 py-10 text-center sm:py-14">
+          <div className="of-empty of-fade-in flex flex-col items-center gap-3 rounded-3xl border-[3px] border-dashed border-[color:var(--ln)] px-5 py-10 text-center sm:py-14">
             <EmptyOffersArt darkMode={darkMode} />
             <p className="max-w-md text-lg font-extrabold uppercase [text-wrap:balance] sm:text-2xl">{t(language, 'noOffers')}</p>
-            <p className="of-muted max-w-md text-sm font-medium leading-relaxed sm:text-base">{t(language, 'checkBack')}</p>
+            <p className={`max-w-md text-sm font-medium leading-relaxed sm:text-base ${MUTED}`}>{t(language, 'checkBack')}</p>
           </div>
         ) : (
           <>
@@ -451,10 +486,10 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
             >
               <div
                 className="flex will-change-transform transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
-                style={{ transform: `translateX(${offset}%)` }}
+                style={trackStyle}
               >
                 {offers.map((offer, i) => (
-                  <div key={offer.id ?? i} style={{ minWidth: `${cardPct}%` }} className="box-border flex px-2 pe-3" aria-hidden={i < currentIndex || i >= currentIndex + visibleCount}>
+                  <div key={offer.id ?? i} style={cardStyle} className="box-border flex px-2 pe-3" aria-hidden={i < currentIndex || i >= currentIndex + visibleCount}>
                     <OfferCard offer={offer} index={i} language={language} gid={gid} />
                   </div>
                 ))}
@@ -463,7 +498,7 @@ const OffersSliderContent = ({ darkMode = false, standalone = false }) => {
 
             {maxIndex > 0 && (
               <div className="mt-6 flex justify-center gap-2" role="group" aria-label={t(language, 'chooseSlide')}>
-                {Array.from({ length: maxIndex + 1 }).map((_, i) => (
+                {pips.map((i) => (
                   <button
                     key={i}
                     type="button"

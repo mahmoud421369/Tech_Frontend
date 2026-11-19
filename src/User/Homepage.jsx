@@ -4,13 +4,11 @@ import React, {
 import { useNavigate, Link } from 'react-router-dom';
 import {
   FiArrowRight, FiMapPin, FiPhone, FiPlus, FiCheck, FiArrowUp, FiAlertCircle,
-  FiPackage, FiTool, FiTag, FiHeart, FiAlertTriangle, FiRefreshCw, FiWifiOff,
-  FiWatch, FiSpeaker, FiWifi, FiHardDrive, FiCpu, FiBattery, FiMic, FiBox, FiShoppingBag,
-  FiChevronLeft, FiChevronRight,
+  FiTool, FiTag, FiHeart, FiAlertTriangle, FiRefreshCw, FiWifiOff,
+  FiShoppingBag, FiChevronLeft, FiChevronRight,
 } from 'react-icons/fi';
 import {
-  RiStarFill, RiCookieLine, RiMacbookFill, RiGamepadFill, RiSmartphoneFill, RiTabletFill,
-  RiTv2Fill, RiHeadphoneFill, RiCamera3Fill, RiComputerFill, RiPrinterFill, RiStore2Line,
+  RiStarFill, RiCookieLine, RiStore2Line, RiShoppingBag3Fill, RiToolsFill,
 } from 'react-icons/ri';
 import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import { gsap } from 'gsap';
@@ -143,6 +141,7 @@ const LOCAL_TEXT = {
     save: 'Save product', saved: 'Saved', noProductDescription: 'No description available',
     prevImage: 'Previous image', nextImage: 'Next image', imageOf: 'Image {{i}} of {{n}}',
     imageUnavailable: 'Image unavailable',
+    slidePrev: 'Previous', slideNext: 'Next',
     homeCategoriesTitle: 'Shop by category', homeCategoriesSub: 'Pick a category to see every device in it',
     homeItemSingular: 'item', homeItemPlural: 'items',
     topRatedTitle: 'Our top rated shops', topRatedSub: 'The shops customers rate highest, ranked by rating',
@@ -168,6 +167,7 @@ const LOCAL_TEXT = {
     save: 'حفظ المنتج', saved: 'تم الحفظ', noProductDescription: 'لا يوجد وصف متاح',
     prevImage: 'الصورة السابقة', nextImage: 'الصورة التالية', imageOf: 'الصورة {{i}} من {{n}}',
     imageUnavailable: 'الصورة غير متاحة',
+    slidePrev: 'السابق', slideNext: 'التالي',
     homeCategoriesTitle: 'تسوّق حسب التصنيف', homeCategoriesSub: 'اختر تصنيفًا لعرض كل الأجهزة فيه',
     homeItemSingular: 'منتج', homeItemPlural: 'منتجات',
     topRatedTitle: 'متاجرنا الأعلى تقييمًا', topRatedSub: 'المتاجر التي يقيّمها العملاء الأعلى، مرتبة حسب التقييم',
@@ -193,6 +193,7 @@ const LOCAL_TEXT = {
     save: 'Enregistrer le produit', saved: 'Enregistré', noProductDescription: 'Aucune description disponible',
     prevImage: 'Image précédente', nextImage: 'Image suivante', imageOf: 'Image {{i}} sur {{n}}',
     imageUnavailable: 'Image indisponible',
+    slidePrev: 'Précédent', slideNext: 'Suivant',
     homeCategoriesTitle: 'Acheter par catégorie', homeCategoriesSub: 'Choisissez une catégorie pour voir tous ses appareils',
     homeItemSingular: 'article', homeItemPlural: 'articles',
     topRatedTitle: 'Nos boutiques les mieux notées', topRatedSub: 'Les boutiques les plus appréciées, classées par note',
@@ -400,7 +401,7 @@ const useOnline = () => {
 };
 
 const RAIL_LIMIT = 10;
-const CATEGORY_LIMIT = 10;
+const CATEGORY_LIMIT = 20;
 const LOW_STOCK_LIMIT = 5;
 const TOP_LIMIT = 4;
 const LATEST_SHOPS_LIMIT = 8;
@@ -427,8 +428,9 @@ const STATS_DONE = { orders: 'DELIVERED', repairs: 'DEVICE_DELIVERED' };
 const STATS_PAGE_SIZE = 1000;
 
 const PRODUCT_GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 md:gap-3 lg:gap-4';
-const SHOP_GRID = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4';
-const TILE_ROW = 'nb-hs -mx-4 flex snap-x justify-start gap-4 overflow-x-auto px-4 pb-4 pt-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:gap-x-6 lg:gap-y-5 lg:overflow-visible lg:px-0';
+const SHOP_GRID = 'grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4';
+const TILE_ROW = 'nb-hs -mx-4 flex snap-x justify-start gap-4 overflow-x-auto px-4 pb-5 pt-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:gap-x-6 lg:gap-y-6 lg:overflow-visible lg:px-0';
+const SLIDER_ROW = 'nb-hs -mx-4 flex snap-x justify-start gap-4 overflow-x-auto px-4 pb-6 pt-2 sm:-mx-6 sm:gap-5 sm:px-6 lg:-mx-2 lg:px-2';
 
 const COND_KEYS = {
   NEW: 'condNew', USED: 'condUsed', REFURBISHED: 'condRefurb', REFURB: 'condRefurb', RENEWED: 'condRefurb',
@@ -673,35 +675,50 @@ const fetchShopStats = async (signal) => {
   };
 };
 
-const CATEGORY_RULES = [
-  [/laptop|notebook|macbook|ordinateur|computer|\bpc\b|لابتوب|حاسوب|كمبيوتر/, RiMacbookFill],
-  [/tablet|ipad|tablette|تابلت|لوحي|ايباد/, RiTabletFill],
-  [/watch|wearable|smartband|montre|ساعه|ساعة|سوار/, FiWatch],
-  [/speaker|haut-parleur|مكبر|سبيكر/, FiSpeaker],
-  [/head|earbud|earphone|airpod|buds|audio|casque|ecouteur|سماع|صوتي/, RiHeadphoneFill],
-  [/microphone|\bmic\b|ميكروفون/, FiMic],
-  [/camera|photo|lens|drone|appareil photo|كاميرا|تصوير/, RiCamera3Fill],
-  [/television|\btv\b|smart tv|\btele\b|تلفزيون|تلفاز/, RiTv2Fill],
-  [/monitor|screen|display|ecran|شاشه|شاشة|شاشات/, RiComputerFill],
-  [/gam|console|playstation|xbox|nintendo|joystick|controller|jeux|jeu\b|العاب/, RiGamepadFill],
-  [/print|scanner|طابع|imprim/, RiPrinterFill],
-  [/router|network|wifi|wi-fi|modem|routeur|reseau|راوتر|شبكه|شبكة/, FiWifi],
-  [/storage|drive|\bssd\b|\bhdd\b|\busb\b|flash|memory|disk|stockage|disque|memoire|ذاكره|ذاكرة|تخزين/, FiHardDrive],
-  [/charger|cable|power|battery|adapter|chargeur|batterie|شاحن|كابل|بطاريه|بطارية|باور/, FiBattery],
-  [/cpu|gpu|processor|motherboard|\bram\b|component|composant|معالج|قطع/, FiCpu],
-  [/accessor|case|cover|housse|coque|اكسسوار|ملحقات|جراب|حافظه|حافظة/, FiBox],
-  [/phone|mobile|smartphone|iphone|android|galaxy|telephone|portable|هاتف|جوال|موبايل|محمول|تليفون/, RiSmartphoneFill],
-];
+const CategoryArt = memo(({ className = '' }) => (
+  <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" className={`nb-art nb-cat-art ${className}`}>
+    <rect x="6" y="12" width="40" height="28" rx="4" />
+    <rect x="11" y="17" width="30" height="18" rx="1.5" className="na" />
+    <path d="M2 44h48l-3.500 7H5.500z" />
+    <rect x="40" y="24" width="18" height="32" rx="5" />
+    <rect x="43.500" y="29" width="11" height="20" rx="1.5" className="na" />
+    <path d="M47 53h4" className="nn" />
+  </svg>
+));
 
-const categoryIconCache = new Map();
-const categoryIconFor = (name) => {
-  const key = fold(name);
-  if (categoryIconCache.has(key)) return categoryIconCache.get(key);
-  const hit = CATEGORY_RULES.find(([re]) => re.test(key));
-  const out = hit ? hit[1] : FiBox;
-  categoryIconCache.set(key, out);
-  return out;
-};
+const RepairArt = memo(({ className = '' }) => (
+  <svg viewBox="0 0 96 96" aria-hidden="true" focusable="false" className={`nb-art ${className}`}>
+    <ellipse cx="48" cy="91" rx="32" ry="4" className="nk" stroke="none" opacity=".15" />
+    <rect x="22" y="6" width="40" height="76" rx="10" />
+    <rect x="27" y="13" width="30" height="54" rx="3.500" className="na" />
+    <path d="M36 20l8 14-6 6 9 15" className="nn" strokeWidth="2" />
+    <path d="M37 74h10" className="nn" />
+    <g transform="rotate(25 70 62)">
+      <rect x="64" y="42" width="13" height="32" rx="5.500" className="na" />
+      <rect x="66" y="32" width="9" height="11" rx="2" />
+      <rect x="68.500" y="8" width="4" height="25" rx="2" className="nk" />
+    </g>
+    <circle cx="20" cy="74" r="15" className="nn" strokeWidth="8" strokeDasharray="5.890 5.890" />
+    <circle cx="20" cy="74" r="12" />
+    <circle cx="20" cy="74" r="4.500" className="na" />
+  </svg>
+));
+
+const OffersArt = memo(({ className = '' }) => (
+  <svg viewBox="0 0 96 96" aria-hidden="true" focusable="false" className={`nb-art ${className}`}>
+    <ellipse cx="48" cy="91" rx="32" ry="4" className="nk" stroke="none" opacity=".15" />
+    <g transform="rotate(-12 48 50)">
+      <rect x="12" y="24" width="68" height="48" rx="12" />
+      <circle cx="25" cy="48" r="4.500" className="na" />
+      <circle cx="42" cy="42" r="6" className="na" />
+      <circle cx="66" cy="56" r="6" className="na" />
+      <path d="M68 36L40 62" className="nn" strokeWidth="3.500" />
+    </g>
+    <path d="M80 8l3.500 9 9 3.500-9 3.500-3.500 9-3.500-9-9-3.500 9-3.500z" className="na" strokeWidth="2" />
+    <path d="M12 14l2.500 6 6 2.500-6 2.500-2.500 6-2.500-6-6-2.500 6-2.500z" className="na" strokeWidth="2" />
+    <circle cx="84" cy="76" r="4.500" className="na" />
+  </svg>
+));
 
 const makeObserveOnce = (options) => {
   let io;
@@ -846,6 +863,11 @@ html.lenis,html.lenis body{height:auto}
 .nb-dots-w{background-color:#ffffff;background-image:radial-gradient(rgba(5,46,30,.12) 1.5px,transparent 2px);background-size:16px 16px}
 .nb-dark .nb-grid-w{background-color:#12231b;background-image:linear-gradient(rgba(57,255,136,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(57,255,136,.1) 1px,transparent 1px)}
 .nb-dark .nb-dots-w{background-color:#1c1c1e;background-image:radial-gradient(rgba(255,255,255,.12) 1.5px,transparent 2px)}
+.nb-art{fill:#fff;stroke:#000;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.nb-art.nb-cat-art{fill:var(--hs-card);stroke:var(--hs-ink)}
+.nb-art .na{fill:var(--ac,#39ff88)}
+.nb-art .nn{fill:none}
+.nb-art .nk{fill:#000}
 @media (prefers-reduced-motion:reduce){.nb-sk::after,.nb-in,.nb-pop,.nb-float,.nb-float-b,.nb-twinkle{animation:none}}
 `;
 
@@ -868,7 +890,9 @@ const BTN = `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl b
 const btnCls = (primary) => `${BTN} ${primary ? 'bg-[#39ff88]' : 'bg-white'}`;
 const CHIP = 'inline-flex items-center justify-center flex-none border-2 border-black bg-[#39ff88] text-emerald-950 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#000]';
 const RING = 'grid h-20 w-20 place-items-center overflow-hidden rounded-full border-[3px] border-[var(--hs-line)] bg-transparent transition-[transform,border-color] duration-300 motion-reduce:transition-none sm:h-24 sm:w-24 [@media(hover:hover)]:group-hover:-translate-y-1 [@media(hover:hover)]:group-hover:border-[var(--hs-accent)]';
+const CAT_TILE = 'grid h-24 w-24 place-items-center rounded-2xl border-[3px] border-[var(--hs-line)] bg-[var(--hs-card)] p-4 transition-[transform,border-color] duration-200 [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--hs-sh)] motion-reduce:transition-none sm:h-28 sm:w-28 sm:p-5 [@media(hover:hover)]:group-hover:-translate-y-1 [@media(hover:hover)]:group-hover:border-[var(--hs-accent)]';
 const ARROW = `absolute top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full border-2 border-black bg-white text-emerald-950 opacity-0 transition-opacity duration-200 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#000] active:scale-95 motion-reduce:transition-none group-focus-within:opacity-100 [@media(hover:hover)]:grid [@media(hover:hover)]:group-hover:opacity-100 ${FOCUS}`;
+const SLIDE_ARROW = `absolute top-[calc(50%-0.75rem)] z-10 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full border-[3px] border-black bg-[#39ff88] text-emerald-950 transition-opacity duration-200 [box-shadow:calc(var(--dx)*3px)_3px_0_0_#000] active:scale-95 motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-0 [@media(hover:hover)]:grid ${FOCUS}`;
 
 const Sk = memo(({ className = '' }) => <div aria-hidden="true" className={`nb-sk ${className}`} />);
 
@@ -888,7 +912,7 @@ const ProductCardSkeleton = memo(() => (
 const ShopCardSkeleton = memo(() => (
   <div aria-hidden="true" className={`${CARD} flex h-full flex-col overflow-hidden`}>
     <Sk className="aspect-[16/10] w-full" />
-    <div className="flex flex-col gap-3 p-4">
+    <div className="flex flex-col gap-3 p-3 sm:p-4">
       <Sk className="h-4 w-2/3" />
       <Sk className="h-3 w-4/5" />
       <Sk className="h-3 w-full" />
@@ -908,11 +932,15 @@ const SkeletonGrid = memo(({ count, variant = 'product', grid = PRODUCT_GRID }) 
 
 const TILE_SKELETONS = Array.from({ length: 10 }, (_, i) => i);
 
-const TileRowSkeleton = memo(() => (
-  <div className="flex justify-start gap-4 overflow-hidden py-2 lg:flex-wrap lg:gap-x-6" role="status" aria-busy="true">
+const TileRowSkeleton = memo(({ square = false }) => (
+  <div
+    className={`flex justify-start gap-4 overflow-hidden py-2 ${square ? 'sm:gap-5' : 'lg:flex-wrap lg:gap-x-6'}`}
+    role="status"
+    aria-busy="true"
+  >
     {TILE_SKELETONS.map((i) => (
       <div key={i} className="flex w-24 shrink-0 flex-col items-center gap-2.5 sm:w-28">
-        <Sk className="h-20 w-20 rounded-full sm:h-24 sm:w-24" />
+        <Sk className={square ? 'h-24 w-24 rounded-2xl sm:h-28 sm:w-28' : 'h-20 w-20 rounded-full sm:h-24 sm:w-24'} />
         <Sk className="h-3 w-16 rounded" />
       </div>
     ))}
@@ -938,6 +966,67 @@ const StoreHead = memo(({ title, subtitle, to, ctaLabel }) => {
           {ctaLabel}<FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         </Link>
       )}
+    </div>
+  );
+});
+
+const Slider = memo(({ children, staggerKey, prevLabel, nextLabel, rtl }) => {
+  const trackRef = useStagger(staggerKey);
+  const frame = useRef(0);
+  const [edge, setEdge] = useState({ start: true, end: true });
+
+  const measure = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    const pos = Math.abs(el.scrollLeft);
+    const next = { start: pos <= 2, end: max - pos <= 2 };
+    setEdge((p) => (p.start === next.start && p.end === next.end ? p : next));
+  }, [trackRef]);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return undefined;
+    const schedule = () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = requestAnimationFrame(measure);
+    };
+    schedule();
+    el.addEventListener('scroll', schedule, { passive: true });
+    let ro;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(schedule);
+      ro.observe(el);
+    } else {
+      window.addEventListener('resize', schedule, { passive: true });
+    }
+    return () => {
+      cancelAnimationFrame(frame.current);
+      el.removeEventListener('scroll', schedule);
+      if (ro) ro.disconnect();
+      else window.removeEventListener('resize', schedule);
+    };
+  }, [measure, staggerKey, trackRef]);
+
+  const slide = useCallback((dir) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const step = Math.max(160, el.clientWidth * 0.8) * dir * (rtl ? -1 : 1);
+    el.scrollBy({ left: step, behavior: prefersReduced() ? 'auto' : 'smooth' });
+  }, [rtl, trackRef]);
+
+  const goPrev = useCallback(() => slide(-1), [slide]);
+  const goNext = useCallback(() => slide(1), [slide]);
+
+  return (
+    <div className="group relative">
+      <button type="button" onClick={goPrev} disabled={edge.start} aria-label={prevLabel} className={`${SLIDE_ARROW} start-1 lg:-start-3`}>
+        <FiChevronLeft aria-hidden="true" className="h-5 w-5 rtl:rotate-180" strokeWidth={3} />
+      </button>
+      <div ref={trackRef} className={SLIDER_ROW}>{children}</div>
+      <button type="button" onClick={goNext} disabled={edge.end} aria-label={nextLabel} className={`${SLIDE_ARROW} end-1 lg:-end-3`}>
+        <FiChevronRight aria-hidden="true" className="h-5 w-5 rtl:rotate-180" strokeWidth={3} />
+      </button>
     </div>
   );
 });
@@ -1324,7 +1413,6 @@ const CookieConsent = memo(({ language }) => {
 
 const CategoryTile = memo(({ category, count, showCount, language }) => {
   const id = safeId(category.id);
-  const Icon = useMemo(() => categoryIconFor(category.name), [category.name]);
   if (!id) return null;
   return (
     <Link
@@ -1332,8 +1420,8 @@ const CategoryTile = memo(({ category, count, showCount, language }) => {
       aria-label={category.name}
       className={`group flex w-24 shrink-0 snap-start flex-col items-center gap-2.5 rounded-2xl text-center outline-none sm:w-28 ${FOCUS}`}
     >
-      <span className={`${RING} text-[var(--hs-accent)]`}>
-        <Icon aria-hidden="true" className="h-9 w-9 transition-transform duration-300 motion-reduce:transition-none sm:h-10 sm:w-10 [@media(hover:hover)]:group-hover:scale-110" />
+      <span style={{ '--ac': '#39ff88' }} className={CAT_TILE}>
+        <CategoryArt className="h-full w-full transition-transform duration-300 motion-reduce:transition-none [@media(hover:hover)]:group-hover:scale-110" />
       </span>
       <span className="line-clamp-1 w-full text-xs font-bold sm:text-sm">{category.name}</span>
       {showCount && (
@@ -1350,45 +1438,48 @@ const CategorySection = memo(({ categories, counts, showCount, loading, failed, 
     () => [...categories].sort((a, b) => (counts[String(b.id)] || 0) - (counts[String(a.id)] || 0)).slice(0, CATEGORY_LIMIT),
     [categories, counts],
   );
-  const rowRef = useStagger(`${loading}:${failed}:${top.length}`);
   if (!loading && !failed && top.length === 0) return null;
   return (
     <Band label={tr(language, 'homeCategoriesTitle')} className="!py-8 sm:!py-12">
       <StoreHead title={tr(language, 'homeCategoriesTitle')} subtitle={tr(language, 'homeCategoriesSub')} />
       {loading ? (
-        <TileRowSkeleton />
+        <TileRowSkeleton square />
       ) : failed && top.length === 0 ? (
         <ErrorState language={language} onRetry={onRetry} retrying={retrying} compact />
       ) : (
-        <div ref={rowRef} className={TILE_ROW}>
+        <Slider
+          staggerKey={`${top.length}:${showCount}`}
+          prevLabel={tr(language, 'slidePrev')}
+          nextLabel={tr(language, 'slideNext')}
+          rtl={languageDirection(language) === 'rtl'}
+        >
           {top.map((c) => (
-            <CategoryTile key={c.id} category={c} count={counts[String(c.id)] || 0} showCount={showCount} language={language} />
+            <CategoryTile
+              key={c.id} category={c} count={counts[String(c.id)] || 0} showCount={showCount}
+              language={language}
+            />
           ))}
-        </div>
+        </Slider>
       )}
     </Band>
   );
 });
 
-const PromoBanner = memo(({ to, title, text, cta, tone, btnTone, Icon, BigIcon }) => (
+const PromoBanner = memo(({ to, title, text, cta, tone, btnTone, Icon, Art, accent }) => (
   <Link
     to={to}
     className={`${CARD} ${LIFT} group relative flex h-full min-h-[240px] items-center justify-between gap-4 overflow-hidden !rounded-3xl p-6 outline-none sm:min-h-[280px] sm:p-9 ${tone} ${FOCUS}`}
   >
-    <div className="relative z-[1] min-w-0 max-w-[64%]">
-      <span aria-hidden="true" className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border-[3px] border-black bg-white text-emerald-950 [box-shadow:calc(var(--dx)*3px)_3px_0_0_#000]">
-        <Icon className="h-5 w-5" />
-      </span>
+    <div className="relative z-[1] min-w-0 max-w-[60%]">
+      <Icon aria-hidden="true" className="mb-4 h-8 w-8 text-emerald-950" strokeWidth={2.5} />
       <h3 className="text-2xl font-black leading-tight text-emerald-950 [text-wrap:balance] sm:text-4xl">{title}</h3>
       <p className="mt-3 line-clamp-3 text-sm font-semibold leading-relaxed text-emerald-950/80 sm:text-base">{text}</p>
       <span className={`${BTN} mt-5 px-5 ${btnTone}`}>
         {cta}<FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
       </span>
     </div>
-    <div aria-hidden="true" className="relative z-[1] grid w-[34%] max-w-[180px] shrink-0 place-items-center">
-      <span className="grid aspect-square w-full -rotate-6 place-items-center rounded-[2rem] border-[3px] border-black bg-white text-emerald-950 transition-transform duration-300 [box-shadow:calc(var(--dx)*6px)_6px_0_0_#000] motion-reduce:transition-none rtl:rotate-6 [@media(hover:hover)]:group-hover:rotate-0">
-        <BigIcon className="h-1/2 w-1/2" />
-      </span>
+    <div aria-hidden="true" style={{ '--ac': accent }} className="relative z-[1] grid w-[40%] max-w-[210px] shrink-0 place-items-center">
+      <Art className="h-auto w-full transition-transform duration-300 motion-reduce:transition-none [@media(hover:hover)]:group-hover:-rotate-6 [@media(hover:hover)]:group-hover:scale-105" />
     </div>
   </Link>
 ));
@@ -1399,11 +1490,11 @@ const BannerSection = memo(({ language }) => {
     <Band label={tr(language, 'todayPrompt')} className="!py-8 sm:!py-12">
       <div ref={ref} className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:gap-8">
         <PromoBanner
-          to="/repair" tone="nb-dots-g" btnTone="bg-white" Icon={FiTool} BigIcon={FiTool}
+          to="/repair" tone="nb-dots-g" btnTone="bg-white" Icon={FiTool} Art={RepairArt} accent="#fbbf24"
           title={tr(language, 'repairDevice')} text={tr(language, 'repairDescription')} cta={tr(language, 'bookRepair')}
         />
         <PromoBanner
-          to="/offers" tone="nb-stripes-a" btnTone="bg-white" Icon={FiTag} BigIcon={FiTag}
+          to="/offers" tone="nb-stripes-a" btnTone="bg-white" Icon={FiTag} Art={OffersArt} accent="#39ff88"
           title={tr(language, 'latestOffers')} text={tr(language, 'offersDescription')} cta={tr(language, 'viewOffers')}
         />
       </div>
@@ -1727,10 +1818,10 @@ const ShopMedia = memo(({ shop }) => {
   );
 });
 
-const STAT_ITEMS = [
-  [FiPackage, 'statOrders', 'orders'],
-  [FiTool, 'statRepairs', 'repairs'],
-];
+const STAT_ITEMS = Object.freeze([
+  { key: 'statOrders', field: 'orders', Icon: RiShoppingBag3Fill, bg: 'bg-[#39ff88]' },
+  { key: 'statRepairs', field: 'repairs', Icon: RiToolsFill, bg: 'bg-[#fbbf24]' },
+]);
 
 const formatStat = (value) => (value > 0 ? `${COUNT_FORMAT.format(value)}+` : COUNT_FORMAT.format(value));
 
@@ -1738,17 +1829,29 @@ const ShopStats = memo(({ orders, repairs, loading, language }) => {
   const values = { orders, repairs };
   return (
     <dl className="grid grid-cols-2 gap-2">
-      {STAT_ITEMS.map(([Icon, key, field]) => {
+      {STAT_ITEMS.map(({ key, field, Icon, bg }) => {
         const value = values[field];
         return (
-          <div key={key} className="flex min-w-0 items-center gap-1.5 rounded-lg border-2 border-[var(--hs-line)] bg-[var(--hs-soft)] px-2 py-1.5">
-            <Icon className="h-3.5 w-3.5 flex-shrink-0 text-emerald-700" aria-hidden="true" />
-            <dt className="min-w-0 flex-1 truncate text-[11px] font-semibold">{tr(language, key)}</dt>
-            <dd dir="ltr" className="flex-shrink-0 text-sm font-extrabold leading-none tabular-nums">
-              {value == null && loading
-                ? <span className="nb-sk inline-block h-3.5 w-6" />
-                : value == null ? '—' : formatStat(value)}
-            </dd>
+          <div
+            key={key}
+            className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl border-2 border-[var(--hs-line)] bg-[var(--hs-soft)] px-1.5 py-2 text-center sm:flex-row sm:gap-2.5 sm:p-2 sm:text-start"
+          >
+            <span
+              aria-hidden="true"
+              className={`grid h-8 w-8 flex-none place-items-center rounded-lg border-2 border-black text-emerald-950 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#000] sm:h-10 sm:w-10 sm:rounded-xl ${bg}`}
+            >
+              <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
+            </span>
+            <div className="flex min-w-0 max-w-full flex-col-reverse leading-tight">
+              <dt className="truncate text-[10px] font-bold uppercase tracking-wide text-[var(--hs-muted)] rtl:tracking-normal sm:text-[11px]">
+                {tr(language, key)}
+              </dt>
+              <dd dir="ltr" className="text-sm font-extrabold tabular-nums sm:text-lg sm:rtl:text-end">
+                {value == null && loading
+                  ? <span className="nb-sk inline-block h-4 w-8 rounded" />
+                  : value == null ? '—' : formatStat(value)}
+              </dd>
+            </div>
           </div>
         );
       })}
@@ -1777,22 +1880,22 @@ const ShopCard = memo(({ shop, rank, stats, statsLoading, language, onOpen }) =>
       className={`${CARD} ${LIFT} group relative flex h-full min-w-0 cursor-pointer flex-col overflow-hidden outline-none ${FOCUS}`}
     >
       {rank ? (
-        <span aria-hidden="true" className={`${CHIP} absolute start-2.5 top-2.5 z-[2] h-8 min-w-[2rem] rounded-lg px-2 text-sm font-extrabold leading-none tabular-nums`}>
+        <span aria-hidden="true" className={`${CHIP} absolute start-2 top-2 z-[2] h-7 min-w-[1.75rem] rounded-lg px-1.5 text-xs font-extrabold leading-none tabular-nums sm:start-2.5 sm:top-2.5 sm:h-8 sm:min-w-[2rem] sm:px-2 sm:text-sm`}>
           <span dir="ltr">#{num(language, rank)}</span>
         </span>
       ) : null}
       <ShopMedia shop={shop} />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 text-base font-extrabold leading-snug">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:gap-2.5 sm:p-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+          <h3 className="min-w-0 flex-1 basis-24 text-sm font-extrabold leading-snug sm:text-base">
             <span className="line-clamp-1">{shop.name || tr(language, 'unnamedShop')}</span>
           </h3>
           {hasRating && (
             <span className="flex flex-shrink-0 items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-xs font-bold text-white" dir="ltr">
               <span className="tabular-nums">{shop.rating.toFixed(1)}</span>
               <RiStarFill className="h-3 w-3" aria-hidden="true" />
-              {shop.reviews > 0 && <span className="font-medium tabular-nums opacity-90">({COUNT_FORMAT.format(shop.reviews)})</span>}
+              {shop.reviews > 0 && <span className="hidden font-medium tabular-nums opacity-90 sm:inline">({COUNT_FORMAT.format(shop.reviews)})</span>}
             </span>
           )}
         </div>
@@ -1816,10 +1919,10 @@ const ShopCard = memo(({ shop, rank, stats, statsLoading, language, onOpen }) =>
           orders={statOf(shop, stats, 'orders')} repairs={statOf(shop, stats, 'repairs')}
           loading={statsLoading} language={language}
         />
-        <span className={`${btnCls(true)} mt-auto w-full`}>
-          <FiShoppingBag className="h-4 w-4" aria-hidden="true" />
+        <span className={`${btnCls(true)} mt-auto w-full !px-2 text-xs sm:!px-4 sm:text-sm`}>
+          <FiShoppingBag className="hidden h-4 w-4 sm:block" aria-hidden="true" />
           <span className="truncate">{tr(language, 'visitShop')}</span>
-          <FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+          <FiArrowRight className="h-4 w-4 flex-shrink-0 rtl:rotate-180" aria-hidden="true" />
         </span>
       </div>
     </article>
@@ -1886,7 +1989,7 @@ const TopRatedSection = memo(({ shops, stats, statsLoading, loading, failed, lan
   const listRef = useStagger(`${loading}:${shops.length}`);
   if (failed || (!loading && shops.length === 0)) return null;
   return (
-    <Band label={tr(language, 'topRatedTitle')} className="nb-grid-w border-y-[3px] border-[var(--hs-line)]">
+    <Band label={tr(language, 'topRatedTitle')} className="border-y-[3px] border-[var(--hs-line)] bg-[var(--hs-card)]">
       <StoreHead title={tr(language, 'topRatedTitle')} subtitle={tr(language, 'topRatedSub')} />
       {loading ? <SkeletonGrid count={TOP_LIMIT} variant="shop" grid={SHOP_GRID} /> : (
         <ol ref={listRef} className={SHOP_GRID}>
