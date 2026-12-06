@@ -7,17 +7,17 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, gcTime: 10 * 60 * 1000 } },
 });
 
-const CONFIG = {
+const CONFIG = Object.freeze({
   role: 'user',
   endpoint: '/api/auth/register/user',
   ctaKey: 'ctaUser',
-  fields: [
-    f('first_name', 'firstName', FiUser, 'firstName', { autoComplete: 'given-name' }),
-    f('last_name', 'lastName', FiUser, 'lastName', { autoComplete: 'family-name' }),
+  fields: Object.freeze([
+    f('first_name', 'firstName', FiUser, 'firstName', { autoComplete: 'given-name', autoCapitalize: 'words' }),
+    f('last_name', 'lastName', FiUser, 'lastName', { autoComplete: 'family-name', autoCapitalize: 'words' }),
     EMAIL_F,
     PHONE_F,
-  ],
-};
+  ]),
+});
 
 const Signup = ({ darkMode = false }) => <SignupPage config={CONFIG} darkMode={darkMode} />;
 

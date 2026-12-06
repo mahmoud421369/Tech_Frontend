@@ -1,14 +1,14 @@
 import React, {
   useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, memo, useTransition,
 } from 'react';
-import { useNavigate, useNavigationType, Link } from 'react-router-dom';
+import { useNavigate, useNavigationType } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiTool, FiInfo, FiX, FiMail, FiPhone, FiCalendar, FiMapPin, FiCheck, FiCheckCircle, FiFileText,
+  FiTool, FiInfo, FiX, FiPhone, FiMapPin, FiCheck, FiCheckCircle, FiFileText,
   FiTag, FiXCircle, FiPackage, FiTruck, FiSlash, FiShield, FiChevronLeft, FiChevronRight, FiArrowRight,
   FiRefreshCw, FiSmartphone, FiLock,
 } from 'react-icons/fi';
-import { RiStoreLine, RiStarFill, RiVerifiedBadgeLine, RiShoppingBag3Fill, RiToolsFill } from 'react-icons/ri';
+import { RiStoreLine, RiStarFill, RiVerifiedBadgeLine } from 'react-icons/ri';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -65,15 +65,19 @@ const LOCAL_TEXT = {
     selectDeviceTitle: 'Select device type', sentTitle: 'Request sent', sentText: 'Your repair request was sent to {{name}}.',
     sendFailTitle: 'Failed to send', sendFailText: 'Something went wrong.', verifiedLabel: 'Verified',
     pagination: 'Pagination', prevPage: 'Previous page', nextPage: 'Next page', page: 'Page',
-    suggestions: 'Quick suggestions',
-    loading: 'Loading',
+    suggestions: 'Quick suggestions', loading: 'Loading',
     s1: 'Screen cracked', s2: 'Battery issue', s3: 'Not charging', s4: 'Overheating', s5: 'Software crash', s6: 'Water damage',
     pageTitle: 'Book a repair',
     pageSub: 'Trusted repair shops, clear prices, and live tracking from pickup to delivery.',
     summaryNote: 'You approve the price before any repair starts.',
-    pickShop: 'Select shop',
-    scrollProgress: 'Page progress',
-    statOrders: 'Orders', statRepairs: 'Repairs',
+    pickShop: 'Select shop', statOrders: 'Orders', statRepairs: 'Repairs',
+    heroA: 'Cracked, dead or soaked?', heroB: 'We bring it back to life.', heroCta: 'Start your repair',
+    heroSub: 'Pick a trusted repair shop, approve a clear price, and follow your device live from pickup to your door.',
+    perkPrice: 'Clear prices', perkTrack: 'Live tracking', perkShops: 'Verified shops',
+    devicesTitle: 'Devices we repair', devPhone: 'Phones', devTablet: 'Tablets', devLaptop: 'Laptops',
+    devComputer: 'Computers', devWatch: 'Smart Watches', devConsole: 'Game Consoles',
+    devTv: 'Smart TVs', devCamera: 'Cameras', devAudio: 'Headphones', devSpeaker: 'Speakers', devPrinter: 'Printers', devDrone: 'Drones',
+    devPrev: 'Scroll devices back', devNext: 'Scroll devices forward',
   },
   ar: {
     crumbHome: 'الرئيسية', crumbRepair: 'إصلاح', breadcrumb: 'مسار التنقل', progress: 'التقدم',
@@ -85,15 +89,19 @@ const LOCAL_TEXT = {
     selectDeviceTitle: 'اختر نوع الجهاز', sentTitle: 'تم إرسال الطلب', sentText: 'تم إرسال طلب الإصلاح إلى {{name}}.',
     sendFailTitle: 'تعذّر الإرسال', sendFailText: 'حدث خطأ ما.', verifiedLabel: 'موثّق',
     pagination: 'الصفحات', prevPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية', page: 'صفحة',
-    suggestions: 'اقتراحات سريعة',
-    loading: 'جارٍ التحميل',
+    suggestions: 'اقتراحات سريعة', loading: 'جارٍ التحميل',
     s1: 'الشاشة مكسورة', s2: 'مشكلة في البطارية', s3: 'لا يشحن', s4: 'ارتفاع الحرارة', s5: 'تعطل البرنامج', s6: 'تلف بالماء',
     pageTitle: 'احجز إصلاحًا',
     pageSub: 'متاجر صيانة موثوقة، أسعار واضحة، وتتبّع مباشر من الاستلام حتى التسليم.',
     summaryNote: 'توافق على السعر قبل بدء أي إصلاح.',
-    pickShop: 'اختر المتجر',
-    scrollProgress: 'تقدم الصفحة',
-    statOrders: 'الطلبات', statRepairs: 'الإصلاحات',
+    pickShop: 'اختر المتجر', statOrders: 'الطلبات', statRepairs: 'الإصلاحات',
+    heroA: 'شاشة مكسورة أو جهاز متوقف؟', heroB: 'نعيد له الحياة بسرعة.', heroCta: 'ابدأ طلب الإصلاح',
+    heroSub: 'اختر متجر صيانة موثوقًا، وافق على سعر واضح، وتابع جهازك مباشرة من الاستلام حتى باب بيتك.',
+    perkPrice: 'أسعار واضحة', perkTrack: 'تتبّع مباشر', perkShops: 'متاجر موثّقة',
+    devicesTitle: 'الأجهزة التي نصلحها', devPhone: 'الهواتف', devTablet: 'التابلت', devLaptop: 'اللابتوب',
+    devComputer: 'الكمبيوتر', devWatch: 'الساعات الذكية', devConsole: 'أجهزة الألعاب',
+    devTv: 'التلفزيونات', devCamera: 'الكاميرات', devAudio: 'السماعات', devSpeaker: 'السبيكر', devPrinter: 'الطابعات', devDrone: 'الدرون',
+    devPrev: 'تمرير الأجهزة للخلف', devNext: 'تمرير الأجهزة للأمام',
   },
   fr: {
     crumbHome: 'Accueil', crumbRepair: 'Réparation', breadcrumb: "Fil d'Ariane", progress: 'Progression',
@@ -105,15 +113,19 @@ const LOCAL_TEXT = {
     selectDeviceTitle: "Sélectionnez le type d'appareil", sentTitle: 'Demande envoyée', sentText: 'Votre demande de réparation a été envoyée à {{name}}.',
     sendFailTitle: "Échec de l'envoi", sendFailText: "Une erreur s'est produite.", verifiedLabel: 'Vérifié',
     pagination: 'Pagination', prevPage: 'Page précédente', nextPage: 'Page suivante', page: 'Page',
-    suggestions: 'Suggestions rapides',
-    loading: 'Chargement',
+    suggestions: 'Suggestions rapides', loading: 'Chargement',
     s1: 'Écran cassé', s2: 'Problème de batterie', s3: 'Ne charge pas', s4: 'Surchauffe', s5: 'Plantage logiciel', s6: 'Dégât des eaux',
     pageTitle: 'Réserver une réparation',
     pageSub: 'Ateliers de confiance, prix clairs et suivi en direct de la collecte à la livraison.',
     summaryNote: 'Vous validez le prix avant toute réparation.',
-    pickShop: 'Choisir',
-    scrollProgress: 'Progression de la page',
-    statOrders: 'Commandes', statRepairs: 'Réparations',
+    pickShop: 'Choisir', statOrders: 'Commandes', statRepairs: 'Réparations',
+    heroA: 'Cassé, éteint ou mouillé ?', heroB: 'On lui redonne vie.', heroCta: 'Démarrer ma réparation',
+    heroSub: "Choisissez un atelier de confiance, validez un prix clair et suivez votre appareil en direct jusqu'à votre porte.",
+    perkPrice: 'Prix clairs', perkTrack: 'Suivi en direct', perkShops: 'Ateliers vérifiés',
+    devicesTitle: 'Appareils réparés', devPhone: 'Téléphones', devTablet: 'Tablettes', devLaptop: 'Portables',
+    devComputer: 'Ordinateurs', devWatch: 'Montres connectées', devConsole: 'Consoles',
+    devTv: 'TV connectées', devCamera: 'Appareils photo', devAudio: 'Casques', devSpeaker: 'Enceintes', devPrinter: 'Imprimantes', devDrone: 'Drones',
+    devPrev: 'Faire défiler en arrière', devNext: 'Faire défiler en avant',
   },
 };
 
@@ -127,33 +139,25 @@ const tr = (language, key) =>
 const PAGE_CSS = `
 ${EXTRAS_CSS}
 @font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
-.rp{--bd:#e5e7eb;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.68);--acc:#059669;--ln:#000000;--shd:#000000;--pg:#ffffff;--ping:#059669;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--warn:#c2410c;--dx:1;background:var(--pg);color:var(--tx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-.rp[dir=rtl]{--dx:-1}
-.rp-dark{--bd:rgba(255,255,255,.16);--sf:#1c1c1e;--sf2:#2a2a2e;--tx:#ffffff;--mu:rgba(255,255,255,.66);--acc:#39ff88;--ln:rgba(255,255,255,.16);--shd:#0b4a35;--pg:#141414;--ping:#39ff88;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);--warn:#fdba74;color-scheme:dark}
+.rp{--i1:#39ff88;--i2:#38bdf8;--i3:#fbbf24;--i4:#fb7185;--itint:rgba(57,255,136,.16);--nb:#e5e7eb;--nbh:#d9dce1;--nbt:#052e1e;--pg:#f3f4f6;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.74);--ln:#e2e5ea;--bd:#d9dde3;--acc:#059669;--ring:#047857;--good:#047857;--ping:#059669;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--warn:#c2410c;background:var(--pg);color:var(--tx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;font-kerning:normal;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent;text-align:start}
+.rp-dark{--i1:#4dffa0;--i2:#5ad2ff;--i3:#ffd34d;--i4:#ff7f9a;--itint:rgba(77,255,160,.14);--nb:#2a3b32;--nbh:#35493e;--nbt:#f2fbf6;--pg:#0a120e;--sf:#111d17;--sf2:#1a2b22;--tx:#f2fbf6;--mu:rgba(242,251,246,.72);--ln:#26372e;--bd:#3a4d42;--acc:#39ff88;--ring:#39ff88;--good:#39ff88;--ping:#39ff88;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);--warn:#fdba74;color-scheme:dark}
 .rp[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
 .rp[lang=ar] *{letter-spacing:0!important}
+.rp[lang=ar] :is(h1,h2,h3){line-height:1.45}
+.rp :is(h1,h2,h3){text-wrap:balance}
+.rp :is(p,dd){text-wrap:pretty}
 .rp button,.rp input,.rp textarea{font-family:inherit}
-.rp-sh2{box-shadow:calc(var(--dx)*2px) 2px 0 0 var(--shd)}
-.rp-sh3{box-shadow:calc(var(--dx)*3px) 3px 0 0 var(--shd)}
-.rp-sh4{box-shadow:calc(var(--dx)*4px) 4px 0 0 var(--shd)}
-.rp-sh6{box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd)}
-.rp-sh8{box-shadow:calc(var(--dx)*8px) 8px 0 0 var(--shd)}
-.rp-pick,.rp-pick:hover{box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd);outline:3px solid var(--acc);outline-offset:2px}
-.rp-pick-bg,.rp-pick-bg:hover{background-color:#39ff88!important;color:#052e1e!important}
-@media (hover:hover){.rp-lift{transition:transform .15s ease,box-shadow .15s ease}.rp-lift:hover{transform:translate3d(0,-2px,0);box-shadow:calc(var(--dx)*6px) 6px 0 0 var(--shd)}}
+.rp-pick,.rp-pick:hover{outline:3px solid var(--ring);outline-offset:2px}
+.rp-pick-bg,.rp-pick-bg:hover{background-color:#39ff88!important;color:#052e1e!important;border-color:#39ff88!important}
+@media (hover:hover){.rp-lift{transition:transform .15s ease,border-color .15s ease}.rp-lift:hover{transform:translate3d(0,-2px,0);border-color:#39ff88}}
 .rp-flip{display:inline-block}
 .rp[dir=rtl] .rp-flip{transform:scaleX(-1)}
-.rp-art{fill:#fff;stroke:#000;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
-.rp-art .na{fill:var(--ac,#39ff88)}
-.rp-art .nn{fill:none}
-.rp-art .nk{fill:#000}
 @keyframes rpShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .rp-sk{position:relative;overflow:hidden}
 .rp-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--hi),transparent);animation:rpShimmer 1.3s ease-in-out infinite}
 [dir="rtl"] .rp-sk::after{animation-direction:reverse}
 @keyframes rpRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.rp-rise{animation:rpRise .35s cubic-bezier(.2,.8,.2,1) both}
-.rp-in{animation:rpRise .25s cubic-bezier(.2,.8,.2,1) both}
+.rp-in{animation:rpRise .25s cubic-bezier(.22,1,.36,1) both}
 @keyframes rpSeg{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .rp-seg{transform-origin:left;animation:rpSeg .5s ease-out both}
 [dir="rtl"] .rp-seg{transform-origin:right}
@@ -173,15 +177,20 @@ ${EXTRAS_CSS}
 @keyframes rpFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-6px,0)}}
 .rp-float{animation:rpFloat 4.2s ease-in-out infinite}
 .rp-float-b{animation:rpFloat 5.2s -1.8s ease-in-out infinite}
-@keyframes rpTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes rpTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
 .rp-twinkle{animation:rpTwinkle 2.6s ease-in-out infinite}
+@keyframes rpOrbit{to{stroke-dashoffset:-44}}
+.rp-orbit{animation:rpOrbit 6s linear infinite}
 .rp-defer{content-visibility:auto;contain-intrinsic-size:auto 520px}
-.rp-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
+.rp-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) var(--sf2);overscroll-behavior:contain}
+.rp-hide-sb{scrollbar-width:none}
+.rp-hide-sb::-webkit-scrollbar{display:none}
+.rp-dark .rp-art{filter:drop-shadow(0 0 8px rgba(77,255,160,.3)) saturate(1.2)}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
 .lenis.lenis-stopped{overflow:clip}
-@media (prefers-reduced-motion:reduce){.rp-sk::after,.rp-rise,.rp-in,.rp-seg,.rp-live::after,.rp-fade,.rp-fade-out,.rp-modal,.rp-modal-out,.rp-draw,.rp-float,.rp-float-b,.rp-twinkle{animation:none}.rp-lift,.rp-lift:hover{transition:none;transform:none}}
+@media (prefers-reduced-motion:reduce){.rp-sk::after,.rp-in,.rp-seg,.rp-live::after,.rp-fade,.rp-fade-out,.rp-modal,.rp-modal-out,.rp-draw,.rp-float,.rp-float-b,.rp-twinkle,.rp-orbit{animation:none}.rp-lift,.rp-lift:hover{transition:none;transform:none}}
 `;
 
 if (typeof document !== 'undefined') {
@@ -194,20 +203,21 @@ if (typeof document !== 'undefined') {
   if (tag.textContent !== PAGE_CSS) tag.textContent = PAGE_CSS;
 }
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]';
-const PRESS = 'transition-[transform,box-shadow,background-color,color,border-color] duration-150 active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none';
-const CARD = 'rp-sh4 rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)]';
-const CHIP = 'border-2 border-black bg-[#39ff88] text-emerald-950';
-const NODE_IDLE = 'border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] text-[color:var(--mu)]';
-const NODE_BAD = 'border-2 border-black bg-rose-400 text-black';
-const BTN_BASE = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-[3px] px-5 py-2.5 text-sm font-extrabold ${PRESS} ${FOCUS} disabled:cursor-not-allowed disabled:opacity-50`;
-const BTN_PRIMARY = `${BTN_BASE} rp-sh3 border-black bg-[#39ff88] text-emerald-950 hover:bg-[#7dffb0]`;
-const BTN_SECONDARY = `${BTN_BASE} rp-sh3 border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] hover:bg-[color:var(--sf2)]`;
-const BTN_SMALL = `inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border-2 border-[color:var(--ln)] bg-[color:var(--sf)] px-3 py-1 text-xs font-bold text-[color:var(--tx)] rp-sh2 ${PRESS} ${FOCUS} hover:bg-[color:var(--sf2)]`;
-const BTN_ICON = `inline-flex h-10 w-10 flex-shrink-0 cursor-pointer items-center justify-center rounded-xl border-2 border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] rp-sh2 ${PRESS} ${FOCUS} hover:bg-[color:var(--sf2)] disabled:cursor-not-allowed disabled:opacity-40`;
-const TEXT_LINK = `rounded-md hover:underline hover:decoration-2 hover:underline-offset-4 ${FOCUS}`;
+const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
+const PRESS = 'transition-[transform,background-color,color,border-color] duration-150 active:translate-y-0.5 motion-reduce:transition-none';
+const CARD = 'rounded-2xl border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)]';
+const CHIP = 'border-2 border-solid border-[#39ff88] bg-[#39ff88] text-[#052e1e]';
+const NODE_IDLE = 'border-2 border-solid border-[color:var(--sf2)] bg-[color:var(--sf2)] text-[color:var(--mu)]';
+const NODE_BAD = 'border-2 border-solid border-[#fb7185] bg-[#fb7185] text-[#4c0519]';
+const HOVER_OK = '[@media(hover:hover)]';
+const BTN_BASE = `inline-flex min-h-11 cursor-pointer select-none items-center justify-center gap-2 rounded-xl border border-solid px-5 py-2.5 text-sm font-bold ${PRESS} ${FOCUS} disabled:cursor-not-allowed disabled:opacity-50`;
+const BTN_PRIMARY = `${BTN_BASE} border-[#39ff88] bg-[#39ff88] text-[#052e1e] ${HOVER_OK}:hover:border-[#7dffb0] ${HOVER_OK}:hover:bg-[#7dffb0]`;
+const BTN_SECONDARY = `${BTN_BASE} border-[color:var(--bd)] bg-[color:var(--sf)] text-[color:var(--tx)] ${HOVER_OK}:hover:bg-[color:var(--sf2)]`;
+const BTN_SMALL = `inline-flex min-h-9 cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg border border-solid border-[color:var(--bd)] bg-[color:var(--sf)] px-3 py-1 text-xs font-bold text-[color:var(--tx)] ${PRESS} ${FOCUS} ${HOVER_OK}:hover:bg-[color:var(--sf2)]`;
+const BTN_ICON = `inline-flex h-10 w-10 flex-shrink-0 cursor-pointer select-none items-center justify-center rounded-xl border border-solid border-[color:var(--bd)] bg-[color:var(--sf)] text-[color:var(--tx)] ${PRESS} ${FOCUS} ${HOVER_OK}:hover:bg-[color:var(--sf2)] disabled:cursor-not-allowed disabled:opacity-40`;
 
 const REDUCED_Q = '(prefers-reduced-motion: reduce)';
+const LENIS_KEY = '__trLenis';
 const LEAVE_MS = 180;
 const ID_RE = /^[\w-]{1,64}$/;
 const MAX_DESC = 1000;
@@ -222,7 +232,7 @@ const SUGGESTION_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6'];
 const EMPTY_LIST = [];
 const SK_CATEGORIES = [0, 1, 2, 3, 4, 5];
 const SK_SHOPS = [0, 1, 2, 3];
-const SK = 'rp-sk rounded-lg bg-[color:var(--bd)]';
+const SK = 'rp-sk rounded-lg bg-[color:var(--sf2)]';
 const LOCALES = { en: 'en-GB', ar: 'ar-EG', fr: 'fr-FR' };
 const SHOP_TYPES = new Set(['BOTH', 'REPAIRER', 'SELLER']);
 const COUNT_FORMAT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -230,8 +240,22 @@ const STATS_SOURCES = Object.freeze({ orders: '/api/users/orders', repairs: '/ap
 const STATS_DONE = Object.freeze({ orders: 'DELIVERED', repairs: 'DEVICE_DELIVERED' });
 
 const STAT_ITEMS = Object.freeze([
-  { key: 'statOrders', field: 'orders', Icon: RiShoppingBag3Fill, bg: 'bg-[#39ff88]' },
-  { key: 'statRepairs', field: 'repairs', Icon: RiToolsFill, bg: 'bg-[#fbbf24]' },
+  { key: 'statOrders', field: 'orders', art: 'package' },
+  { key: 'statRepairs', field: 'repairs', art: 'wrench' },
+]);
+
+const DEVICE_STRIP = Object.freeze([
+  { key: 'devPhone', art: 'phone' },
+  { key: 'devTablet', art: 'tablet' },
+  { key: 'devLaptop', art: 'laptop' },
+  { key: 'devComputer', art: 'desktop' },
+  { key: 'devWatch', art: 'watch' },
+  { key: 'devConsole', art: 'console' },
+  { key: 'devTv', art: 'tv' },
+  { key: 'devCamera', art: 'camera' },
+  { key: 'devAudio', art: 'headphones' },
+  { key: 'devSpeaker', art: 'speaker' },
+  { key: 'devPrinter', art: 'printer' },
 ]);
 
 const STEP_DEFS = [
@@ -248,7 +272,10 @@ const STEP_HEAD = [
   { title: 'doneTitle', subtitle: 'doneBody', infoTitle: 'doneTitle', infoBody: 'doneBody', icon: FiCheckCircle },
 ];
 
-const INFO_SCENES = ['repairCard', 'devices', 'shop', 'track'];
+const JOURNEY_ART = Object.freeze({
+  SUBMITTED: 'mail', QUOTE_SENT: 'tag', QUOTE_APPROVED: 'shield', QUOTE_REJECTED: 'stop', DEVICE_COLLECTED: 'package',
+  REPAIRING: 'wrench', REPAIR_COMPLETED: 'phone', DEVICE_DELIVERED: 'truck', CANCELLED: 'ban',
+});
 
 const STATUS_JOURNEY = [
   { key: 'SUBMITTED', labelKey: 'submitted', descKey: 'submittedDesc', Icon: FiFileText },
@@ -264,43 +291,53 @@ const STATUS_JOURNEY = [
 
 const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_Q).matches;
 
-let lenisRef = null;
+const getLenis = () => (typeof window === 'undefined' ? null : window[LENIS_KEY] || null);
 
 const scrollToEl = (el) => {
   if (!el) return;
-  if (lenisRef) lenisRef.scrollTo(el, { offset: -112, duration: 1 });
+  const lenis = getLenis();
+  if (lenis) lenis.scrollTo(el, { offset: -24, duration: 1 });
   else el.scrollIntoView({ block: 'start', behavior: prefersReduced() ? 'auto' : 'smooth' });
 };
 
-const useLenis = (barRef) => {
+const useLenis = () => {
   useEffect(() => {
-    if (prefersReduced()) return undefined;
-    const lenis = new Lenis({
-      duration: 1.1,
-      easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
-      smoothWheel: true,
-      wheelMultiplier: 1,
-      touchMultiplier: 1.4,
-      autoRaf: false,
-    });
-    lenisRef = lenis;
-    const bar = barRef.current;
-    const setX = bar ? gsap.quickSetter(bar, 'scaleX') : null;
-    const onScroll = ({ progress }) => {
-      ScrollTrigger.update();
-      if (setX) setX(Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0)));
-    };
-    lenis.on('scroll', onScroll);
+    if (typeof window === 'undefined' || prefersReduced() || window[LENIS_KEY]) return undefined;
+    const lenis = new Lenis({ duration: 1.1, easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)), smoothWheel: true });
+    window[LENIS_KEY] = lenis;
+    const onScroll = () => ScrollTrigger.update();
     const tick = (time) => lenis.raf(time * 1000);
+    lenis.on('scroll', onScroll);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
-    onScroll(lenis);
     return () => {
       gsap.ticker.remove(tick);
-      gsap.ticker.lagSmoothing(500, 33);
       lenis.off('scroll', onScroll);
       lenis.destroy();
-      if (lenisRef === lenis) lenisRef = null;
+      if (window[LENIS_KEY] === lenis) delete window[LENIS_KEY];
+    };
+  }, []);
+};
+
+const useScrollProgress = (barRef) => {
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar || prefersReduced()) return undefined;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const el = document.documentElement;
+      const limit = el.scrollHeight - el.clientHeight;
+      bar.style.transform = `scaleX(${limit > 0 ? Math.min(1, Math.max(0, window.scrollY / limit)) : 0})`;
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (raf) cancelAnimationFrame(raf);
     };
   }, [barRef]);
 };
@@ -308,8 +345,8 @@ const useLenis = (barRef) => {
 const useLenisPause = (active) => {
   useEffect(() => {
     if (!active) return undefined;
-    lenisRef?.stop();
-    return () => lenisRef?.start();
+    getLenis()?.stop();
+    return () => getLenis()?.start();
   }, [active]);
 };
 
@@ -358,7 +395,7 @@ const useScrollTopOnEnter = () => {
   const navType = useNavigationType();
   useLayoutEffect(() => {
     if (navType === 'POP') return;
-    if (lenisRef) lenisRef.scrollTo(0, { immediate: true });
+    getLenis()?.scrollTo(0, { immediate: true });
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [navType]);
 };
@@ -370,6 +407,20 @@ const useBodyScrollLock = (locked) => {
     document.documentElement.style.overflow = 'hidden';
     return () => { document.documentElement.style.overflow = prev; };
   }, [locked]);
+};
+
+const useBoxWidth = (ref) => {
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    setW(Math.round(el.clientWidth));
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([entry]) => setW(Math.round(entry.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
 };
 
 const dateFmtCache = new Map();
@@ -384,6 +435,13 @@ const formatDate = (iso, language) => {
 };
 
 const stripControl = (v) => v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+
+const sanitize = (v) =>
+  stripControl(String(v ?? '').normalize('NFC'))
+    .replace(/[<>`\\]/g, '')
+    .replace(/\b(javascript|vbscript|data)\s*:/gi, '$1 ')
+    .replace(/&#?\w+;/g, ' ')
+    .slice(0, MAX_DESC);
 
 const telHref = (phone) => {
   const digits = String(phone || '').replace(/[^\d+]/g, '').slice(0, 20);
@@ -502,14 +560,383 @@ const pageWindow = (cur, total) => {
   return out;
 };
 
-const CategoryArt = memo(({ className = '' }) => (
-  <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" className={`rp-art ${className}`}>
-    <rect x="6" y="12" width="40" height="28" rx="4" />
-    <rect x="11" y="17" width="30" height="18" rx="1.5" className="na" />
-    <path d="M2 44h48l-3.500 7H5.500z" />
-    <rect x="40" y="24" width="18" height="32" rx="5" />
-    <rect x="43.500" y="29" width="11" height="20" rx="1.5" className="na" />
-    <path d="M47 53h4" className="nn" />
+const ILLO = {
+  box: (
+    <>
+      <path d="M12 14l4-6h16l4 6Z" fill="var(--sf2)" />
+      <rect x="8" y="14" width="32" height="27" rx="4" fill="var(--sf)" />
+      <path d="M19 14h10v11H19Z" fill="var(--i1)" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="13" y="4" width="22" height="38" rx="6" fill="var(--sf)" />
+      <rect x="17" y="10" width="14" height="22" rx="2" fill="var(--i1)" stroke="none" />
+      <path d="M21 37h6" />
+    </>
+  ),
+  laptop: (
+    <>
+      <rect x="9" y="9" width="30" height="21" rx="3" fill="var(--sf)" />
+      <rect x="13" y="13" width="22" height="13" rx="1" fill="var(--i1)" stroke="none" />
+      <path d="M4 36h40l-3 5H7Z" fill="var(--sf2)" />
+    </>
+  ),
+  desktop: (
+    <>
+      <rect x="5" y="7" width="38" height="25" rx="4" fill="var(--sf)" />
+      <rect x="9" y="11" width="30" height="17" rx="1.5" fill="var(--i1)" stroke="none" />
+      <path d="M18 41h12M24 32v9" />
+    </>
+  ),
+  tablet: (
+    <>
+      <rect x="8" y="6" width="32" height="36" rx="5" fill="var(--sf)" />
+      <rect x="12" y="10" width="24" height="26" rx="2" fill="var(--i1)" stroke="none" />
+      <path d="M22 39h4" />
+    </>
+  ),
+  watch: (
+    <>
+      <path d="M17 4h14l2 9H15Z" fill="var(--sf2)" />
+      <path d="M15 35h18l-2 9H17Z" fill="var(--sf2)" />
+      <rect x="11" y="12" width="26" height="24" rx="8" fill="var(--sf)" />
+      <rect x="15" y="16" width="18" height="16" rx="5" fill="var(--i1)" stroke="none" />
+      <path d="M24 19v5l3 2" />
+    </>
+  ),
+  headset: (
+    <>
+      <path d="M8 28v-5a16 16 0 0 1 32 0v5" />
+      <rect x="5" y="26" width="10" height="15" rx="4" fill="var(--i1)" />
+      <rect x="33" y="26" width="10" height="15" rx="4" fill="var(--i1)" />
+    </>
+  ),
+  gamepad: (
+    <>
+      <path d="M14 15h20a9 9 0 0 1 9 9l1 8a5 5 0 0 1-9 3l-3-5H16l-3 5a5 5 0 0 1-9-3l1-8a9 9 0 0 1 9-9Z" fill="var(--sf)" />
+      <path d="M15 21v8M11 25h8" />
+      <circle cx="32" cy="22" r="2" fill="var(--i1)" />
+      <circle cx="37" cy="27" r="2" fill="var(--i1)" />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M6 17a3 3 0 0 1 3-3h6l3-4h12l3 4h6a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3Z" fill="var(--sf)" />
+      <circle cx="24" cy="26" r="8" fill="var(--i1)" />
+      <circle cx="24" cy="26" r="2.5" fill="var(--tx)" stroke="none" />
+    </>
+  ),
+  plug: (
+    <>
+      <path d="M17 4v10M31 4v10" />
+      <path d="M12 14h24v8a12 12 0 0 1-24 0Z" fill="var(--i1)" />
+      <path d="M24 34v10" />
+    </>
+  ),
+  tv: (
+    <>
+      <rect x="5" y="9" width="38" height="26" rx="4" fill="var(--sf)" />
+      <rect x="9" y="13" width="30" height="18" rx="1.5" fill="var(--i1)" stroke="none" />
+      <path d="M16 41h16M24 35v6" />
+    </>
+  ),
+  wrench: <path d="M33 6a10 10 0 0 0-9 13L7 36a4 4 0 0 0 5 5l17-17a10 10 0 0 0 13-9l-6 5-5-1-1-5Z" fill="var(--i1)" />,
+  store: (
+    <>
+      <path d="M7 20h34v21H7Z" fill="var(--sf)" />
+      <path d="M5 9h38l3 11H2Z" fill="var(--i1)" />
+      <path d="M20 41V29h8v12" fill="var(--sf2)" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="5" y="11" width="38" height="26" rx="4" fill="var(--sf)" />
+      <path d="M6 14l18 13 18-13" fill="var(--i1)" />
+    </>
+  ),
+  call: <path d="M12 6h8l3 10-5 3a24 24 0 0 0 11 11l3-5 10 3v8a4 4 0 0 1-4 4C22 40 8 26 8 10a4 4 0 0 1 4-4Z" fill="var(--i1)" />,
+  pin: (
+    <>
+      <path d="M24 5c8 0 14 6 14 13 0 10-14 24-14 24S10 28 10 18C10 11 16 5 24 5Z" fill="var(--i1)" />
+      <circle cx="24" cy="18" r="5" fill="var(--sf)" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="6" y="10" width="36" height="32" rx="5" fill="var(--sf)" />
+      <path d="M6 20h36v-5a5 5 0 0 0-5-5H11a5 5 0 0 0-5 5Z" fill="var(--i1)" />
+      <path d="M16 6v8M32 6v8" />
+      <circle cx="17" cy="30" r="2" fill="var(--tx)" stroke="none" />
+      <circle cx="26" cy="30" r="2" fill="var(--tx)" stroke="none" />
+    </>
+  ),
+  package: (
+    <>
+      <path d="M7 16 24 8l17 8-17 8Z" fill="var(--sf2)" />
+      <path d="M7 16v18l17 8V24Z" fill="var(--sf)" />
+      <path d="M41 16v18l-17 8V24Z" fill="var(--i1)" />
+      <path d="M15.5 12l17 8" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M6 8h18l18 18-14 14L10 22Z" fill="var(--i1)" />
+      <circle cx="17" cy="17" r="3" fill="var(--sf)" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M24 5l15 6v11c0 10-7 17-15 21C16 39 9 32 9 22V11Z" fill="var(--i1)" />
+      <path d="M17 24l5 5 9-11" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M4 14h26v20H4Z" fill="var(--sf)" />
+      <path d="M30 20h9l5 6v8H30Z" fill="var(--i1)" />
+      <circle cx="14" cy="36" r="4" fill="var(--sf2)" />
+      <circle cx="37" cy="36" r="4" fill="var(--sf2)" />
+    </>
+  ),
+  stop: (
+    <>
+      <circle cx="24" cy="24" r="18" fill="var(--i4)" />
+      <path d="M17 17l14 14M31 17L17 31" />
+    </>
+  ),
+  ban: (
+    <>
+      <circle cx="24" cy="24" r="18" fill="var(--i4)" />
+      <path d="M12 36L36 12" />
+    </>
+  ),
+};
+
+const Illo = memo(({ name, className = 'h-6 w-6' }) => (
+  <svg
+    viewBox="0 0 48 48" className={`rp-art ${className}`} aria-hidden="true" focusable="false" fill="none"
+    stroke="var(--tx)" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round"
+  >
+    <ellipse cx="24" cy="45" rx="13" ry="1.6" fill="var(--tx)" stroke="none" opacity=".1" />
+    {ILLO[name] || ILLO.box}
+  </svg>
+));
+
+const fold = (s) => String(s ?? '')
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '')
+  .toLowerCase();
+
+const CATEGORY_RULES = [
+  ['watch', /watch|wearable|ساع|montre/],
+  ['tablet', /tablet|ipad|تابلت|لوح|tablette/],
+  ['laptop', /laptop|notebook|computer|\bpc\b|macbook|desktop|لاب|كمبيوتر|حاسوب|ordinateur/],
+  ['gamepad', /game|gaming|console|playstation|xbox|ألعاب|لعب|jeu|manette/],
+  ['camera', /camera|photo|كاميرا|caméra/],
+  ['headset', /headphone|headset|earbud|earphone|audio|sound|speaker|سماع|صوت|ecouteur|casque|enceinte/],
+  ['tv', /\btv\b|television|screen|monitor|display|تلفزيون|شاشة|ecran|télé|tele/],
+  ['plug', /access|charger|cable|power|adapter|battery|keyboard|mouse|شاحن|كابل|اكسسوار|إكسسوار|ملحقات|accessoire|chargeur|batterie/],
+  ['phone', /phone|mobile|iphone|android|هاتف|هواتف|موبايل|جوال|telephone|portable/],
+];
+
+const artCache = new Map();
+const artForCategory = (name) => {
+  let art = artCache.get(name);
+  if (!art) {
+    art = 'box';
+    const f = fold(name);
+    for (const [key, re] of CATEGORY_RULES) {
+      if (re.test(f)) { art = key; break; }
+    }
+    if (artCache.size > 200) artCache.clear();
+    artCache.set(name, art);
+  }
+  return art;
+};
+
+const Sparkle = ({ x, y, s = 1, delay = 0, fill = 'var(--i1)' }) => (
+  <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <path
+      className="rp-twinkle" style={{ animationDelay: `${delay}s` }}
+      d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z"
+      fill={fill} stroke="var(--tx)" strokeWidth="1.6" strokeLinejoin="round"
+    />
+  </g>
+);
+
+const ArtFrame = memo(({ svgRef, className = '', children }) => (
+  <svg
+    ref={svgRef} viewBox="0 0 240 200" role="presentation" aria-hidden="true" focusable="false" fill="none"
+    className={`rp-art pointer-events-none mx-auto block select-none ${className}`}
+  >
+    <circle cx="120" cy="96" r="80" fill="var(--sf2)" />
+    <circle className="rp-orbit" cx="120" cy="96" r="58" stroke="var(--acc)" strokeOpacity=".5" strokeWidth="2" strokeDasharray="4 7" />
+    <ellipse cx="120" cy="178" rx="58" ry="7" fill="var(--tx)" opacity=".12" />
+    <Sparkle x={44} y={40} />
+    <Sparkle x={204} y={168} s={0.7} delay={0.8} fill="var(--sf)" />
+    <Sparkle x={30} y={150} s={0.9} delay={1.4} />
+    <g stroke="var(--tx)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">{children}</g>
+  </svg>
+));
+
+const HeroArt = memo(({ className = '' }) => (
+  <svg viewBox="0 0 520 380" role="presentation" aria-hidden="true" focusable="false" fill="none" className={`rp-art pointer-events-none select-none ${className}`}>
+    <circle cx="260" cy="184" r="164" fill="var(--sf2)" />
+    <circle className="rp-orbit" cx="260" cy="184" r="128" stroke="var(--acc)" strokeOpacity=".5" strokeWidth="2.5" strokeDasharray="4 7" />
+    <ellipse cx="260" cy="366" rx="150" ry="9" fill="var(--tx)" opacity=".12" />
+    <Sparkle x={92} y={66} s={1.7} />
+    <Sparkle x={448} y={58} s={1.2} delay={0.8} fill="var(--sf)" />
+    <Sparkle x={474} y={304} s={1.5} delay={1.4} />
+    <circle cx="66" cy="262" r="7" fill="var(--sf)" stroke="var(--tx)" strokeWidth="3" />
+    <g stroke="var(--tx)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
+      <g className="rp-float">
+        <rect x="204" y="40" width="112" height="256" rx="26" fill="var(--sf)" />
+        <rect x="218" y="66" width="84" height="204" rx="14" fill="var(--sf2)" strokeWidth="3.5" />
+        <circle cx="260" cy="146" r="44" fill="var(--sf)" strokeWidth="3.5" />
+        <g transform="translate(235.5 122.5) scale(1.02)" fill="var(--i1)" strokeWidth="3">
+          <path d="M33 6a10 10 0 0 0-9 13L7 36a4 4 0 0 0 5 5l17-17a10 10 0 0 0 13-9l-6 5-5-1-1-5Z" />
+        </g>
+        <rect x="232" y="214" width="56" height="12" rx="6" fill="var(--sf)" strokeWidth="3" />
+        <rect x="232" y="214" width="38" height="12" rx="6" fill="var(--i1)" strokeWidth="3" />
+        <path d="M234 244h40M234 256h24" strokeWidth="4" opacity=".35" />
+        <path d="M244 50h32" strokeWidth="4" opacity=".35" />
+      </g>
+      <g className="rp-float-b">
+        <rect x="40" y="108" width="148" height="92" rx="20" fill="var(--sf)" />
+        <circle cx="78" cy="144" r="17" fill="var(--i1)" strokeWidth="3.5" />
+        <path d="M70 144l6 6 11-13" strokeWidth="3.8" />
+        <path d="M106 134h66M106 150h42" strokeWidth="4" opacity=".35" />
+        <rect x="58" y="172" width="112" height="10" rx="5" fill="var(--sf2)" strokeWidth="3" />
+        <rect x="58" y="172" width="78" height="10" rx="5" fill="var(--i1)" strokeWidth="3" />
+      </g>
+      <g className="rp-float">
+        <rect x="336" y="74" width="148" height="90" rx="20" fill="var(--sf)" />
+        <g transform="translate(356 92) scale(.95)" strokeWidth="3.2">
+          <path d="M6 8h18l18 18-14 14L10 22Z" fill="var(--i1)" />
+          <circle cx="17" cy="17" r="3" fill="var(--sf)" />
+        </g>
+        <path d="M404 106h62M404 122h38" strokeWidth="4" opacity=".35" />
+        <rect x="356" y="138" width="110" height="12" rx="6" fill="var(--i1)" strokeWidth="3" />
+      </g>
+      <g className="rp-float-b">
+        <path d="M410 226l46 18v28c0 22-18 38-46 48-28-10-46-26-46-48v-28Z" fill="var(--sf)" />
+        <path d="M410 250l30 12v18c0 14-12 25-30 32-18-7-30-18-30-32v-18Z" fill="var(--i1)" strokeWidth="3" />
+        <path d="M396 282l10 10 19-22" strokeWidth="5" />
+      </g>
+      <g className="rp-float">
+        <circle cx="112" cy="290" r="40" strokeWidth="10" strokeDasharray="10 9.9" />
+        <circle cx="112" cy="290" r="30" fill="var(--sf)" strokeWidth="4" />
+        <circle cx="112" cy="290" r="11" fill="var(--i1)" strokeWidth="3.5" />
+      </g>
+    </g>
+  </svg>
+));
+
+const DEV_ART = {
+  phone: (
+    <>
+      <rect x="20" y="7" width="24" height="50" rx="7" fill="var(--sf)" />
+      <rect x="24.5" y="13" width="15" height="31" rx="3" fill="var(--i1)" stroke="none" />
+      <path d="M35 13l-4 10 4 3-3 9" strokeWidth="2" />
+      <circle cx="32" cy="50" r="2" fill="var(--tx)" stroke="none" />
+    </>
+  ),
+  tablet: (
+    <>
+      <rect x="11" y="9" width="42" height="46" rx="7" fill="var(--sf)" />
+      <rect x="16" y="14" width="32" height="32" rx="3" fill="var(--sf2)" stroke="none" />
+      <circle cx="32" cy="30" r="8" fill="var(--i1)" />
+      <circle cx="32" cy="51" r="1.6" fill="var(--tx)" stroke="none" />
+    </>
+  ),
+  laptop: (
+    <>
+      <rect x="12" y="13" width="40" height="27" rx="4" fill="var(--sf)" />
+      <rect x="16.5" y="17.5" width="31" height="18" rx="2" fill="var(--i1)" stroke="none" />
+      <path d="M6 46h52l-4 7H10Z" fill="var(--sf2)" />
+      <path d="M22 28l6 5 8-9" strokeWidth="2.5" />
+    </>
+  ),
+  desktop: (
+    <>
+      <rect x="6" y="9" width="38" height="29" rx="4" fill="var(--sf)" />
+      <rect x="10.5" y="13.5" width="29" height="20" rx="2" fill="var(--sf2)" stroke="none" />
+      <path d="M25 38v8M15 47h20" />
+      <rect x="47" y="17" width="12" height="38" rx="3" fill="var(--i1)" />
+      <circle cx="53" cy="24" r="1.8" fill="var(--tx)" stroke="none" />
+    </>
+  ),
+  watch: (
+    <>
+      <rect x="23" y="4" width="18" height="14" rx="3" fill="var(--sf2)" />
+      <rect x="23" y="46" width="18" height="14" rx="3" fill="var(--sf2)" />
+      <rect x="15" y="15" width="34" height="34" rx="11" fill="var(--sf)" />
+      <rect x="20" y="20" width="24" height="24" rx="7" fill="var(--i1)" stroke="none" />
+      <path d="M32 25v7l4 3" strokeWidth="2.5" />
+    </>
+  ),
+  console: (
+    <>
+      <path d="M18 20h28a10 10 0 0 1 10 10l1 10a6 6 0 0 1-10.5 4L41 38H23l-4.5 6A6 6 0 0 1 8 40l1-10a10 10 0 0 1 9-10Z" fill="var(--sf)" />
+      <path d="M21 26v8M17 30h8" />
+      <circle cx="42" cy="27" r="2.6" fill="var(--i1)" />
+      <circle cx="47" cy="32" r="2.6" fill="var(--i1)" />
+      <circle cx="37" cy="32" r="2.6" fill="var(--sf2)" />
+    </>
+  ),
+  tv: (
+    <>
+      <rect x="6" y="11" width="52" height="35" rx="5" fill="var(--sf)" />
+      <rect x="10.5" y="15.5" width="43" height="26" rx="2" fill="var(--sf2)" stroke="none" />
+      <path d="M29 23l10 5.5-10 5.5Z" fill="var(--i1)" strokeWidth="2.5" />
+      <path d="M21 54h22M32 46v8" />
+    </>
+  ),
+  camera: (
+    <>
+      <rect x="20" y="12" width="16" height="9" rx="3" fill="var(--sf2)" />
+      <rect x="6" y="19" width="52" height="34" rx="7" fill="var(--sf)" />
+      <circle cx="32" cy="36" r="12" fill="var(--sf2)" />
+      <circle cx="32" cy="36" r="5.5" fill="var(--i1)" />
+      <circle cx="50" cy="26" r="2" fill="var(--tx)" stroke="none" />
+    </>
+  ),
+  headphones: (
+    <>
+      <path d="M12 38v-6a20 20 0 0 1 40 0v6" strokeWidth="4" />
+      <rect x="7" y="34" width="13" height="21" rx="5" fill="var(--i1)" />
+      <rect x="44" y="34" width="13" height="21" rx="5" fill="var(--i1)" />
+      <rect x="10.5" y="40" width="6" height="9" rx="3" fill="var(--sf)" stroke="none" />
+      <rect x="47.5" y="40" width="6" height="9" rx="3" fill="var(--sf)" stroke="none" />
+    </>
+  ),
+  speaker: (
+    <>
+      <rect x="15" y="5" width="34" height="54" rx="9" fill="var(--sf)" />
+      <circle cx="32" cy="40" r="12" fill="var(--sf2)" />
+      <circle cx="32" cy="40" r="4.5" fill="var(--i1)" />
+      <circle cx="32" cy="18" r="5.5" fill="var(--i1)" />
+    </>
+  ),
+  printer: (
+    <>
+      <rect x="18" y="8" width="28" height="15" rx="2" fill="var(--sf)" />
+      <rect x="7" y="22" width="50" height="24" rx="6" fill="var(--sf2)" />
+      <rect x="16" y="37" width="32" height="19" rx="2" fill="var(--sf)" />
+      <path d="M22 44h20M22 50h13" strokeWidth="2.5" />
+      <circle cx="49" cy="29" r="2.2" fill="var(--i1)" stroke="none" />
+    </>
+  ),
+};
+
+const DevArt = memo(({ name, className = 'h-14 w-14' }) => (
+  <svg viewBox="0 0 64 64" className={`rp-art ${className}`} aria-hidden="true" focusable="false" fill="none">
+    <circle cx="32" cy="31" r="29" fill="var(--sf2)" />
+    <ellipse cx="32" cy="58" rx="17" ry="2" fill="var(--tx)" opacity=".12" />
+    <g transform="translate(6.4 5) scale(.8)" stroke="var(--tx)" strokeWidth="3.2" strokeLinejoin="round" strokeLinecap="round">
+      {DEV_ART[name] || DEV_ART.phone}
+    </g>
   </svg>
 ));
 
@@ -527,66 +954,104 @@ const SuccessArt = memo(({ className = '' }) => {
     return () => ctx.revert();
   }, []);
   return (
-    <svg ref={ref} viewBox="0 0 240 200" role="presentation" aria-hidden="true" focusable="false" className={`pointer-events-none select-none ${className}`}>
-      <ellipse cx="120" cy="188" rx="78" ry="7" fill="#000" opacity=".12" />
-      <circle cx="120" cy="100" r="82" fill="#39ff88" opacity=".2" />
-      <circle cx="120" cy="100" r="94" fill="none" stroke="#39ff88" strokeWidth="3" strokeDasharray="1 11" strokeLinecap="round" />
-
+    <ArtFrame svgRef={ref} className={className}>
       <g className="rp-float">
         <g data-s="card">
-          <rect x="66" y="48" width="112" height="120" rx="16" fill="#000" />
-          <rect x="60" y="42" width="112" height="120" rx="16" fill="#fff" stroke="#000" strokeWidth="3" />
-          <rect x="72" y="54" width="40" height="40" rx="10" fill="#39ff88" stroke="#000" strokeWidth="2.5" />
-          <rect x="85" y="60" width="14" height="28" rx="4" fill="#fff" stroke="#000" strokeWidth="2" />
-          <path d="M89 82h6" stroke="#000" strokeWidth="2" strokeLinecap="round" />
-          <rect x="120" y="62" width="40" height="7" rx="3.5" fill="#000" opacity=".2" />
-          <rect x="120" y="76" width="28" height="7" rx="3.5" fill="#000" opacity=".1" />
-          <rect x="72" y="108" width="88" height="7" rx="3.5" fill="#000" opacity=".14" />
-          <rect x="72" y="124" width="62" height="7" rx="3.5" fill="#000" opacity=".1" />
-          <rect x="72" y="140" width="48" height="7" rx="3.5" fill="#000" opacity=".1" />
+          <rect x="62" y="40" width="112" height="120" rx="16" fill="var(--sf)" />
+          <rect x="74" y="54" width="40" height="40" rx="10" fill="var(--i1)" strokeWidth="3" />
+          <rect x="85" y="60" width="14" height="28" rx="4" fill="var(--sf)" strokeWidth="2.5" />
+          <path d="M89 82h6" strokeWidth="2.5" />
+          <path d="M122 66h38M122 80h26" strokeWidth="4" opacity=".3" />
+          <path d="M74 112h86M74 128h60M74 144h44" strokeWidth="4" opacity=".22" />
         </g>
       </g>
-
       <g className="rp-float-b">
         <g data-s="badge">
-          <circle cx="173" cy="151" r="28" fill="#000" />
-          <circle cx="170" cy="148" r="28" fill="#39ff88" stroke="#000" strokeWidth="3.5" />
-          <path d="M156 149l10 10 19-22" fill="none" stroke="#000" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" pathLength="40" className="rp-draw" />
+          <circle cx="170" cy="148" r="28" fill="var(--i1)" strokeWidth="3.5" />
+          <path d="M156 149l10 10 19-22" stroke="#052e1e" strokeWidth="6" pathLength="40" className="rp-draw" />
         </g>
       </g>
-
-      <g className="rp-twinkle">
-        <path data-s="bit" d="M204 44l4 11 11 4-11 4-4 11-4-11-11-4 11-4z" fill="#fbbf24" stroke="#000" strokeWidth="2" strokeLinejoin="round" />
-      </g>
-      <g className="rp-twinkle" style={{ animationDelay: '-1.2s' }}>
-        <path data-s="bit" d="M34 70l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#39ff88" stroke="#000" strokeWidth="2" strokeLinejoin="round" />
-      </g>
-      <circle data-s="bit" cx="214" cy="112" r="4.5" fill="#fb7185" stroke="#000" strokeWidth="2" />
-      <circle data-s="bit" cx="30" cy="132" r="4" fill="#fbbf24" stroke="#000" strokeWidth="2" />
-      <rect data-s="bit" x="40" y="160" width="12" height="7" rx="2" fill="#38bdf8" stroke="#000" strokeWidth="2" transform="rotate(-24 46 163)" />
-      <rect data-s="bit" x="196" y="170" width="11" height="6" rx="2" fill="#39ff88" stroke="#000" strokeWidth="2" transform="rotate(28 201 173)" />
-      <circle data-s="bit" cx="92" cy="26" r="3.5" fill="#39ff88" stroke="#000" strokeWidth="2" />
-      <path data-s="bit" d="M150 20v10M145 25h10" stroke="#000" strokeWidth="3" strokeLinecap="round" />
-    </svg>
+      <circle data-s="bit" cx="214" cy="104" r="4.5" fill="var(--sf)" strokeWidth="2.5" />
+      <circle data-s="bit" cx="26" cy="104" r="4" fill="var(--i1)" strokeWidth="2.5" />
+      <path data-s="bit" d="M164 22v10M159 27h10" strokeWidth="3" />
+    </ArtFrame>
   );
 });
 
+const STEP_ART = [
+  (
+    <>
+      <g className="rp-float">
+        <rect x="86" y="30" width="68" height="120" rx="16" fill="var(--sf)" />
+        <rect x="94" y="46" width="52" height="88" rx="6" fill="var(--i1)" strokeWidth="2.5" />
+        <path d="M124 46l-7 24 7 6-9 28" strokeWidth="2.5" />
+        <circle cx="120" cy="142" r="2.4" fill="var(--tx)" stroke="none" />
+      </g>
+      <g className="rp-float-b">
+        <path d="M46 98l-4 14 16-14Z" fill="var(--sf)" />
+        <rect x="26" y="56" width="74" height="44" rx="14" fill="var(--sf)" />
+        <path d="M42 72h42M42 85h26" strokeWidth="3.5" opacity=".4" />
+      </g>
+      <g className="rp-float">
+        <g transform="rotate(30 188 98)">
+          <rect x="180" y="58" width="16" height="58" rx="3" fill="var(--i1)" />
+          <path d="M180 116l8 18 8-18Z" fill="var(--sf)" />
+          <path d="M180 74h16" />
+        </g>
+      </g>
+    </>
+  ),
+  (
+    <>
+      <g className="rp-float-b">
+        <rect x="34" y="66" width="56" height="78" rx="12" fill="var(--sf)" />
+        <rect x="48" y="84" width="28" height="32" rx="5" fill="var(--sf2)" strokeWidth="2.5" />
+        <path d="M50 130h24" strokeWidth="3" />
+      </g>
+      <g className="rp-float-b">
+        <rect x="150" y="66" width="56" height="78" rx="12" fill="var(--sf)" />
+        <rect x="158" y="86" width="40" height="26" rx="3" fill="var(--sf2)" strokeWidth="2.5" />
+        <path d="M156 130h44" strokeWidth="3" />
+      </g>
+      <g className="rp-float">
+        <rect x="84" y="38" width="72" height="108" rx="16" fill="var(--i1)" />
+        <rect x="98" y="58" width="44" height="48" rx="6" fill="var(--sf)" strokeWidth="2.5" />
+        <path d="M110 124h20" strokeWidth="3" />
+        <circle cx="150" cy="42" r="15" fill="var(--sf)" />
+        <path d="M143 42l5 5 9-11" strokeWidth="3.5" />
+      </g>
+    </>
+  ),
+  (
+    <>
+      <g className="rp-float">
+        <rect x="56" y="78" width="128" height="68" rx="6" fill="var(--sf)" />
+        <path d="M50 48h140l8 30H42Z" fill="var(--i1)" />
+        <path d="M82 48l-5 30M120 48v30M158 48l5 30" strokeWidth="3" />
+        <rect x="106" y="102" width="28" height="44" rx="3" fill="var(--sf2)" />
+        <rect x="68" y="94" width="26" height="26" rx="3" fill="var(--sf2)" strokeWidth="3" />
+        <rect x="146" y="94" width="26" height="26" rx="3" fill="var(--sf2)" strokeWidth="3" />
+      </g>
+      <g className="rp-float-b">
+        <path d="M204 18c10 0 16 7 16 15 0 12-16 28-16 28s-16-16-16-28c0-8 6-15 16-15Z" fill="var(--sf)" strokeWidth="3.5" />
+        <circle cx="204" cy="33" r="5" fill="var(--i1)" strokeWidth="3" />
+      </g>
+    </>
+  ),
+];
+
+const StepArt = memo(({ step, className = '' }) => (
+  <ArtFrame className={className}>{STEP_ART[step - 1] || null}</ArtFrame>
+));
+
 const CardTitle = memo(({ children, className = 'mb-4' }) => (
-  <h3 className={`${className} text-sm font-extrabold tracking-wide rtl:tracking-normal`}>{children}</h3>
+  <h3 className={`${className} text-sm font-bold tracking-wide rtl:tracking-normal`}>{children}</h3>
 ));
 
 const Chip = memo(({ Icon, size = 'h-9 w-9', iconSize = 'h-4 w-4', bad = false }) => (
   <span aria-hidden="true" className={`flex flex-shrink-0 items-center justify-center rounded-lg ${bad ? NODE_BAD : CHIP} ${size}`}>
     <Icon className={iconSize} />
   </span>
-));
-
-const Crumbs = memo(({ t }) => (
-  <nav aria-label={t('breadcrumb')} className="flex items-center gap-1.5 text-xs font-bold sm:text-sm">
-    <Link to="/" className={TEXT_LINK}>{t('crumbHome')}</Link>
-    <FiChevronRight aria-hidden="true" className="h-3 w-3 flex-shrink-0 text-[color:var(--mu)] rtl:rotate-180" />
-    <span className="text-[color:var(--mu)]" aria-current="page">{t('crumbRepair')}</span>
-  </nav>
 ));
 
 const VerifiedMark = memo(({ label }) => (
@@ -597,11 +1062,77 @@ const VerifiedMark = memo(({ label }) => (
 ));
 
 const Rating = memo(({ value, fallback }) => (
-  <span className="inline-flex items-center gap-1 rounded-full border-2 border-black bg-amber-300 px-2 py-0.5 text-[11px] font-extrabold text-black">
+  <span className="inline-flex items-center gap-1 rounded-full border-2 border-solid border-[#fbbf24] bg-[#fbbf24] px-2 py-0.5 text-[11px] font-bold text-[#3b2300]">
     <RiStarFill aria-hidden="true" className="h-3 w-3" />
     <span dir="ltr" className="tabular-nums">{value ? value.toFixed(1) : fallback}</span>
   </span>
 ));
+
+const Hero = memo(({ t, onStart }) => (
+  <section aria-labelledby="repair-hero-title" className="relative overflow-hidden bg-[color:var(--pg)]">
+    <div aria-hidden="true" className="pointer-events-none absolute -end-28 -top-20 h-[30rem] w-[30rem] rounded-full bg-[color:var(--sf)] opacity-80" />
+    <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 start-[28%] h-80 w-80 rounded-full bg-[color:var(--sf)] opacity-70" />
+    <div className="relative mx-auto grid w-full max-w-[1400px] items-center gap-8 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:px-8 lg:py-20">
+      <div data-hero className="relative min-w-0 max-w-xl">
+        <h1 id="repair-hero-title" className="text-4xl font-bold leading-[1.15] tracking-[-0.02em] rtl:tracking-normal sm:text-5xl lg:text-6xl">
+          <span className="block">{t('heroA')}</span>
+          <span className="block text-[color:var(--acc)]">{t('heroB')}</span>
+        </h1>
+        <p className="mt-6 max-w-md text-sm font-medium leading-relaxed text-[color:var(--mu)] sm:text-base">{t('heroSub')}</p>
+        <button
+          type="button" onClick={onStart}
+          className={`mt-7 inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md bg-[color:var(--tx)] px-7 text-sm font-bold text-[color:var(--sf)] transition-opacity duration-150 hover:opacity-85 motion-reduce:transition-none ${FOCUS}`}
+        >
+          {t('heroCta')}
+        </button>
+      </div>
+      <div data-hero className="relative flex min-w-0 justify-center lg:justify-end">
+        <HeroArt className="h-72 w-auto max-w-full sm:h-96 lg:h-[27rem]" />
+      </div>
+    </div>
+  </section>
+));
+
+const DeviceStrip = memo(({ t }) => {
+  const ref = useRef(null);
+  const next = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const sign = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
+    const atEnd = Math.abs(el.scrollLeft) + el.clientWidth >= el.scrollWidth - 4;
+    el.scrollTo({ left: atEnd ? 0 : el.scrollLeft + sign * el.clientWidth * 0.7, behavior: prefersReduced() ? 'auto' : 'smooth' });
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.from('[data-dev]', {
+        opacity: 0, y: 14, duration: 0.3, ease: 'power3.out', stagger: 0.04, clearProps: 'opacity,transform',
+        scrollTrigger: { trigger: el, start: 'top 95%', once: true },
+      });
+    }, el);
+    return () => ctx.revert();
+  }, []);
+  return (
+    <section aria-label={t('devicesTitle')} className="border-y border-solid border-[color:var(--ln)] bg-[color:var(--sf)]">
+      <div className="mx-auto flex w-full max-w-[1400px] items-stretch">
+        <ul ref={ref} className="rp-hide-sb flex min-w-0 flex-1 snap-x overflow-x-auto">
+          {DEVICE_STRIP.map(({ key, art }) => (
+            <li key={key} data-dev className="min-w-[9.5rem] flex-1 snap-start select-none border-e border-solid border-[color:var(--ln)]">
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-3 py-6 text-center text-xs font-bold text-[color:var(--mu)]">
+                <DevArt name={art} className="h-16 w-16" />
+                <span>{t(key)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={next} aria-label={t('devNext')} className={`flex w-12 flex-none cursor-pointer items-center justify-center text-[color:var(--mu)] transition-colors duration-150 hover:bg-[color:var(--sf2)] motion-reduce:transition-none ${FOCUS}`}>
+          <FiChevronRight aria-hidden="true" className="rp-flip h-4 w-4" />
+        </button>
+      </div>
+    </section>
+  );
+});
 
 const Progress = memo(({ step, t }) => {
   const total = STEP_DEFS.length;
@@ -616,7 +1147,7 @@ const Progress = memo(({ step, t }) => {
           return (
             <li key={labelKey} aria-current={current ? 'step' : undefined} className="relative flex min-w-0 flex-1 flex-col items-center px-1 text-center">
               {i > 0 && (
-                <span aria-hidden="true" className="absolute start-[-50%] top-[17px] h-1.5 w-full overflow-hidden rounded-full bg-[color:var(--bd)]">
+                <span aria-hidden="true" className="absolute start-[-50%] top-[17px] h-1.5 w-full overflow-hidden rounded-full bg-[color:var(--sf2)]">
                   {done && <span className="rp-seg block h-full w-full rounded-full bg-[#39ff88]" />}
                 </span>
               )}
@@ -625,7 +1156,7 @@ const Progress = memo(({ step, t }) => {
                   ? <FiCheck aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={3} />
                   : <Icon aria-hidden="true" className="h-[18px] w-[18px]" />}
               </span>
-              <span className={`mt-2.5 max-w-full truncate text-xs font-extrabold sm:text-sm ${done ? '' : 'text-[color:var(--mu)]'}`}>{t(labelKey)}</span>
+              <span className={`mt-2.5 max-w-full truncate text-xs font-bold sm:text-sm ${done ? '' : 'text-[color:var(--mu)]'}`}>{t(labelKey)}</span>
             </li>
           );
         })}
@@ -635,7 +1166,7 @@ const Progress = memo(({ step, t }) => {
 });
 
 const NavButtons = memo(({ onBack, onNext, nextLabel, nextDisabled, isLoading, showBack = true, t }) => (
-  <div className={`mt-8 flex flex-wrap gap-3 ${showBack ? 'justify-between' : 'justify-end'}`}>
+  <div className={`mt-8 flex flex-wrap gap-3 ${'justify-center'}`}>
     {showBack && (
       <button type="button" className={BTN_SECONDARY} onClick={onBack} disabled={isLoading}>
         <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />{t('back')}
@@ -650,8 +1181,8 @@ const NavButtons = memo(({ onBack, onNext, nextLabel, nextDisabled, isLoading, s
 ));
 
 const CategorySkeleton = memo(() => (
-  <div className={`flex flex-col items-center gap-2.5 border-dotted p-3 sm:p-4 ${CARD}`}>
-    <div className={`${SK} h-16 w-full sm:h-20`} />
+  <div className={`flex flex-col items-center gap-2.5 p-3 sm:p-4 ${CARD}`}>
+    <div className={`${SK} h-12 w-full`} />
     <div className={`${SK} h-4 w-2/3`} />
   </div>
 ));
@@ -682,8 +1213,8 @@ const ShopsSkeleton = memo(({ label }) => (
 
 const StateBox = memo(({ darkMode, label, onRetry, retryLabel }) => (
   <div className="rp-in mx-auto flex max-w-md flex-col items-center px-4 py-10 text-center">
-    <IsoIllustration type="shop" tone="emerald" onGreen={false} darkMode={darkMode} className="mb-3 h-24 w-24" />
-    <p className="text-base font-extrabold">{label}</p>
+    <IsoIllustration type="shop" tone="emerald" onGreen={false} darkMode={darkMode} className="mb-3 h-16 w-16" />
+    <p className="text-base font-bold">{label}</p>
     {onRetry && (
       <button type="button" onClick={() => onRetry()} className={`mt-5 ${BTN_PRIMARY}`}>
         <FiRefreshCw aria-hidden="true" className="h-4 w-4" />{retryLabel}
@@ -703,7 +1234,7 @@ const Pager = memo(({ page, totalPages, onChange, pending, t }) => {
         <button
           key={x} type="button" onClick={() => onChange(x)}
           aria-label={`${t('page')} ${x}`} aria-current={x === page ? 'page' : undefined}
-          className={`${BTN_ICON} !w-auto min-w-[2.5rem] px-2 text-sm font-extrabold tabular-nums ${x === page ? '!border-black !bg-[#39ff88] !text-emerald-950' : ''}`}
+          className={`${BTN_ICON} !w-auto min-w-[2.5rem] px-2 text-sm font-bold tabular-nums ${x === page ? '!border-[#39ff88] !bg-[#39ff88] !text-[#052e1e]' : ''}`}
         >
           <span dir="ltr">{x}</span>
         </button>
@@ -715,23 +1246,28 @@ const Pager = memo(({ page, totalPages, onChange, pending, t }) => {
   );
 });
 
-const DescribeStep = memo(({ initial, onChange, t }) => {
+const DescribeStep = memo(({ initial, onChange, onTrap, t }) => {
   const [value, setValue] = useState(initial);
-  const update = useCallback((v) => { const next = stripControl(v).slice(0, MAX_DESC); setValue(next); onChange(next); }, [onChange]);
+  const update = useCallback((v) => { const next = sanitize(v); setValue(next); onChange(next); }, [onChange]);
   const handleChange = useCallback((e) => update(e.target.value), [update]);
+  const handleTrap = useCallback((e) => onTrap(e.target.value), [onTrap]);
   const addSuggestion = useCallback((s) => update(value ? `${value}, ${s.toLowerCase()}` : s), [update, value]);
   const blank = value.length > 0 && !value.trim();
   return (
-    <div className="max-w-3xl">
+    <div className="mx-auto max-w-3xl">
       <label htmlFor="repair-description" className="sr-only">{t('describeProblem')}</label>
-      <div className={`rp-sh3 overflow-hidden rounded-xl border-[3px] border-dotted bg-[color:var(--sf)] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[color:var(--acc)] ${blank ? 'border-rose-500' : 'border-[color:var(--ln)]'}`}>
+      <div className={`overflow-hidden rounded-xl border border-solid bg-[color:var(--sf)] focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)] ${blank ? 'border-rose-500' : 'border-[color:var(--bd)]'}`}>
         <textarea
-          id="repair-description" value={value} onChange={handleChange}
-          maxLength={MAX_DESC} placeholder={t('issuePlaceholder')} aria-required="true" autoComplete="off" spellCheck
+          id="repair-description" value={value} onChange={handleChange} name="repair_description"
+          maxLength={MAX_DESC} placeholder={t('issuePlaceholder')} aria-required="true" autoComplete="off" autoCorrect="on" spellCheck
           aria-invalid={blank} aria-describedby={blank ? 'repair-description-error' : undefined}
           className="block min-h-[170px] w-full resize-none rounded-none border-0 bg-transparent px-4 py-3.5 text-base font-semibold leading-relaxed text-[color:var(--tx)] outline-none placeholder:font-normal placeholder:opacity-70 sm:min-h-[200px] sm:text-sm"
         />
-        <div className="flex items-center justify-between gap-3 border-t-2 border-dotted border-[color:var(--ln)] px-4 py-2 text-xs font-semibold text-[color:var(--mu)]">
+        <input
+          type="text" name="contact_url_hp" tabIndex={-1} autoComplete="off" aria-hidden="true" defaultValue=""
+          onChange={handleTrap} className="absolute -left-[9999px] h-0 w-0 opacity-0"
+        />
+        <div className="flex items-center justify-between gap-3 border-t border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-2 text-xs font-semibold text-[color:var(--mu)]">
           <span className="min-w-0 truncate">{t('tip')}</span>
           <span dir="ltr" className="flex-shrink-0 tabular-nums" style={value.length > 900 ? { color: 'var(--warn)' } : undefined}>{value.length} / {MAX_DESC}</span>
         </div>
@@ -741,7 +1277,7 @@ const DescribeStep = memo(({ initial, onChange, t }) => {
           <FiXCircle aria-hidden="true" className="h-4 w-4 flex-shrink-0" />{t('descBlank')}
         </p>
       )}
-      <div role="group" aria-label={t('suggestions')} className="mt-5 flex flex-wrap gap-3">
+      <div role="group" aria-label={t('suggestions')} className="mt-5 flex flex-wrap justify-center gap-3">
         {SUGGESTION_KEYS.map((k) => {
           const s = t(k);
           return <button key={k} type="button" onClick={() => addSuggestion(s)} className={BTN_SMALL}>+ {s}</button>;
@@ -753,17 +1289,18 @@ const DescribeStep = memo(({ initial, onChange, t }) => {
 
 const CategoryTile = memo(({ cat, active, onSelect }) => {
   const select = useCallback(() => onSelect(cat), [onSelect, cat]);
+  const art = useMemo(() => artForCategory(cat.name), [cat.name]);
   return (
     <button
       type="button" aria-pressed={active} onClick={select}
-      className={`rp-lift relative flex min-h-11 w-full cursor-pointer flex-col items-center gap-2.5 border-dotted p-3 text-center sm:p-4 ${CARD} ${FOCUS} ${active ? 'rp-pick rp-pick-bg' : ''}`}
+      className={`rp-lift relative flex min-h-11 w-full cursor-pointer flex-col items-center gap-2 p-3 text-center sm:p-4 ${CARD} ${FOCUS} ${active ? 'rp-pick rp-pick-bg' : ''}`}
     >
-      <span className="flex w-full items-center justify-center rounded-xl border-2 border-dotted border-black bg-white py-2">
-        <CategoryArt className="h-12 w-12 sm:h-14 sm:w-14" />
+      <span className="flex w-full items-center justify-center py-1">
+        <Illo name={art} className="h-12 w-12 sm:h-14 sm:w-14" />
       </span>
-      <span className="line-clamp-1 w-full text-sm font-extrabold">{cat.name}</span>
+      <span className="line-clamp-1 w-full text-sm font-bold">{cat.name}</span>
       {active && (
-        <span aria-hidden="true" className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border-2 border-black bg-white text-emerald-950">
+        <span aria-hidden="true" className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border-2 border-solid border-white bg-white text-[#052e1e]">
           <FiCheck className="h-3.5 w-3.5" strokeWidth={4} />
         </span>
       )}
@@ -786,15 +1323,15 @@ const ShopOption = memo(({ shop, active, onSelect, onInfo, t }) => {
       className={`flex h-full flex-col gap-3 p-4 ${CARD} ${FOCUS} ${mode} ${active ? 'rp-pick' : ''}`}
     >
       <div className="flex items-start gap-3">
-        <Chip Icon={RiStoreLine} size="h-10 w-10" iconSize="h-5 w-5" />
+        <Illo name="store" className="h-11 w-11 flex-none" />
         <div className="min-w-0 flex-1">
-          <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-extrabold leading-snug">
+          <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-bold leading-snug">
             <span className="line-clamp-2 min-w-0">{shop.name}</span>
             {shop.verified && <VerifiedMark label={t('verifiedLabel')} />}
           </h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Rating value={shop.rating} fallback={t('newRating')} />
-            <span className="inline-flex items-center rounded-md border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] px-1.5 py-0.5 text-[11px] font-bold">
+            <span className="inline-flex items-center rounded-md border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-1.5 py-0.5 text-[11px] font-bold">
               <span className="truncate">{shop.shopType || t('generalType')}</span>
             </span>
           </div>
@@ -810,7 +1347,7 @@ const ShopOption = memo(({ shop, active, onSelect, onInfo, t }) => {
       )}
       <div className="mt-auto pt-1">
         {shop.activate ? (
-          <span aria-hidden="true" className={`flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border-2 text-xs font-extrabold transition-colors duration-150 motion-reduce:transition-none ${active ? CHIP : 'border-[color:var(--ln)] bg-[color:var(--sf2)]'}`}>
+          <span aria-hidden="true" className={`flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-solid text-xs font-bold transition-colors duration-150 motion-reduce:transition-none ${active ? CHIP : 'border-[color:var(--ln)] bg-[color:var(--sf2)]'}`}>
             {active && <FiCheck className="h-4 w-4" strokeWidth={4} />}
             {active ? t('selected') : t('pickShop')}
           </span>
@@ -822,9 +1359,9 @@ const ShopOption = memo(({ shop, active, onSelect, onInfo, t }) => {
   );
 });
 
-const DetailRow = memo(({ Icon, label, value, ltr }) => (
+const DetailRow = memo(({ Icon, art, label, value, ltr }) => (
   <div className="flex items-start gap-3">
-    <Chip Icon={Icon} size="h-8 w-8" />
+    {art ? <Illo name={art} className="h-8 w-8 flex-none" /> : <Chip Icon={Icon} size="h-8 w-8" />}
     <div className="min-w-0">
       <dt className="text-xs font-semibold text-[color:var(--mu)]">{label}</dt>
       <dd className="break-words text-sm font-bold" dir={ltr ? 'ltr' : undefined}>{value}</dd>
@@ -834,16 +1371,14 @@ const DetailRow = memo(({ Icon, label, value, ltr }) => (
 
 const ShopStats = memo(({ shop, stats, loading, t }) => (
   <dl className="grid grid-cols-2 gap-3">
-    {STAT_ITEMS.map(({ key, field, Icon, bg }) => {
+    {STAT_ITEMS.map(({ key, field, art }) => {
       const value = statOf(shop, stats, field);
       return (
-        <div key={key} className="flex min-w-0 items-center gap-2.5 rounded-xl border-2 border-dotted border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
-          <span aria-hidden="true" className={`grid h-10 w-10 flex-none place-items-center rounded-full border-[3px] border-black text-emerald-950 rp-sh2 ${bg}`}>
-            <Icon className="h-5 w-5" />
-          </span>
+        <div key={key} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
+          <Illo name={art} className="h-8 w-8 flex-none" />
           <div className="min-w-0">
             <dt className="truncate text-xs font-semibold text-[color:var(--mu)]">{t(key)}</dt>
-            <dd dir="ltr" className="text-base font-extrabold leading-tight tabular-nums">
+            <dd dir="ltr" className="text-base font-bold leading-tight tabular-nums">
               {value == null && loading
                 ? <span className={`${SK} inline-block h-4 w-8 align-middle`} />
                 : value == null ? '—' : formatStat(value)}
@@ -861,22 +1396,22 @@ const ShopDetailModal = memo(({ shop, stats, statsLoading, language, onClose, t 
   useBodyScrollLock(true);
   useLenisPause(true);
   const rows = [
-    { Icon: FiMail, label: t('email'), value: shop.email },
-    { Icon: FiPhone, label: t('phone'), value: shop.phone, ltr: true },
-    { Icon: RiStoreLine, label: t('type'), value: shop.shopType },
-    { Icon: FiMapPin, label: t('address'), value: shopAddressLine(shop, true) },
-    { Icon: FiCalendar, label: t('joined'), value: formatDate(shop.createdAt, language) },
+    { art: 'mail', label: t('email'), value: shop.email },
+    { art: 'call', label: t('phone'), value: shop.phone, ltr: true },
+    { art: 'store', label: t('type'), value: shop.shopType },
+    { art: 'pin', label: t('address'), value: shopAddressLine(shop, true) },
+    { art: 'calendar', label: t('joined'), value: formatDate(shop.createdAt, language) },
   ].filter((r) => r.value);
   const tel = telHref(shop.phone);
 
   return (
     <div className="fixed inset-0 z-[1100] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={shop.name}>
       <div className={`${leaving ? 'rp-fade-out' : 'rp-fade'} absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
-      <div className={`${CARD} rp-sh8 ${leaving ? 'rp-modal-out' : 'rp-modal'} relative flex max-h-[92vh] w-full flex-col overflow-hidden sm:max-w-md`}>
-        <header className="flex flex-shrink-0 items-center gap-3 px-5 pb-2 pt-5">
-          <Chip Icon={RiStoreLine} size="h-10 w-10" iconSize="h-5 w-5" />
+      <div className={`rounded-none border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${leaving ? 'rp-modal-out' : 'rp-modal'} relative flex max-h-[92vh] w-full flex-col overflow-hidden sm:max-w-md`}>
+        <header className="flex flex-shrink-0 items-center gap-3 border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-5 py-4">
+          <Illo name="store" className="h-10 w-10 flex-none" />
           <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-1.5 text-base font-extrabold">
+            <h2 className="flex items-center gap-1.5 text-base font-bold">
               <span className="truncate">{shop.name}</span>
               {shop.verified && <VerifiedMark label={t('verifiedLabel')} />}
             </h2>
@@ -890,13 +1425,13 @@ const ShopDetailModal = memo(({ shop, stats, statsLoading, language, onClose, t 
           {shop.description && <p className="text-sm leading-relaxed text-[color:var(--mu)]">{shop.description}</p>}
           <ShopStats shop={shop} stats={stats} loading={statsLoading} t={t} />
           <dl className="space-y-4">
-            {rows.map(({ Icon, label, value, ltr }) => (
-              <DetailRow key={label} Icon={Icon} label={label} value={value} ltr={ltr} />
+            {rows.map(({ art, label, value, ltr }) => (
+              <DetailRow key={label} art={art} label={label} value={value} ltr={ltr} />
             ))}
           </dl>
         </div>
         {tel && (
-          <footer className="flex-shrink-0 px-5 pb-5">
+          <footer className="flex-shrink-0 border-t border-solid border-[color:var(--ln)] px-5 py-4">
             <a href={tel} rel="noopener noreferrer" referrerPolicy="no-referrer" className={`${BTN_PRIMARY} w-full text-xs`}><FiPhone aria-hidden="true" className="h-4 w-4" />{t('phone')}</a>
           </footer>
         )}
@@ -905,31 +1440,12 @@ const ShopDetailModal = memo(({ shop, stats, statsLoading, language, onClose, t 
   );
 });
 
-const InfoPanel = memo(({ step, darkMode, t }) => {
-  const head = STEP_HEAD[step - 1];
-  const HeadIcon = head.icon;
-  return (
-    <section key={step} aria-label={t(head.infoTitle)} className={`rp-fade overflow-hidden ${CARD}`}>
-      <div className="border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
-        <IsoIllustration type={INFO_SCENES[step - 1]} tone="emerald" onGreen={false} darkMode={darkMode} className="mx-auto h-28 w-28" />
-      </div>
-      <div className="p-5">
-        <h3 className="flex items-center gap-2 text-sm font-extrabold">
-          <HeadIcon aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" />
-          <span className="min-w-0">{t(head.infoTitle)}</span>
-        </h3>
-        <p className="mt-2 text-sm leading-relaxed text-[color:var(--mu)]">{t(head.infoBody)}</p>
-      </div>
-    </section>
-  );
-});
-
 const SummaryPanel = memo(({ category, shop, t }) => (
   <section aria-label={t('yourRequest')} className={`p-5 ${CARD}`}>
     <CardTitle>{t('yourRequest')}</CardTitle>
     <dl className="space-y-4">
-      <DetailRow Icon={FiSmartphone} label={t('category')} value={category?.name || t('notSelected')} />
-      <DetailRow Icon={RiStoreLine} label={t('shop')} value={shop?.name || t('notSelected')} />
+      <DetailRow art={category ? artForCategory(category.name) : 'phone'} label={t('category')} value={category?.name || t('notSelected')} />
+      <DetailRow art="store" label={t('shop')} value={shop?.name || t('notSelected')} />
     </dl>
     <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-[color:var(--mu)]">
       <FiLock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-[color:var(--acc)]" />{t('summaryNote')}
@@ -937,42 +1453,138 @@ const SummaryPanel = memo(({ category, shop, t }) => (
   </section>
 ));
 
-const JourneyRow = memo(({ Icon, label, desc, danger, last }) => (
-  <li data-row className={`relative flex gap-4 ${last ? '' : 'pb-6'}`}>
-    {!last && <span aria-hidden="true" className="absolute bottom-0 start-[16px] top-9 w-[3px] rounded-full bg-[color:var(--bd)]" />}
-    <span className={`relative z-10 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full ${danger ? NODE_BAD : CHIP}`}>
-      <Icon aria-hidden="true" className="h-4 w-4" />
-    </span>
-    <div className="min-w-0 flex-1 pt-1">
-      <p className={`text-sm font-extrabold ${danger ? 'text-rose-500' : ''}`}>{label}</p>
+const MAP_ROW = 190;
+const MAP_COLS = 4;
+const mapPos = (i) => {
+  const r = Math.floor(i / MAP_COLS);
+  const c = i % MAP_COLS;
+  return { r, c: r % 2 === 0 ? c : MAP_COLS - 1 - c };
+};
+
+const JourneyNode = memo(({ art, danger }) => (
+  <span
+    aria-hidden="true" data-node
+    className={`flex h-14 w-14 flex-none items-center justify-center rounded-full border-[3px] border-solid bg-[color:var(--sf)] ${danger ? 'border-[color:var(--i4)]' : 'border-[color:var(--i1)]'}`}
+  >
+    <Illo name={art} className="h-8 w-8" />
+  </span>
+));
+
+const JourneyRow = memo(({ art, label, desc, danger, last }) => (
+  <li data-row className={`relative flex gap-4 ${last ? '' : 'pb-8'}`}>
+    {!last && <span aria-hidden="true" className="absolute bottom-0 start-[27px] top-14 w-0 border-s-[3px] border-dashed border-[color:var(--i1)]" />}
+    <JourneyNode art={art} danger={danger} />
+    <div className="min-w-0 flex-1 pt-2">
+      <p className={`text-sm font-bold ${danger ? 'text-rose-500' : ''}`}>{label}</p>
       <p className="mt-0.5 text-xs leading-relaxed text-[color:var(--mu)]">{desc}</p>
     </div>
   </li>
 ));
 
-const JourneySection = memo(({ t }) => {
+const JourneyMap = memo(({ items, dir }) => {
+  const boxRef = useRef(null);
+  const routeRef = useRef(null);
+  const w = useBoxWidth(boxRef);
+  const n = items.length;
+  const rows = Math.ceil(n / MAP_COLS);
+  const h = rows * MAP_ROW;
+  const pts = useMemo(() => items.map((_, i) => {
+    const { r, c } = mapPos(i);
+    return { r, x: ((c + 0.5) / MAP_COLS) * w, xp: ((c + 0.5) / MAP_COLS) * 100, y: r * MAP_ROW + 44 };
+  }), [items, w]);
+  const d = useMemo(() => {
+    if (!w || !pts.length) return '';
+    let out = `M ${pts[0].x} ${pts[0].y}`;
+    for (let i = 1; i < pts.length; i += 1) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      if (a.r === b.r) out += ` L ${b.x} ${b.y}`;
+      else {
+        const off = (w / MAP_COLS) * 0.42 * (a.r % 2 === 0 ? 1 : -1);
+        out += ` C ${a.x + off} ${a.y}, ${b.x + off} ${b.y}, ${b.x} ${b.y}`;
+      }
+    }
+    return out;
+  }, [pts, w]);
+  useEffect(() => {
+    const box = boxRef.current;
+    const route = routeRef.current;
+    if (!box || !route || !d || prefersReduced()) return undefined;
+    const len = route.getTotalLength();
+    const ctx = gsap.context(() => {
+      gsap.set(route, { strokeDasharray: len, strokeDashoffset: len });
+      gsap.to(route, { strokeDashoffset: 0, ease: 'none', scrollTrigger: { trigger: box, start: 'top 70%', end: 'bottom 70%', scrub: 0.5 } });
+      gsap.from('[data-node]', {
+        scale: 0.6, opacity: 0, duration: 0.4, ease: 'back.out(1.8)', stagger: 0.08, clearProps: 'opacity,transform',
+        scrollTrigger: { trigger: box, start: 'top 80%', once: true },
+      });
+    }, box);
+    return () => ctx.revert();
+  }, [d]);
+  return (
+    <ol ref={boxRef} dir="ltr" className="relative mt-6 hidden list-none md:block" style={{ height: h }}>
+      <div
+        aria-hidden="true" className="absolute inset-0 rounded-2xl"
+        style={{ backgroundImage: 'radial-gradient(var(--ln) 1.5px, transparent 1.5px)', backgroundSize: '22px 22px' }}
+      />
+      {d && (
+        <svg aria-hidden="true" focusable="false" width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="absolute inset-0">
+          <path d={d} fill="none" stroke="var(--sf2)" strokeWidth="24" strokeLinecap="round" />
+          <path d={d} fill="none" stroke="var(--bd)" strokeWidth="2" strokeDasharray="7 9" strokeLinecap="round" />
+          <path ref={routeRef} d={d} fill="none" stroke="var(--i1)" strokeWidth="5" strokeLinecap="round" />
+        </svg>
+      )}
+      {items.map((it, i) => {
+        const p = pts[i];
+        return (
+          <li key={it.key} className="contents">
+            <div className="absolute" style={{ left: `${p.xp}%`, top: p.y, transform: 'translate(-50%,-50%)' }}>
+              <JourneyNode art={it.art} danger={it.danger} />
+            </div>
+            <div dir={dir} className="absolute text-center" style={{ left: `${p.xp}%`, top: p.y + 44, width: `calc(${100 / MAP_COLS}% - 20px)`, transform: 'translateX(-50%)' }}>
+              <p className={`text-sm font-bold ${it.danger ? 'text-rose-500' : ''}`}>{it.label}</p>
+              <p className="mt-1 text-xs leading-relaxed text-[color:var(--mu)]">{it.desc}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+});
+
+const JourneySection = memo(({ t, dir }) => {
   const rootRef = useRef(null);
+  const items = useMemo(
+    () => STATUS_JOURNEY.map(({ key, labelKey, descKey, danger }) => ({ key, label: t(labelKey), desc: t(descKey), danger, art: JOURNEY_ART[key] })),
+    [t],
+  );
   useEffect(() => {
     const el = rootRef.current;
     if (!el || prefersReduced()) return undefined;
     const ctx = gsap.context(() => {
       gsap.from('[data-row]', {
-        opacity: 0, y: 22, duration: 0.5, ease: 'power3.out', stagger: 0.07, clearProps: 'opacity,transform',
+        opacity: 0, y: 14, duration: 0.28, ease: 'power3.out', stagger: 0.06, clearProps: 'opacity,transform',
         scrollTrigger: { trigger: el, start: 'top 88%', once: true },
       });
     }, el);
     return () => ctx.revert();
   }, []);
   return (
-    <div ref={rootRef} className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <section aria-label={t('repairJourney')} className={`p-5 sm:p-8 ${CARD}`}>
-        <h2 className="text-xl font-extrabold tracking-tight rtl:tracking-normal sm:text-2xl">{t('repairJourney')}</h2>
-        <p className="mb-6 mt-1.5 text-sm font-medium text-[color:var(--mu)]">{t('journeySub')}</p>
-        <ol>
-          {STATUS_JOURNEY.map(({ key, labelKey, descKey, Icon, danger }, i) => (
-            <JourneyRow key={key} Icon={Icon} label={t(labelKey)} desc={t(descKey)} danger={danger} last={i === STATUS_JOURNEY.length - 1} />
+    <div ref={rootRef} className="w-full px-4 sm:px-6 lg:px-8">
+      <section aria-label={t('repairJourney')} className={`overflow-hidden p-5 sm:p-8 ${CARD}`}>
+        <div className="flex items-center gap-3">
+          <Illo name="wrench" className="h-10 w-10 flex-none sm:h-11 sm:w-11" />
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold leading-7 tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{t('repairJourney')}</h2>
+            <p className="mt-0.5 text-sm font-medium text-[color:var(--mu)]">{t('journeySub')}</p>
+          </div>
+        </div>
+        <ol className="mt-6 list-none md:hidden">
+          {items.map((it, i) => (
+            <JourneyRow key={it.key} art={it.art} label={it.label} desc={it.desc} danger={it.danger} last={i === items.length - 1} />
           ))}
         </ol>
+        <JourneyMap items={items} dir={dir} />
       </section>
     </div>
   );
@@ -984,10 +1596,12 @@ const RepairRequestContent = memo(({ darkMode }) => {
   const qc = useQueryClient();
   const t = useCallback((key) => tr(language, key), [language]);
   const token = useAuthGuard();
+  useLenis();
   useScrollTopOnEnter();
 
   const [step, setStep] = useState(1);
   const descRef = useRef('');
+  const trapRef = useRef('');
   const barRef = useRef(null);
   const rootRef = useRef(null);
   const formRef = useRef(null);
@@ -1007,14 +1621,14 @@ const RepairRequestContent = memo(({ darkMode }) => {
   const [journeyRef, journeyNear] = useInView('500px');
   const idle = useIdleFlag(!!token);
 
-  useLenis(barRef);
+  useScrollProgress(barRef);
   useEffect(() => { document.title = 'Book Repair | Tech-Restore'; }, []);
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root || prefersReduced()) return undefined;
     const ctx = gsap.context(() => {
-      gsap.from('[data-hero]', { opacity: 0, y: 18, duration: 0.5, ease: 'power3.out', stagger: 0.08, clearProps: 'opacity,transform' });
+      gsap.from('[data-hero]', { opacity: 0, y: 14, duration: 0.3, ease: 'power3.out', stagger: 0.06, clearProps: 'opacity,transform' });
     }, root);
     return () => ctx.revert();
   }, []);
@@ -1026,7 +1640,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
     }
     const el = stepRef.current;
     if (!el || prefersReduced()) return undefined;
-    const tween = gsap.fromTo(el, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'opacity,transform' });
+    const tween = gsap.fromTo(el, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out', clearProps: 'opacity,transform' });
     return () => tween.kill();
   }, [step]);
 
@@ -1035,6 +1649,9 @@ const RepairRequestContent = memo(({ darkMode }) => {
     const has = !!v.trim();
     setHasDesc((p) => (p === has ? p : has));
   }, []);
+
+  const onTrap = useCallback((v) => { trapRef.current = v; }, []);
+  const startForm = useCallback(() => scrollToEl(formRef.current), []);
 
   const categoriesQ = useQuery({
     queryKey: ['categories'],
@@ -1085,7 +1702,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
     const el = stepRef.current;
     if (!el || !tilesReady || prefersReduced() || !el.querySelector('[data-tile]')) return undefined;
     const ctx = gsap.context(() => {
-      gsap.fromTo('[data-tile]', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out', stagger: 0.05, clearProps: 'opacity,transform' });
+      gsap.fromTo('[data-tile]', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out', stagger: 0.05, clearProps: 'opacity,transform' });
     }, el);
     return () => ctx.revert();
   }, [tilesReady, step, safeCatPage, safeShopPage]);
@@ -1118,7 +1735,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
 
   const handleNext = useCallback(() => {
     if (step === 1) {
-      if (!cleanText(descRef.current)) return toast({ icon: 'warning', title: t('descRequiredTitle'), text: t('descRequiredText') });
+      if (!cleanText(sanitize(descRef.current))) return toast({ icon: 'warning', title: t('descRequiredTitle'), text: t('descRequiredText') });
       return goTo(2);
     }
     if (step === 2) {
@@ -1129,13 +1746,14 @@ const RepairRequestContent = memo(({ darkMode }) => {
   }, [step, category, goTo, t]);
 
   const handleSend = useCallback(() => {
+    if (trapRef.current) return;
     if (!shop || !category || submit.isPending || submitLock.current) return;
     if (!shop.activate || !ID_RE.test(shop.id) || !ID_RE.test(category.id)) return;
     if (!shops.some((x) => x.id === shop.id && x.activate) || !categories.some((x) => x.id === category.id)) return;
     const now = Date.now();
     if (now - lastSend.current < 1500) return;
     lastSend.current = now;
-    const text = cleanText(descRef.current, MAX_DESC);
+    const text = cleanText(sanitize(descRef.current), MAX_DESC);
     if (!text) return;
     submitLock.current = true;
     submit.mutate({ shopId: shop.id, text, categoryId: category.id, shop });
@@ -1143,6 +1761,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
 
   const reset = useCallback(() => {
     descRef.current = '';
+    trapRef.current = '';
     setHasDesc(false);
     setDescSeed((n) => n + 1);
     setStep(1); setCategory(null); setShop(null); setSubmittedShop(null); setCategoryPage(1); setShopPage(1); setInfoShop(null); submit.reset();
@@ -1169,16 +1788,12 @@ const RepairRequestContent = memo(({ darkMode }) => {
       <Defs3D />
       <Toaster darkMode={darkMode} />
 
-      <main className="mx-auto max-w-6xl px-4 pb-14 pt-36 sm:px-6 md:pt-32 lg:px-8" aria-busy={isPending}>
-        <header className="mb-8 space-y-5">
-          <div data-hero><Crumbs t={t} /></div>
-          <div data-hero className="min-w-0 max-w-2xl">
-            <h1 className="text-2xl font-extrabold tracking-tight rtl:tracking-normal sm:text-3xl">{t('pageTitle')}</h1>
-            <p className="mt-2 text-sm font-medium leading-relaxed text-[color:var(--mu)]">{t('pageSub')}</p>
-          </div>
-        </header>
+      <main aria-busy={isPending}>
+        <Hero t={t} onStart={startForm} />
+        <DeviceStrip t={t} />
 
-        <div id="repair-form" ref={formRef} data-hero className="scroll-mt-28 space-y-6">
+        <div className="w-full px-4 pb-10 pt-8 sm:px-6 lg:px-8">
+        <div id="repair-form" ref={formRef} className="scroll-mt-6 space-y-6">
           <Progress step={step} t={t} />
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
@@ -1187,15 +1802,16 @@ const RepairRequestContent = memo(({ darkMode }) => {
               aria-busy={isPending}
               className={`min-w-0 p-5 transition-opacity duration-200 motion-reduce:transition-none sm:p-8 ${CARD} ${isPending ? 'opacity-60' : ''}`}
             >
-              <div className="min-w-0 max-w-2xl">
-                <h2 className="text-xl font-extrabold tracking-tight rtl:tracking-normal sm:text-2xl">{t(head.title)}</h2>
+              <div className="mx-auto flex min-w-0 max-w-2xl flex-col items-center text-center">
+                {step < 4 && <StepArt step={step} className="mb-4 h-36 w-auto sm:h-44" />}
+                <h2 className="text-lg font-bold leading-7 tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{t(head.title)}</h2>
                 <p className="mt-1.5 text-sm font-medium text-[color:var(--mu)]">{t(head.subtitle)}</p>
               </div>
 
-              <div key={step} ref={stepRef} className="mt-6">
+              <div key={step} ref={stepRef} className="relative mt-6">
                 {step === 1 && (
                   <>
-                    <DescribeStep key={descSeed} initial={descRef.current} onChange={onDescChange} t={t} />
+                    <DescribeStep key={descSeed} initial={descRef.current} onChange={onDescChange} onTrap={onTrap} t={t} />
                     <NavButtons showBack={false} onNext={handleNext} nextDisabled={!hasDesc} t={t} />
                   </>
                 )}
@@ -1218,7 +1834,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
                           ))}
                         </div>
                         <Pager page={safeCatPage} totalPages={categoryPages} onChange={changeCatPage} pending={isPending} t={t} />
-                        {!category && <p role="status" className="mt-5 text-sm font-semibold text-[color:var(--mu)]">{t('selectCategoryPrompt')}</p>}
+                        {!category && <p role="status" className="mt-5 text-center text-sm font-semibold text-[color:var(--mu)]">{t('selectCategoryPrompt')}</p>}
                       </>
                     )}
                     <NavButtons onBack={toStep1} onNext={handleNext} nextDisabled={!category} t={t} />
@@ -1250,15 +1866,15 @@ const RepairRequestContent = memo(({ darkMode }) => {
                 )}
 
                 {step === 4 && (
-                  <div className="flex flex-col items-center py-4 text-center" role="status">
-                    <SuccessArt className="h-44 w-auto max-w-full sm:h-52" />
-                    <h3 className="mt-3 text-xl font-extrabold sm:text-2xl">{t('requestSent')}</h3>
+                  <div className="flex w-full flex-col items-center py-4 text-center" role="status">
+                    <SuccessArt className="h-40 w-auto max-w-full sm:h-48" />
+                    <h3 className="mt-3 text-xl font-bold sm:text-2xl">{t('requestSent')}</h3>
                     <p className="mt-4 text-sm text-[color:var(--mu)]">{t('requestSentTo')}</p>
-                    <p className="mt-1 text-base font-extrabold">{submittedShop?.name || t('defaultShopName')}</p>
+                    <p className="mt-1 text-base font-bold">{submittedShop?.name || t('defaultShopName')}</p>
                     <p className="text-sm text-[color:var(--mu)]">
                       {submittedShop?.shopAddress?.city || t('defaultCity')}{submittedShop?.shopAddress?.state ? `, ${submittedShop.shopAddress.state}` : ''}
                     </p>
-                    <div className="mt-8 flex w-full max-w-md flex-col gap-4 sm:flex-row">
+                    <div className="mx-auto mt-8 flex w-full max-w-md flex-col justify-center gap-4 sm:flex-row">
                       <button type="button" onClick={reset} className={`${BTN_SECONDARY} flex-1`}>{t('newRequest')}</button>
                       <button type="button" onClick={toAccount} className={`${BTN_PRIMARY} flex-1`}>
                         {t('viewMyRequests')}<FiArrowRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
@@ -1269,16 +1885,16 @@ const RepairRequestContent = memo(({ darkMode }) => {
               </div>
             </section>
 
-            <aside className="hidden space-y-6 lg:sticky lg:top-32 lg:block">
+            <aside className="hidden space-y-6 lg:sticky lg:top-6 lg:block">
               <SummaryPanel category={category} shop={shop} t={t} />
-              <InfoPanel step={step} darkMode={darkMode} t={t} />
             </aside>
           </div>
+        </div>
         </div>
       </main>
 
       <div ref={journeyRef} className="rp-defer pb-16 pt-2" style={journeyNear ? undefined : { minHeight: 420 }}>
-        {journeyNear && <JourneySection t={t} />}
+        {journeyNear && <JourneySection t={t} dir={languageDirection(language)} />}
       </div>
 
       {infoShop && (

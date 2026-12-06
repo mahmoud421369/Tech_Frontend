@@ -5,13 +5,14 @@ import {
   FiSearch, FiInfo, FiX, FiCheck, FiFilter, FiCopy, FiPlus, FiEdit3, FiTrash2, FiTag,
   FiCalendar, FiRefreshCw, FiCheckCircle, FiPercent, FiDollarSign, FiPower, FiChevronDown,
   FiCompass, FiZap, FiList, FiActivity, FiChevronLeft, FiChevronRight, FiBarChart2,
+  FiImage, FiUploadCloud, FiRotateCcw,
 } from 'react-icons/fi';
 import { ar, enUS } from 'date-fns/locale';
 import gsap from 'gsap';
 import Lenis from 'lenis';
 import api from '../common/api/api';
 import { UI3D_CSS, Defs3D } from '../components/user/Ui3D';
-import { EXTRAS_CSS, Toaster, toast, Dropdown } from '../components/user/UiExtras';
+import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
 import {
   SEARCH_MAX, BTN, BTN_MD, BTN_ICON, BTN_PRIMARY, CARD, PANEL, TH, SCROLL_CSS,
   toTs, fmt, num, tpl, renderTpl, sanitizeSearch, isSafeId, shortId, errText,
@@ -37,14 +38,30 @@ const SORT_KEYS = ['newest', 'oldest', 'highest', 'lowest', 'name', 'endSoon'];
 const VALIDITY_KEYS = ['all', 'endingSoon', 'startingSoon', 'recent'];
 const VALUE_KEYS = ['all', 'lt10', 'r10_50', 'r50_100', 'gt100'];
 const FIXED = 'FIXED_AMOUNT';
+const PERCENT = 'PERCENTAGE';
 const CURRENCY = 'EGP';
-const SKELETON_COLS = [0, 1, 2, 3, 4];
 const STAT_SKELETONS = [0, 1, 2, 3];
 const MOBILE_SKELETONS = [0, 1, 2];
 const DAY_MS = 86_400_000;
 const REDUCED_QUERY = '(prefers-reduced-motion: reduce)';
 const SAFE_AREA_STYLE = Object.freeze({ paddingBottom: 'env(safe-area-inset-bottom, 0px)' });
 const FAB_STYLE = Object.freeze({ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' });
+
+const OFFERS_URL = '/api/shop/offers';
+const PAGE_SIZE = 50;
+const MAX_PAGES = 40;
+const PAGE_CONCURRENCY = 4;
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png'];
+const ACCEPT = 'image/png,image/jpeg';
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMG_MIN_W = 300;
+const IMG_MAX_DIM = 6000;
+const IMG_MAX_PIXELS = 12_000_000;
+const IMG_URL_MAX = 400;
+const IMG_PATH_RE = /^\/api\/public\/offers\/images\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(_thumb)?\.(jpe?g|png|webp)$/i;
+const EXTRA_IMAGE_ORIGINS = [];
+const MULTIPART = Object.freeze({ 'Content-Type': undefined });
 
 const STATUS_STYLE = {
   ACTIVE:    { background: '#34d399', color: INK },
@@ -55,8 +72,9 @@ const FALLBACK_STATUS = { background: '#9ca3af', color: INK };
 
 const EMPTY_FORM = {
   name: '', description: '', discountValue: '',
-  discountType: FIXED, status: 'ACTIVE',
+  discountType: FIXED,
   startDate: null, endDate: null,
+  image: null, removeImage: false,
 };
 
 const MAX_FIXED = 1_000_000;
@@ -89,9 +107,30 @@ const EXTRA_TEXT = {
     noMatch: 'No matching offers',
     noMatchHint: 'Try different words or clear the filters.',
     clearFilters: 'Clear filters',
+    descRequired: 'Description is required',
+    percentMax: 'Percentage cannot exceed 100',
+    banner: {
+      label: 'Banner image (optional)',
+      choose: 'Choose image',
+      replace: 'Replace image',
+      remove: 'Remove',
+      keep: 'Keep current',
+      drop: 'Drag an image here or tap to choose',
+      hint: 'JPEG or PNG, up to 5 MB, at least 300 px wide.',
+      checking: 'Checking image…',
+      removed: 'The image will be removed when you save.',
+      type: 'Only JPEG or PNG images are allowed',
+      size: 'Image must be 5 MB or smaller',
+      small: 'Image is too small (minimum width 300 px)',
+      large: 'Image dimensions are too large',
+      corrupt: 'Could not read this image',
+      fail: 'Offer saved, but the banner image could not be updated',
+      uploading: 'Uploading {n}%',
+      preview: 'Preview banner',
+    },
     guide: {
       bannerTitle: 'New: manage offers faster',
-      bannerText: 'Create, pause and edit offers in a tap, then take a quick tour of this page.',
+      bannerText: 'Create, pause and edit offers in a tap, add banners, then take a quick tour of this page.',
       bannerBtn: 'Quick tour',
       title: 'Offers guide',
       what: 'What you see',
@@ -122,9 +161,30 @@ const EXTRA_TEXT = {
     noMatch: 'لا توجد عروض مطابقة',
     noMatchHint: 'جرّب كلمات أخرى أو امسح الفلاتر.',
     clearFilters: 'مسح الفلاتر',
+    descRequired: 'الوصف مطلوب',
+    percentMax: 'لا يمكن أن تتجاوز النسبة 100',
+    banner: {
+      label: 'صورة البانر (اختياري)',
+      choose: 'اختيار صورة',
+      replace: 'استبدال الصورة',
+      remove: 'إزالة',
+      keep: 'إبقاء الحالية',
+      drop: 'اسحب صورة هنا أو اضغط للاختيار',
+      hint: 'JPEG أو PNG، حتى 5 ميجابايت، وعرض لا يقل عن 300 بكسل.',
+      checking: 'جارٍ فحص الصورة…',
+      removed: 'ستتم إزالة الصورة عند الحفظ.',
+      type: 'يُسمح بصور JPEG أو PNG فقط',
+      size: 'يجب ألا يتجاوز حجم الصورة 5 ميجابايت',
+      small: 'الصورة صغيرة جدًا (الحد الأدنى للعرض 300 بكسل)',
+      large: 'أبعاد الصورة كبيرة جدًا',
+      corrupt: 'تعذّرت قراءة هذه الصورة',
+      fail: 'تم حفظ العرض لكن تعذّر تحديث صورة البانر',
+      uploading: 'جارٍ الرفع {n}%',
+      preview: 'معاينة البانر',
+    },
     guide: {
       bannerTitle: 'جديد: أدر عروضك بسرعة',
-      bannerText: 'أنشئ العروض وأوقفها وعدّلها بضغطة واحدة، ثم افتح جولة سريعة تشرح الصفحة.',
+      bannerText: 'أنشئ العروض وأوقفها وعدّلها بضغطة واحدة، وأضف بانر، ثم افتح جولة سريعة تشرح الصفحة.',
       bannerBtn: 'جولة سريعة',
       title: 'دليل العروض',
       what: 'ماذا ترى هنا',
@@ -183,12 +243,12 @@ const GUIDE = [
     key: 'list', art: 'list', icon: FiList, tone: 'vi',
     en: {
       title: 'Status tabs and list',
-      what: 'Tabs split offers into Active, Scheduled and Expired. Each offer shows its discount, dates and status. On phones every offer is a card.',
+      what: 'Tabs split offers into Active, Scheduled and Expired. Each offer shows its banner, discount, dates and status. On phones every offer is a card.',
       how: 'Check what customers can use today and what is coming next.',
     },
     ar: {
       title: 'تبويبات الحالة والقائمة',
-      what: 'تقسم التبويبات العروض إلى فعّال ومجدول ومنتهي. ويعرض كل عرض خصمه وتواريخه وحالته. وعلى الهاتف يظهر كل عرض كبطاقة.',
+      what: 'تقسم التبويبات العروض إلى فعّال ومجدول ومنتهي. ويعرض كل عرض بانره وخصمه وتواريخه وحالته. وعلى الهاتف يظهر كل عرض كبطاقة.',
       how: 'تعرف ما يمكن للعملاء استخدامه اليوم وما سيأتي لاحقًا.',
     },
   },
@@ -196,26 +256,39 @@ const GUIDE = [
     key: 'actions', art: 'actions', icon: FiPower, tone: 'ro',
     en: {
       title: 'Offer actions',
-      what: 'Stop or activate an offer, edit it, open its details, copy its ID or delete it after a confirmation.',
-      how: 'Pause an offer instantly if something goes wrong. Changes show right away and roll back if saving fails.',
+      what: 'Stop an offer to end it now, activate a scheduled one to start it now, edit it, open its details, copy its ID or delete it after a confirmation.',
+      how: 'Status follows the offer dates automatically. To run an expired offer again, pick a new end date. Changes show right away and roll back if saving fails.',
     },
     ar: {
       title: 'إجراءات العرض',
-      what: 'أوقف العرض أو فعّله، وعدّله، وافتح تفاصيله، وانسخ رقمه، أو احذفه بعد تأكيد.',
-      how: 'أوقف أي عرض فورًا إذا حدث خطأ. تظهر التغييرات مباشرة وتُلغى إذا فشل الحفظ.',
+      what: 'أوقف العرض لإنهائه الآن، أو فعّل عرضًا مجدولًا لبدئه الآن، وعدّله، وافتح تفاصيله، وانسخ رقمه، أو احذفه بعد تأكيد.',
+      how: 'تتبع الحالة تواريخ العرض تلقائيًا. ولتشغيل عرض منتهٍ من جديد اختر تاريخ انتهاء جديدًا. تظهر التغييرات مباشرة وتُلغى إذا فشل الحفظ.',
     },
   },
   {
     key: 'create', art: 'create', icon: FiPlus, tone: 'te',
     en: {
       title: 'Create an offer',
-      what: 'Press Add offer, enter a name, a fixed amount, start and end dates, and an optional description.',
+      what: 'Press Add offer, enter a name, the discount type and value, start and end dates, and a short description.',
       how: 'Schedule offers ahead of time so they start and end on their own.',
     },
     ar: {
       title: 'إنشاء عرض',
-      what: 'اضغط إضافة عرض، وأدخل الاسم والمبلغ الثابت وتاريخ البداية والنهاية ووصفًا اختياريًا.',
+      what: 'اضغط إضافة عرض، وأدخل الاسم ونوع الخصم وقيمته وتاريخ البداية والنهاية ووصفًا قصيرًا.',
       how: 'جدول عروضك مسبقًا لتبدأ وتنتهي تلقائيًا.',
+    },
+  },
+  {
+    key: 'banner', art: 'banner', icon: FiImage, tone: 'sky',
+    en: {
+      title: 'Banner images',
+      what: 'Add an optional banner from your device when you create or edit an offer. It shows in the list and in the offer details.',
+      how: 'A clear banner makes your offer stand out, like on the big shopping apps.',
+    },
+    ar: {
+      title: 'صور البانر',
+      what: 'أضف بانر اختياريًا من جهازك عند إنشاء العرض أو تعديله. يظهر في القائمة وفي تفاصيل العرض.',
+      how: 'البانر الواضح يجعل عرضك أبرز، مثل تطبيقات التسوق الكبيرة.',
     },
   },
 ];
@@ -302,6 +375,18 @@ const ART = {
       <g className="nb-float"><circle className="nb-il-amber" cx="198" cy="52" r="14" /><path className="nb-il-stroke" d="M198 45 v14 M191 52 h14" /></g>
     </>
   ),
+  banner: (
+    <>
+      <rect className="nb-il-shadow" x="46" y="26" width="140" height="92" />
+      <rect className="nb-il-card" x="40" y="20" width="140" height="92" />
+      <rect className="nb-il-sky" x="48" y="28" width="124" height="46" />
+      <circle className="nb-il-amber" cx="68" cy="44" r="8" />
+      <path className="nb-il-stroke" d="M52 68 l22 -16 l16 12 l20 -18 l30 22" />
+      <rect className="nb-il-bar" x="48" y="82" width="80" height="6" />
+      <rect className="nb-il-accent" x="48" y="94" width="50" height="12" />
+      <g className="nb-float"><circle className="nb-il-vio" cx="204" cy="50" r="12" /></g>
+    </>
+  ),
 };
 
 const GUIDE_CSS = `
@@ -309,6 +394,7 @@ const GUIDE_CSS = `
 .nb-il-rose{fill:#fb7185;stroke:var(--nb-line);stroke-width:2}
 .nb-il-vio{fill:#a78bfa;stroke:var(--nb-line);stroke-width:2}
 .nb-focus:focus-visible{outline:3px solid var(--nb-accent);outline-offset:2px}
+[data-panel]:focus{outline:none}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-stopped{overflow:hidden}
@@ -331,6 +417,8 @@ const VALUE_TESTS = {
 };
 
 const INPUT = 'nb-input w-full px-3.5 py-2.5 text-base font-semibold sm:text-sm';
+const BAR_SELECT_BTN = 'nb-input nb-focus flex h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 px-3 text-xs font-bold sm:h-10';
+const FIELD_SELECT_BTN = 'nb-input nb-focus flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-start text-base font-semibold sm:text-sm';
 const HEAD_CLS = 'sticky top-0 z-10 nb-gray shadow-[0_1px_0_0_var(--nb-line)]';
 const ACTION_BTN = `${BTN} !h-7 !px-2 text-[10px] uppercase rtl:tracking-normal`;
 const ICON_BTN_SM = `${BTN_ICON} !h-7 !w-7`;
@@ -415,6 +503,69 @@ const toDateOrNull = (v) => {
 };
 const prefersReduced = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(REDUCED_QUERY).matches;
 
+const pad = (n) => String(n).padStart(2, '0');
+const toLocalIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+const getApiOrigin = () => {
+  const raw = String(api?.defaults?.baseURL || '').trim();
+  try {
+    return new URL(raw || '/', window.location.origin).origin;
+  } catch {
+    return window.location.origin;
+  }
+};
+
+const imageUrl = (value, apiOrigin) => {
+  if (typeof value !== 'string' || !value || value.length > IMG_URL_MAX) return null;
+  let url;
+  try {
+    url = new URL(value.trim(), apiOrigin);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  if (url.origin !== apiOrigin && !EXTRA_IMAGE_ORIGINS.includes(url.origin)) return null;
+  if (!IMG_PATH_RE.test(url.pathname)) return null;
+  return `${url.origin}${url.pathname}`;
+};
+
+const sniffImage = async (file) => {
+  const b = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  const jpeg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  return jpeg || png;
+};
+
+const readDimensions = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    resolve({ w: img.naturalWidth, h: img.naturalHeight });
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    reject(new Error('unreadable'));
+  };
+  img.src = url;
+});
+
+const validateImage = async (file, x) => {
+  if (!(file instanceof File) || file.size === 0) return x.corrupt;
+  if (file.type && !IMAGE_TYPES.includes(file.type)) return x.type;
+  if (file.size > MAX_IMAGE_BYTES) return x.size;
+  try {
+    if (!(await sniffImage(file))) return x.type;
+    const { w, h } = await readDimensions(file);
+    if (w < IMG_MIN_W) return x.small;
+    if (w > IMG_MAX_DIM || h > IMG_MAX_DIM || w * h > IMG_MAX_PIXELS) return x.large;
+    return '';
+  } catch {
+    return x.corrupt;
+  }
+};
+
 let activeLenis = null;
 let lockCount = 0;
 
@@ -452,18 +603,26 @@ const useBodyLock = () => {
 
 const normType = (v) => {
   const s = String(v ?? '').toUpperCase();
-  if (s === 'PERCENTAGE' || s === 'PERCENT') return 'PERCENTAGE';
+  if (s === 'PERCENTAGE' || s === 'PERCENT') return PERCENT;
   if (s === 'FIXED_AMOUNT' || s === 'FIXED_VALUE' || s === 'FIXED') return FIXED;
   return '';
 };
 
 const normalizeOffers = (raw) => {
+  const apiOrigin = getApiOrigin();
   const seen = new Set();
   const out = [];
   for (const o of raw) {
     if (!isPlainObject(o) || !isSafeId(o.id) || seen.has(o.id)) continue;
     seen.add(o.id);
-    out.push({ ...o, discountType: normType(o.discountType) });
+    const thumb = imageUrl(o.thumbnailUrl, apiOrigin);
+    const banner = imageUrl(o.bannerImageUrl, apiOrigin);
+    out.push({
+      ...o,
+      discountType: normType(o.discountType),
+      thumb: thumb || banner,
+      banner: banner || thumb,
+    });
   }
   return out;
 };
@@ -487,9 +646,28 @@ const mergeOffers = (prev, next, locked) => {
   return changed ? out : prev;
 };
 
+const fetchOffersPage = (page, signal) => api.get(OFFERS_URL, {
+  signal,
+  params: { page, size: PAGE_SIZE, sort: 'createdAt,desc' },
+});
+
+const loadAllOffers = async (signal) => {
+  const first = await fetchOffersPage(0, signal);
+  const body = first.data;
+  if (Array.isArray(body)) return body;
+  const out = Array.isArray(body?.content) ? [...body.content] : [];
+  const pages = Math.min(Number(body?.totalPages) || 1, MAX_PAGES);
+  for (let start = 1; start < pages; start += PAGE_CONCURRENCY) {
+    const count = Math.min(PAGE_CONCURRENCY, pages - start);
+    const batch = await Promise.all(Array.from({ length: count }, (_, i) => fetchOffersPage(start + i, signal)));
+    for (const r of batch) if (Array.isArray(r.data?.content)) out.push(...r.data.content);
+  }
+  return out;
+};
+
 const formatDiscount = (o, nf) => {
   const n = nf.format(num(o.discountValue));
-  return o.discountType === 'PERCENTAGE' ? `${n}%` : `${n}\u00A0${CURRENCY}`;
+  return o.discountType === PERCENT ? `${n}%` : `${n}\u00A0${CURRENCY}`;
 };
 
 const CLEAN_RE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069<>]/g;
@@ -503,9 +681,11 @@ const sanitizeNumber = (v) => {
 const validateForm = (f, v) => {
   const e = {};
   if (cleanText(f.name, NAME_MAX).trim().length < 2) e.name = v.name;
+  if (!cleanText(f.description, DESC_MAX).trim()) e.description = v.descRequired;
   const n = Number(f.discountValue);
   if (!f.discountValue || !Number.isFinite(n) || n <= 0) e.discountValue = v.value;
-  else if (n > MAX_FIXED) e.discountValue = v.valueTooBig;
+  else if (f.discountType === PERCENT && n > 100) e.discountValue = v.percentMax;
+  else if (f.discountType !== PERCENT && n > MAX_FIXED) e.discountValue = v.valueTooBig;
   if (!isValidDate(f.startDate)) e.startDate = v.startRequired;
   if (!isValidDate(f.endDate)) e.endDate = v.endRequired;
   else if (isValidDate(f.startDate) && f.endDate <= f.startDate) e.endDate = v.endAfter;
@@ -516,15 +696,48 @@ const buildPayload = (f) => ({
   name: cleanText(f.name, NAME_MAX).trim(),
   description: cleanText(f.description, DESC_MAX).trim(),
   discountValue: Number(f.discountValue),
-  discountType: FIXED,
-  status: STATUSES.includes(f.status) ? f.status : 'ACTIVE',
-  startDate: f.startDate.toISOString(),
-  endDate: f.endDate.toISOString(),
+  discountType: f.discountType === PERCENT ? PERCENT : FIXED,
+  startDate: toLocalIso(f.startDate),
+  endDate: toLocalIso(f.endDate),
 });
+
+const buildCreateForm = (payload, file) => {
+  const form = new FormData();
+  form.append('offer', new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+  form.append('image', file);
+  return form;
+};
+
+const buildImageForm = (file) => {
+  const form = new FormData();
+  form.append('image', file);
+  return form;
+};
+
+const buildStopPatch = (offer, now) => {
+  const end = new Date(now.getTime() - 1000);
+  const start = toDateOrNull(offer.startDate);
+  const patch = { endDate: toLocalIso(end) };
+  if (start && start >= end) patch.startDate = toLocalIso(new Date(now.getTime() - 60000));
+  return patch;
+};
 
 const Modal = memo(({ onClose, children }) => {
   useBodyLock();
   const ref = useRef(null);
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    const panel = ref.current?.querySelector('[data-panel]');
+    if (panel) {
+      panel.setAttribute('tabindex', '-1');
+      panel.focus({ preventScroll: true });
+    }
+    return () => {
+      if (previous instanceof HTMLElement && document.contains(previous)) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
   useLayoutEffect(() => {
     if (prefersReduced() || !ref.current) return undefined;
     const panel = ref.current.querySelector('[data-panel]');
@@ -534,6 +747,7 @@ const Modal = memo(({ onClose, children }) => {
     if (panel) tl.fromTo(panel, { autoAlpha: 0, y: 20, scale: 0.97 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.26, ease: 'power3.out', clearProps: 'transform,opacity,visibility' }, 0);
     return () => { tl.kill(); };
   }, []);
+
   return (
     <div ref={ref} className="fixed inset-0 z-[1000] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div data-backdrop className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
@@ -542,8 +756,9 @@ const Modal = memo(({ onClose, children }) => {
   );
 });
 
-const SelectMenu = memo(({ value, options, onChange, label, icon: Icon, align = 'start', className = '' }) => {
+const SelectMenu = memo(({ id, value, options, onChange, label, icon: Icon, align = 'start', className = '', variant = 'bar' }) => {
   const uid = useId();
+  const field = variant === 'field';
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const rootRef = useRef(null);
@@ -589,16 +804,17 @@ const SelectMenu = memo(({ value, options, onChange, label, icon: Icon, align = 
     <div ref={rootRef} className={`relative min-w-0 ${className}`} onKeyDown={onKeyDown}>
       <button
         ref={btnRef}
+        id={id}
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${uid}-list`}
         aria-label={label}
         onClick={() => (open ? setOpen(false) : openMenu())}
-        className="nb-input nb-focus flex h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-2 px-3 text-xs font-bold sm:h-10"
+        className={field ? FIELD_SELECT_BTN : BAR_SELECT_BTN}
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          {Icon && <Icon size={14} className="flex-shrink-0" aria-hidden="true" />}
+          {Icon && <Icon size={field ? 15 : 14} className="flex-shrink-0" aria-hidden="true" />}
           <span className="truncate">{current?.label}</span>
         </span>
         <FiChevronDown size={14} className={`flex-shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -623,7 +839,7 @@ const SelectMenu = memo(({ value, options, onChange, label, icon: Icon, align = 
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(o)}
               style={o.value === value ? SELECTED_STYLE : undefined}
-              className={`flex min-h-[42px] w-full items-center justify-between gap-2 px-3 text-start text-xs font-bold ${i === active && o.value !== value ? 'nb-gray' : ''}`}
+              className={`flex min-h-[42px] w-full items-center justify-between gap-2 px-3 text-start ${field ? 'text-sm font-semibold' : 'text-xs font-bold'} ${i === active && o.value !== value ? 'nb-gray' : ''}`}
             >
               <span className="truncate">{o.label}</span>
               {o.value === value && <FiCheck size={13} aria-hidden="true" />}
@@ -632,6 +848,50 @@ const SelectMenu = memo(({ value, options, onChange, label, icon: Icon, align = 
         </div>
       )}
     </div>
+  );
+});
+
+const BannerImg = memo(({ url, className }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [url]);
+  const onError = useCallback(() => setFailed(true), []);
+  if (!url || failed) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={onError}
+      className={className}
+    />
+  );
+});
+
+const OfferThumb = memo(({ url, label, onOpen, boxClass, tileClass, size }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [url]);
+  const onError = useCallback(() => setFailed(true), []);
+  if (!url || failed) return <IconTile icon={FiTag} tone="am" className={tileClass} size={size} />;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      title={label}
+      className={`nb-focus nb-line nb-gray ${boxClass} relative flex-shrink-0 overflow-hidden border-2 transition-transform hover:scale-105 motion-reduce:transition-none motion-reduce:hover:scale-100`}
+    >
+      <img
+        src={url}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={onError}
+        className="h-full w-full object-cover"
+      />
+    </button>
   );
 });
 
@@ -690,7 +950,7 @@ const SkeletonRow = memo(() => (
   <tr aria-hidden="true">
     <td className="px-2.5 py-1.5">
       <div className="flex items-center gap-2">
-        <div className="nb-sk nb-line h-7 w-7 flex-shrink-0 border-2" />
+        <div className="nb-sk nb-line h-9 w-9 flex-shrink-0 border-2" />
         <div className="space-y-1.5">
           <div className="nb-sk nb-line h-2.5 w-32 border" />
           <div className="nb-sk nb-line h-2 w-24 border" />
@@ -855,9 +1115,11 @@ const AnnouncementStrip = memo(({ x, onOpen }) => (
   </section>
 ));
 
-const OfferRow = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit, onDelete }) => {
-  const { L, fm } = loc;
+const OfferRow = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit, onDelete, onPreview }) => {
+  const { L, fm, isAr } = loc;
   const t = L.offers;
+  const previewLabel = EXTRA_TEXT[isAr ? 'ar' : 'en'].banner.preview;
+  const preview = useCallback(() => onPreview(offer), [onPreview, offer]);
   const isActive = offer.status === 'ACTIVE';
   const toggle = useCallback(() => onToggle(offer), [onToggle, offer]);
   const edit = useCallback(() => onEdit(offer), [onEdit, offer]);
@@ -868,7 +1130,7 @@ const OfferRow = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit, 
     <tr>
       <td className="px-2.5 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          <IconTile icon={FiTag} tone="am" className="h-7 w-7 flex-shrink-0" size={13} />
+          <OfferThumb url={offer.thumb} label={previewLabel} onOpen={preview} boxClass="h-9 w-9" tileClass="h-9 w-9 flex-shrink-0" size={15} />
           <div className="min-w-0 leading-tight">
             <p className="max-w-[220px] truncate text-xs font-extrabold">{offer.name}</p>
             <p className="nb-muted max-w-[220px] truncate text-[10px] font-semibold">{offer.description || t.noDescription}</p>
@@ -902,9 +1164,11 @@ const OfferRow = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit, 
   );
 });
 
-const OfferCard = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit, onDelete }) => {
-  const { L, fm } = loc;
+const OfferCard = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit, onDelete, onPreview }) => {
+  const { L, fm, isAr } = loc;
   const t = L.offers;
+  const previewLabel = EXTRA_TEXT[isAr ? 'ar' : 'en'].banner.preview;
+  const preview = useCallback(() => onPreview(offer), [onPreview, offer]);
   const isActive = offer.status === 'ACTIVE';
   const toggle = useCallback(() => onToggle(offer), [onToggle, offer]);
   const edit = useCallback(() => onEdit(offer), [onEdit, offer]);
@@ -915,7 +1179,7 @@ const OfferCard = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit,
     <li className={`${CARD} space-y-3 p-3.5`}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
-          <IconTile icon={FiTag} tone="am" className="h-9 w-9 flex-shrink-0" size={16} />
+          <OfferThumb url={offer.thumb} label={previewLabel} onOpen={preview} boxClass="h-11 w-11" tileClass="h-11 w-11 flex-shrink-0" size={18} />
           <div className="min-w-0 leading-tight">
             <p className="break-words text-sm font-extrabold">{offer.name}</p>
             <p className="nb-muted mt-0.5 line-clamp-2 break-words text-[11px] font-semibold">{offer.description || t.noDescription}</p>
@@ -949,9 +1213,11 @@ const OfferCard = memo(({ offer, busy, loc, onDetails, onCopy, onToggle, onEdit,
   );
 });
 
-const OfferDetailsModal = memo(({ offer, busy, loc, onClose, onCopy, onToggle, onEdit }) => {
+const OfferDetailsModal = memo(({ offer, busy, loc, onClose, onCopy, onToggle, onEdit, onPreview }) => {
   useEscape(onClose);
-  const { L, fm } = loc;
+  const { L, fm, isAr } = loc;
+  const previewLabel = EXTRA_TEXT[isAr ? 'ar' : 'en'].banner.preview;
+  const preview = useCallback(() => onPreview(offer), [onPreview, offer]);
   const t = L.offers;
   const d = t.details;
   const isActive = offer.status === 'ACTIVE';
@@ -974,7 +1240,20 @@ const OfferDetailsModal = memo(({ offer, busy, loc, onClose, onCopy, onToggle, o
         </div>
 
         <div data-lenis-prevent className="slim-scroll space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+          {offer.banner && (
+            <button
+              type="button"
+              onClick={preview}
+              aria-label={previewLabel}
+              title={previewLabel}
+              className="nb-focus nb-gray nb-line block aspect-[3/1] w-full overflow-hidden border-2"
+            >
+              <BannerImg url={offer.banner} className="h-full w-full object-cover" />
+            </button>
+          )}
+
           <div className={`${PANEL} p-3.5`}>
+            {offer.shopName ? <p className="nb-muted mb-1 truncate text-[10px] font-bold uppercase rtl:tracking-normal">{offer.shopName}</p> : null}
             <p className="break-words text-sm font-extrabold">{offer.name}</p>
             <p className="nb-muted mt-1.5 break-words text-[11px] font-semibold leading-relaxed">{offer.description || d.noDescription}</p>
           </div>
@@ -1020,6 +1299,32 @@ const OfferDetailsModal = memo(({ offer, busy, loc, onClose, onCopy, onToggle, o
   );
 });
 
+const ImagePreviewModal = memo(({ url, title, closeLabel, onClose }) => {
+  useEscape(onClose);
+  return (
+    <Modal onClose={onClose}>
+      <div data-panel role="dialog" aria-modal="true" aria-label={title} style={SAFE_AREA_STYLE} className="nb-card relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden">
+        <div className="nb-gray nb-line flex flex-shrink-0 items-center justify-between gap-3 border-b-2 px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <IconTile icon={FiImage} tone="sky" className="h-9 w-9 flex-shrink-0" size={16} />
+            <h3 className="truncate text-sm font-extrabold rtl:tracking-normal">{title}</h3>
+          </div>
+          <button type="button" onClick={onClose} aria-label={closeLabel} className={`${BTN_ICON} flex-shrink-0`}><FiX size={15} /></button>
+        </div>
+        <div data-lenis-prevent className="slim-scroll flex min-h-0 flex-1 items-center justify-center overflow-auto p-2 sm:p-4">
+          <img
+            src={url}
+            alt={title}
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="max-h-[78vh] w-auto max-w-full object-contain"
+          />
+        </div>
+      </div>
+    </Modal>
+  );
+});
+
 const Field = ({ label, htmlFor, error, filled = false, className = '', children }) => (
   <div className={className}>
     <div className="group relative">
@@ -1039,27 +1344,153 @@ const PickerSlot = (props) => (
   </Suspense>
 );
 
-const AddEditModal = memo(({ editingOffer, formData, errors, saving, loc, darkMode, onChange, onClose, onSubmit }) => {
+const BannerField = memo(({ x, file, existingUrl, removed, disabled, onFile, onRemoveToggle }) => {
+  const inputRef = useRef(null);
+  const aliveRef = useRef(true);
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [over, setOver] = useState(false);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!file) { setPreview(null); return undefined; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const accept = useCallback(async (picked) => {
+    if (!picked || disabled) return;
+    setChecking(true);
+    setError('');
+    const problem = await validateImage(picked, x);
+    if (!aliveRef.current) return;
+    setChecking(false);
+    if (problem) { setError(problem); return; }
+    onFile(picked);
+  }, [disabled, onFile, x]);
+
+  const onInput = useCallback((e) => {
+    const picked = e.target.files?.[0];
+    e.target.value = '';
+    accept(picked);
+  }, [accept]);
+  const openPicker = useCallback(() => inputRef.current?.click(), []);
+  const onDragOver = useCallback((e) => { e.preventDefault(); setOver(true); }, []);
+  const onDragLeave = useCallback(() => setOver(false), []);
+  const onDrop = useCallback((e) => {
+    e.preventDefault();
+    setOver(false);
+    accept(e.dataTransfer?.files?.[0]);
+  }, [accept]);
+  const clearFile = useCallback(() => { setError(''); onFile(null); }, [onFile]);
+  const markRemove = useCallback(() => onRemoveToggle(true), [onRemoveToggle]);
+  const keepCurrent = useCallback(() => onRemoveToggle(false), [onRemoveToggle]);
+
+  const hasExisting = !!existingUrl;
+  const shown = preview || (hasExisting && !removed ? existingUrl : null);
+  const hasImage = !!file || (hasExisting && !removed);
+  const btn = `${BTN_MD} h-10 px-3 text-xs uppercase rtl:tracking-normal`;
+
+  return (
+    <div>
+      <p className="mb-1.5 text-[11px] font-extrabold uppercase rtl:tracking-normal">{x.label}</p>
+      <div className={`${PANEL} p-3`}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+          <button
+            type="button"
+            onClick={openPicker}
+            onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
+            onDrop={onDrop}
+            disabled={disabled}
+            aria-label={hasImage ? x.replace : x.choose}
+            className={`nb-focus nb-gray nb-line relative flex aspect-[3/1] w-full flex-shrink-0 items-center justify-center overflow-hidden border-2 border-dashed sm:w-72 ${over ? 'opacity-70' : ''}`}
+          >
+            {shown ? (
+              <BannerImg url={shown} className="h-full w-full object-cover" />
+            ) : (
+              <span className="flex flex-col items-center gap-1 px-3 text-center">
+                <FiUploadCloud size={22} aria-hidden="true" />
+                <span className="nb-muted text-[11px] font-bold leading-snug">{x.drop}</span>
+              </span>
+            )}
+          </button>
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
+            <p className="nb-muted text-[11px] font-semibold leading-relaxed">{x.hint}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={disabled || checking} onClick={openPicker} className={btn}>
+                <FiImage size={13} aria-hidden="true" /> {hasImage ? x.replace : x.choose}
+              </button>
+              {file && (
+                <button type="button" disabled={disabled} onClick={clearFile} className={btn}>
+                  <FiX size={13} aria-hidden="true" /> {x.remove}
+                </button>
+              )}
+              {!file && hasExisting && !removed && (
+                <button type="button" disabled={disabled} onClick={markRemove} className={btn}>
+                  <FiTrash2 size={13} aria-hidden="true" /> {x.remove}
+                </button>
+              )}
+              {!file && hasExisting && removed && (
+                <button type="button" disabled={disabled} onClick={keepCurrent} className={btn}>
+                  <FiRotateCcw size={13} aria-hidden="true" /> {x.keep}
+                </button>
+              )}
+            </div>
+            {checking && <p role="status" className="nb-muted text-[11px] font-bold">{x.checking}</p>}
+            {error && <p role="alert" className="text-[11px] font-bold text-red-500">{error}</p>}
+            {removed && !file && <p className="nb-muted text-[11px] font-bold">{x.removed}</p>}
+          </div>
+        </div>
+        <input ref={inputRef} type="file" accept={ACCEPT} onChange={onInput} className="hidden" tabIndex={-1} aria-hidden="true" />
+      </div>
+    </div>
+  );
+});
+
+const AddEditModal = memo(({ editingOffer, formData, errors, saving, progress, loc, onChange, onClose, onSubmit }) => {
   useEscape(onClose);
   const { L, fm, isAr } = loc;
-  const f = L.offers.form;
+  const t = L.offers;
+  const f = t.form;
   const nf = fm.number;
+  const X = EXTRA_TEXT[isAr ? 'ar' : 'en'];
   const dateLocale = isAr ? ar : enUS;
-  const valueLabel = f.valueLabel[FIXED] || f.valueLabel.none;
+  const isPercent = formData.discountType === PERCENT;
+  const valueLabel = f.valueLabel[formData.discountType] || f.valueLabel.none;
 
   const setName = useCallback((e) => onChange((p) => ({ ...p, name: cleanText(e.target.value, NAME_MAX) })), [onChange]);
   const setValue = useCallback((e) => onChange((p) => ({ ...p, discountValue: sanitizeNumber(e.target.value) })), [onChange]);
   const setDesc = useCallback((e) => onChange((p) => ({ ...p, description: cleanText(e.target.value, DESC_MAX) })), [onChange]);
   const setStart = useCallback((v) => onChange((p) => ({ ...p, startDate: isValidDate(v) ? v : null })), [onChange]);
   const setEnd = useCallback((v) => onChange((p) => ({ ...p, endDate: isValidDate(v) ? v : null })), [onChange]);
-  const setType = useCallback(() => onChange((p) => (p.discountType === FIXED ? p : { ...p, discountType: FIXED })), [onChange]);
+  const setType = useCallback((v) => onChange((p) => {
+    const next = v === PERCENT ? PERCENT : FIXED;
+    return p.discountType === next ? p : { ...p, discountType: next };
+  }), [onChange]);
+  const setImage = useCallback((file) => onChange((p) => ({ ...p, image: file, removeImage: file ? false : p.removeImage })), [onChange]);
+  const setRemoveImage = useCallback((flag) => onChange((p) => ({ ...p, removeImage: flag, image: flag ? null : p.image })), [onChange]);
 
-  const typeOptions = useMemo(() => [{ value: FIXED, label: f.typeFixed }], [f.typeFixed]);
+  const typeOptions = useMemo(() => [
+    { value: FIXED, label: f.typeFixed || t.discountTypes.FIXED_AMOUNT },
+    { value: PERCENT, label: t.discountTypes.PERCENTAGE },
+  ], [f.typeFixed, t.discountTypes]);
   const descLabel = useMemo(
     () => tpl(f.desc, { n: nf.format(formData.description.length), m: nf.format(DESC_MAX) }),
     [f.desc, nf, formData.description.length],
   );
   const handleFormSubmit = useCallback((e) => { e.preventDefault(); onSubmit(); }, [onSubmit]);
+
+  const uploading = saving && progress > 0 && progress < 100;
+  const submitLabel = uploading
+    ? tpl(X.banner.uploading, { n: nf.format(progress) })
+    : (editingOffer ? f.save : f.create);
 
   return (
     <Modal onClose={onClose}>
@@ -1085,19 +1516,19 @@ const AddEditModal = memo(({ editingOffer, formData, errors, saving, loc, darkMo
           <Field label={f.name} htmlFor="offer-name" error={errors.name} filled={formData.name.length > 0} className="md:col-span-2">
             <input id="offer-name" type="text" value={formData.name} maxLength={NAME_MAX} autoComplete="off" aria-invalid={!!errors.name} onChange={setName} className={`${INPUT} ${errors.name ? '!border-red-500' : ''}`} />
           </Field>
-          <Field label={valueLabel} htmlFor="offer-value" error={errors.discountValue} filled={formData.discountValue.length > 0}>
-            <input id="offer-value" type="text" inputMode="decimal" value={formData.discountValue} autoComplete="off" aria-invalid={!!errors.discountValue} onChange={setValue} className={`${INPUT} ${errors.discountValue ? '!border-red-500' : ''}`} dir="ltr" />
-          </Field>
-          <Field label={f.type} error={errors.discountType} filled>
-            <Dropdown
-              value={FIXED}
+          <Field label={f.type} htmlFor="offer-type" error={errors.discountType} filled>
+            <SelectMenu
+              id="offer-type"
+              variant="field"
+              value={formData.discountType}
               onChange={setType}
               options={typeOptions}
-              placeholder={f.typePlaceholder}
-              ariaLabel={f.type}
-              icon={FiDollarSign}
-              darkMode={darkMode}
+              label={f.type}
+              icon={isPercent ? FiPercent : FiDollarSign}
             />
+          </Field>
+          <Field label={valueLabel} htmlFor="offer-value" error={errors.discountValue} filled={formData.discountValue.length > 0}>
+            <input id="offer-value" type="text" inputMode="decimal" value={formData.discountValue} autoComplete="off" aria-invalid={!!errors.discountValue} onChange={setValue} className={`${INPUT} ${errors.discountValue ? '!border-red-500' : ''}`} dir="ltr" />
           </Field>
           <Field label={f.start} htmlFor="offer-start" error={errors.startDate} filled={isValidDate(formData.startDate)}>
             <PickerSlot id="offer-start" selected={formData.startDate} onChange={setStart} showTimeSelect dateFormat="dd/MM/yyyy HH:mm" locale={dateLocale} autoComplete="off" popperProps={POPPER_PROPS} className={`${INPUT} ${errors.startDate ? '!border-red-500' : ''}`} />
@@ -1105,16 +1536,27 @@ const AddEditModal = memo(({ editingOffer, formData, errors, saving, loc, darkMo
           <Field label={f.end} htmlFor="offer-end" error={errors.endDate} filled={isValidDate(formData.endDate)}>
             <PickerSlot id="offer-end" selected={formData.endDate} onChange={setEnd} showTimeSelect minDate={formData.startDate || undefined} dateFormat="dd/MM/yyyy HH:mm" locale={dateLocale} autoComplete="off" popperProps={POPPER_PROPS} className={`${INPUT} ${errors.endDate ? '!border-red-500' : ''}`} />
           </Field>
-          <Field label={descLabel} htmlFor="offer-desc" filled={formData.description.length > 0} className="md:col-span-2">
-            <textarea id="offer-desc" value={formData.description} maxLength={DESC_MAX} rows="3" onChange={setDesc} className={`${INPUT} resize-none`} />
+          <Field label={descLabel} htmlFor="offer-desc" error={errors.description} filled={formData.description.length > 0} className="md:col-span-2">
+            <textarea id="offer-desc" value={formData.description} maxLength={DESC_MAX} rows="3" aria-invalid={!!errors.description} onChange={setDesc} className={`${INPUT} resize-none ${errors.description ? '!border-red-500' : ''}`} />
           </Field>
+          <div className="md:col-span-2">
+            <BannerField
+              x={X.banner}
+              file={formData.image}
+              existingUrl={editingOffer?.banner || null}
+              removed={formData.removeImage}
+              disabled={saving}
+              onFile={setImage}
+              onRemoveToggle={setRemoveImage}
+            />
+          </div>
         </div>
 
         <div className="nb-gray nb-line flex flex-shrink-0 gap-3 border-t-2 px-4 py-4 sm:px-6">
           <button type="button" onClick={onClose} className={`${BTN_MD} h-11 flex-1 uppercase rtl:tracking-normal`}>{f.cancel}</button>
           <button type="submit" disabled={saving} className={`${BTN_PRIMARY} h-11 flex-1 uppercase rtl:tracking-normal`}>
             {saving ? <FiRefreshCw size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FiCheck size={13} aria-hidden="true" />}
-            {editingOffer ? f.save : f.create}
+            {submitLabel}
           </button>
         </div>
       </form>
@@ -1219,7 +1661,9 @@ const ShopOffers = () => {
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [detailsId, setDetailsId] = useState(null);
+  const [previewId, setPreviewId] = useState(null);
   const [busyIds, setBusyIds] = useState(() => new Set());
 
   const offersRef = useRef(offers);
@@ -1269,9 +1713,8 @@ const ShopOffers = () => {
     abortRef.current = controller;
     if (!silent) setLoading(true);
     try {
-      const res = await api.get('/api/shop/offers', { signal: controller.signal });
-      const raw = Array.isArray(res.data) ? res.data : res.data?.content;
-      const data = normalizeOffers(Array.isArray(raw) ? raw : []);
+      const raw = await loadAllOffers(controller.signal);
+      const data = normalizeOffers(raw);
       if (!controller.signal.aborted && mountedRef.current) {
         setOffers((prev) => mergeOffers(prev, data, inflight.current));
         setLastUpdated(new Date());
@@ -1295,10 +1738,11 @@ const ShopOffers = () => {
       name: cleanText(offer.name, NAME_MAX),
       description: cleanText(offer.description, DESC_MAX),
       discountValue: sanitizeNumber(offer.discountValue),
-      discountType: FIXED,
-      status: STATUSES.includes(offer.status) ? offer.status : 'ACTIVE',
+      discountType: offer.discountType === PERCENT ? PERCENT : FIXED,
       startDate: toDateOrNull(offer.startDate),
       endDate: toDateOrNull(offer.endDate),
+      image: null,
+      removeImage: false,
     });
     setFormErrors({});
     setShowAddEdit(true);
@@ -1350,60 +1794,86 @@ const ShopOffers = () => {
       offerId,
       (prev) => prev.filter((o) => o.id !== offerId),
       (prev) => (prev.some((o) => o.id === offerId) ? prev : [offer, ...prev]),
-      () => api.delete(`/api/shop/offers/${encodeURIComponent(offerId)}`),
+      () => api.delete(`${OFFERS_URL}/${encodeURIComponent(offerId)}`),
       { title: x.toasts.deleted, text: x.toasts.deletedText },
       x.toasts.deleteFail,
     );
   }, [runOnOffer]);
 
   const toggleOfferStatus = useCallback((offer) => {
+    if (offer.status === 'EXPIRED') {
+      handleEdit({ ...offer, endDate: null });
+      return false;
+    }
     const x = locRef.current.L.offers.toasts;
-    const next = offer.status === 'ACTIVE' ? 'EXPIRED' : 'ACTIVE';
+    const now = new Date();
+    const stopping = offer.status === 'ACTIVE';
+    const patch = stopping ? buildStopPatch(offer, now) : { startDate: toLocalIso(now) };
+    const next = stopping ? 'EXPIRED' : 'ACTIVE';
     return runOnOffer(
       offer.id,
-      (prev) => prev.map((o) => (o.id === offer.id ? { ...o, status: next } : o)),
-      (prev) => prev.map((o) => (o.id === offer.id ? { ...o, status: offer.status } : o)),
-      () => api.put(`/api/shop/offers/${encodeURIComponent(offer.id)}`, {
-        name: cleanText(offer.name, NAME_MAX),
-        description: cleanText(offer.description, DESC_MAX),
-        discountValue: num(offer.discountValue),
-        discountType: offer.discountType || FIXED,
-        startDate: offer.startDate,
-        endDate: offer.endDate,
-        status: next,
-      }),
-      next === 'ACTIVE'
-        ? { title: x.activated, text: x.activatedText }
-        : { title: x.stopped, text: x.stoppedText },
+      (prev) => prev.map((o) => (o.id === offer.id ? { ...o, ...patch, status: next } : o)),
+      (prev) => prev.map((o) => (o.id === offer.id ? offer : o)),
+      () => api.put(`${OFFERS_URL}/${encodeURIComponent(offer.id)}`, patch),
+      stopping
+        ? { title: x.stopped, text: x.stoppedText }
+        : { title: x.activated, text: x.activatedText },
       x.toggleFail,
     );
-  }, [runOnOffer]);
+  }, [runOnOffer, handleEdit]);
 
   const handleSubmit = useCallback(async () => {
     if (savingRef.current) return;
-    const x = locRef.current.L.offers;
-    const errors = validateForm(formData, x.validation);
+    const { L: LL, isAr: ar2 } = locRef.current;
+    const x = LL.offers;
+    const bx = EXTRA_TEXT[ar2 ? 'ar' : 'en'];
+    const errors = validateForm(formData, { ...x.validation, descRequired: bx.descRequired, percentMax: bx.percentMax });
     setFormErrors(errors);
     if (Object.keys(errors).length) return;
     if (editingOffer && !isSafeId(editingOffer.id)) return;
     savingRef.current = true;
     setSaving(true);
+    setProgress(0);
+    const onUploadProgress = (e) => {
+      if (mountedRef.current && e.total) setProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    const uploadConfig = { onUploadProgress, headers: MULTIPART };
+    let imageError = null;
     try {
       const payload = buildPayload(formData);
       if (editingOffer) {
-        await api.put(`/api/shop/offers/${encodeURIComponent(editingOffer.id)}`, payload);
+        const base = `${OFFERS_URL}/${encodeURIComponent(editingOffer.id)}`;
+        await api.put(base, payload);
+        if (formData.image) {
+          try {
+            await api.put(`${base}/image`, buildImageForm(formData.image), uploadConfig);
+          } catch (err) {
+            imageError = err;
+          }
+        } else if (formData.removeImage && editingOffer.banner) {
+          try {
+            await api.delete(`${base}/image`);
+          } catch (err) {
+            imageError = err;
+          }
+        }
         toast({ icon: 'success', title: x.toasts.edited, text: x.toasts.editedText });
       } else {
-        await api.post('/api/shop/offers', payload);
+        if (formData.image) await api.post(OFFERS_URL, buildCreateForm(payload, formData.image), uploadConfig);
+        else await api.post(OFFERS_URL, payload);
         toast({ icon: 'success', title: x.toasts.added, text: x.toasts.addedText });
       }
+      if (imageError) toast({ icon: 'error', title: bx.banner.fail, text: errText(imageError) });
       setShowAddEdit(false);
       fetchOffers({ silent: true });
     } catch (err) {
       toast({ icon: 'error', title: x.toasts.saveFail, text: errText(err) });
     } finally {
       savingRef.current = false;
-      if (mountedRef.current) setSaving(false);
+      if (mountedRef.current) {
+        setSaving(false);
+        setProgress(0);
+      }
     }
   }, [formData, editingOffer, fetchOffers]);
 
@@ -1420,7 +1890,7 @@ const ShopOffers = () => {
     const c = { all: offers.length, PERCENTAGE: 0, FIXED_AMOUNT: 0 };
     for (const o of offers) {
       c[o.status] = (c[o.status] || 0) + 1;
-      if (o.discountType === 'PERCENTAGE' || o.discountType === FIXED) c[o.discountType] += 1;
+      if (o.discountType === PERCENT || o.discountType === FIXED) c[o.discountType] += 1;
     }
     return c;
   }, [offers]);
@@ -1452,7 +1922,7 @@ const ShopOffers = () => {
 
   const showAllOffers = useCallback(() => { setStatusFilter('all'); setDiscountTypeFilter('all'); }, []);
   const showActiveOffers = useCallback(() => setStatusFilter('ACTIVE'), []);
-  const showPercentOffers = useCallback(() => setDiscountTypeFilter('PERCENTAGE'), []);
+  const showPercentOffers = useCallback(() => setDiscountTypeFilter(PERCENT), []);
   const showFixedOffers = useCallback(() => setDiscountTypeFilter(FIXED), []);
 
   const statCards = useMemo(() => [
@@ -1489,9 +1959,12 @@ const ShopOffers = () => {
   const filterText = useMemo(() => ({ reset: X.reset, done: X.done, close: X.close }), [X]);
 
   const detailsOffer = useMemo(() => (detailsId == null ? null : offers.find((o) => o.id === detailsId) || null), [offers, detailsId]);
+  const previewOffer = useMemo(() => (previewId == null ? null : offers.find((o) => o.id === previewId) || null), [offers, previewId]);
 
   const handleDetails = useCallback((o) => setDetailsId(o.id), []);
   const closeDetails = useCallback(() => setDetailsId(null), []);
+  const handlePreview = useCallback((o) => setPreviewId(o.id), []);
+  const closePreview = useCallback(() => setPreviewId(null), []);
   const closeFilter = useCallback(() => setShowFilterPanel(false), []);
   const openFilter = useCallback(() => setShowFilterPanel(true), []);
   const openGuide = useCallback(() => setGuideOpen(true), []);
@@ -1552,6 +2025,7 @@ const ShopOffers = () => {
     onToggle: toggleOfferStatus,
     onEdit: handleEdit,
     onDelete: deleteOffer,
+    onPreview: handlePreview,
   };
 
   return (
@@ -1727,6 +2201,7 @@ const ShopOffers = () => {
           onCopy={handleCopy}
           onToggle={toggleFromDetails}
           onEdit={editFromDetails}
+          onPreview={handlePreview}
         />
       )}
 
@@ -1747,8 +2222,8 @@ const ShopOffers = () => {
           formData={formData}
           errors={formErrors}
           saving={saving}
+          progress={progress}
           loc={loc}
-          darkMode={darkMode}
           onChange={setFormData}
           onClose={closeAddEdit}
           onSubmit={handleSubmit}
@@ -1756,6 +2231,15 @@ const ShopOffers = () => {
       )}
 
       {guideOpen && <GuideModal x={X.guide} lang={lang} onClose={closeGuide} />}
+
+      {previewOffer?.banner && (
+        <ImagePreviewModal
+          url={previewOffer.banner}
+          title={previewOffer.name || X.banner.preview}
+          closeLabel={X.close}
+          onClose={closePreview}
+        />
+      )}
     </div>
   );
 };

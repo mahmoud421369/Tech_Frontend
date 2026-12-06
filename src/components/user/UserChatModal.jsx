@@ -687,7 +687,7 @@ const VoicePlayer = memo(({ url, seed, duration, N }) => {
   const shown = playing || time > 0 ? time : dur;
 
   return (
-    <div className="flex w-64 max-w-full items-center gap-3 sm:w-72" dir="ltr">
+    <div className="flex w-72 max-w-full items-center gap-3 sm:w-96" dir="ltr">
       <audio
         ref={audioRef}
         src={url}
@@ -698,7 +698,7 @@ const VoicePlayer = memo(({ url, seed, duration, N }) => {
         onEnded={onEnded}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
       />
-      <button type="button" onClick={toggle} aria-label={playing ? N.pause : N.play} className={`${K.btnA} h-10 w-10 shrink-0 !rounded-full`}>
+      <button type="button" onClick={toggle} aria-label={playing ? N.pause : N.play} className={`${K.btnA} h-10 w-10 shrink-0`}>
         {playing ? <FiPause size={16} aria-hidden="true" /> : <FiPlay size={16} className="translate-x-px" aria-hidden="true" />}
       </button>
       <div className="min-w-0 flex-1">
@@ -718,14 +718,14 @@ const VoicePlayer = memo(({ url, seed, duration, N }) => {
             <span
               key={i}
               style={{ height: `${Math.round(h * 100)}%` }}
-              className={clsx('min-w-[2px] flex-1 rounded-full', (i + 0.5) / WAVE_BARS <= ratio ? 'bg-[color:var(--nc-accent)]' : 'bg-current opacity-30')}
+              className={clsx('min-w-[2px] flex-1', (i + 0.5) / WAVE_BARS <= ratio ? 'bg-[color:var(--nc-accent)]' : 'bg-current opacity-30')}
             />
           ))}
         </div>
         <span className="mt-0.5 block text-[10px] font-bold tabular-nums opacity-80">{fmtDur(shown)}</span>
       </div>
       {playing ? (
-        <button type="button" onClick={cycleSpeed} className={`${K.btn} h-7 min-w-[42px] shrink-0 !rounded-full px-2 text-[10px]`}>
+        <button type="button" onClick={cycleSpeed} className={`${K.btn} h-7 min-w-[42px] shrink-0 px-2 text-[10px]`}>
           {SPEEDS[speedIdx]}x
         </button>
       ) : (
@@ -735,9 +735,9 @@ const VoicePlayer = memo(({ url, seed, duration, N }) => {
   );
 });
 
-const Skeleton = () => <div className="h-40 w-56 max-w-full animate-pulse rounded-xl bg-black/10 dark:bg-white/10 motion-reduce:animate-none" />;
+const Skeleton = () => <div className="h-48 w-72 max-w-full animate-pulse bg-black/10 dark:bg-white/10 motion-reduce:animate-none" />;
 
-const MEDIA_FRAME = 'rounded-xl border-2 border-[color:var(--nc-line)]';
+const MEDIA_FRAME = 'border border-[color:var(--nc-line)]';
 
 const Attachment = memo(({ msg, N }) => {
   const a = msg.attachment;
@@ -770,7 +770,7 @@ const Attachment = memo(({ msg, N }) => {
     );
   } else if (msg.type === 'DOCUMENT') {
     body = (
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-[14rem] items-center gap-3 sm:min-w-[18rem]">
         <FiFile size={20} className="shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold" dir="auto">{a.name}</p>
@@ -785,22 +785,22 @@ const Attachment = memo(({ msg, N }) => {
     body = <p className="text-xs font-bold">{N.mediaFail}</p>;
   } else if (!url) {
     body = msg.type === 'VOICE'
-      ? <div className="h-10 w-64 max-w-full animate-pulse rounded-full bg-black/10 dark:bg-white/10 motion-reduce:animate-none" />
+      ? <div className="h-10 w-72 max-w-full animate-pulse bg-black/10 dark:bg-white/10 motion-reduce:animate-none sm:w-96" />
       : <Skeleton />;
   } else if (msg.type === 'IMAGE') {
     body = (
       <a href={url} target="_blank" rel="noopener noreferrer">
-        <img src={url} alt={a.name} decoding="async" loading="lazy" referrerPolicy="no-referrer" className={`max-h-64 max-w-full object-cover ${MEDIA_FRAME}`} />
+        <img src={url} alt={a.name} decoding="async" loading="lazy" referrerPolicy="no-referrer" className={`max-h-80 max-w-full object-cover ${MEDIA_FRAME}`} />
       </a>
     );
   } else if (msg.type === 'VIDEO') {
-    body = <video src={url} controls preload="metadata" playsInline className={`max-h-64 max-w-full ${MEDIA_FRAME}`} />;
+    body = <video src={url} controls preload="metadata" playsInline className={`max-h-80 max-w-full ${MEDIA_FRAME}`} />;
   } else if (msg.type === 'VOICE') {
     body = <VoicePlayer url={url} seed={msg.id} duration={a.duration} N={N} />;
   } else {
     body = (
       <div className="flex flex-col gap-1">
-        <audio src={url} controls preload="metadata" className="w-56 max-w-full" />
+        <audio src={url} controls preload="metadata" className="w-72 max-w-full" />
         {a.duration > 0 && <span className="text-[10px] font-bold opacity-80" dir="ltr">{fmtDur(a.duration)}</span>}
       </div>
     );
@@ -830,7 +830,7 @@ const LocationCard = memo(({ loc, N }) => {
 const ContactCard = memo(({ contact, N }) => {
   const tel = contact.phone.replace(/[^\d+]/g, '');
   return (
-    <div className="mb-1 flex items-center gap-3 text-sm font-bold">
+    <div className="mb-1 flex min-w-[14rem] items-center gap-3 text-sm font-bold sm:min-w-[18rem]">
       <FiUser className="shrink-0" size={18} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="truncate" dir="auto">{contact.name}</p>
@@ -853,7 +853,7 @@ const MessageContent = memo(({ msg, N, showLinks = false }) => {
       {msg.type === 'LOCATION' && msg.location && <LocationCard loc={msg.location} N={N} />}
       {msg.type === 'CONTACT' && msg.contact && <ContactCard contact={msg.contact} N={N} />}
       {msg.content && (
-        <div dir="auto" className="whitespace-pre-wrap break-words text-sm font-semibold leading-relaxed">
+        <div dir="auto" className="whitespace-pre-wrap break-words text-sm font-semibold leading-relaxed sm:text-[15px]">
           <Linkified text={msg.content} />
         </div>
       )}
@@ -871,7 +871,7 @@ const ReplyQuote = memo(({ reply, N, onJump }) => (
   <button
     type="button"
     onClick={() => reply.id && onJump?.(reply.id)}
-    className="mb-2 block w-full rounded-lg border-s-4 border-current bg-black/10 px-2 py-1 text-start text-xs"
+    className="mb-2 block w-full border-s-4 border-current bg-black/5 px-2 py-1 text-start text-xs"
   >
     <span className="block text-[10px] font-extrabold uppercase">{reply.sentBy === 'SHOP' ? N.sideShop : N.sideUser}</span>
     <span className="block truncate opacity-90" dir="auto">
@@ -885,7 +885,7 @@ const MenuItem = ({ icon: Icon, label, onClick }) => (
     type="button"
     role="menuitem"
     onClick={onClick}
-    className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-extrabold uppercase hover:bg-[color:var(--nc-gray)]"
+    className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-start text-xs font-extrabold uppercase hover:bg-[color:var(--nc-gray)]"
   >
     <Icon size={14} aria-hidden="true" /> {label}
   </button>
@@ -999,7 +999,7 @@ const ContactForm = memo(({ N, onSubmit, onCancel }) => {
 const ComposeBanner = memo(({ N, reply, onCancel }) => {
   if (!reply) return null;
   return (
-    <div className={`${K.gray} ${K.line} mb-3 flex items-center gap-3 rounded-xl border-2 border-dashed px-3 py-2`}>
+    <div className={`${K.gray} ${K.line} mb-3 flex items-center gap-3 border border-dashed px-3 py-2`}>
       <FiCornerUpLeft size={14} className="shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1 text-xs">
         <p className="font-extrabold uppercase">
@@ -1185,7 +1185,7 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
 
   return (
     <div role="dialog" aria-label={N.media} className={`${K.surface} absolute inset-0 z-30 flex flex-col`}>
-      <div className={`nc-neon ${K.line} flex items-center justify-between gap-3 border-b-[3px] px-4 py-4 sm:px-6`}>
+      <div className={`nc-neon ${K.line} flex items-center justify-between gap-3 border-b px-4 py-4 sm:px-6`}>
         <h3 className="text-base font-extrabold uppercase">{N.media}</h3>
         <button type="button" onClick={onClose} aria-label={N.close} className={`${K.btn} h-10 w-10`}>
           <FiX size={18} aria-hidden="true" />
@@ -1249,45 +1249,47 @@ const HL_LIGHT = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/
 const HL_DARK = HL_LIGHT;
 
 const NC_CSS = `
-.nc{--nc-dx:1;--nc-bg:#ffffff;--nc-card:#ffffff;--nc-ink:#052e1e;--nc-muted:rgba(5,46,30,.68);--nc-line:#000000;--nc-shadow:#000000;--nc-gray:#f3f4f6;--nc-accent:#059669;--nc-btn:#39ff88;--nc-on:#022c22;--nc-p1:rgba(5,46,30,.14);--nc-p2:rgba(5,46,30,.05);--nc-hl:${HL_LIGHT};color:var(--nc-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.nc{--nc-dx:1;--nc-bg:#ffffff;--nc-card:#ffffff;--nc-ink:#052e1e;--nc-muted:rgba(5,46,30,.68);--nc-line:#e5e7eb;--nc-gray:#f3f4f6;--nc-accent:#059669;--nc-btn:#39ff88;--nc-on:#022c22;--nc-hl:${HL_LIGHT};color:var(--nc-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .nc[dir=rtl]{--nc-dx:-1}
-.dark .nc,.nc.nc-dark{--nc-bg:#111113;--nc-card:#1c1c1e;--nc-ink:#ffffff;--nc-muted:rgba(255,255,255,.66);--nc-line:rgba(255,255,255,.16);--nc-shadow:#000000;--nc-gray:#2a2a2e;--nc-accent:#39ff88;--nc-btn:#39ff88;--nc-on:#022c22;--nc-p1:rgba(255,255,255,.1);--nc-p2:rgba(57,255,136,.05);--nc-hl:${HL_DARK}}
+.dark .nc,.nc.nc-dark{--nc-bg:#111113;--nc-card:#1c1c1e;--nc-ink:#ffffff;--nc-muted:rgba(255,255,255,.66);--nc-line:rgba(255,255,255,.12);--nc-gray:#2a2a2e;--nc-accent:#39ff88;--nc-btn:#39ff88;--nc-on:#022c22;--nc-hl:${HL_DARK}}
 .nc-poppins{font-family:'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
-.nc-neon{--nc-line:#000000;--nc-accent:#059669;--nc-muted:rgba(2,44,34,.78);--nc-card:#ffffff;--nc-ink:#022c22;--nc-gray:#ecfdf5;--nc-btn:#ffffff;--nc-on:#022c22;--nc-hl:none;background-color:#39ff88;background-image:radial-gradient(rgba(5,46,30,.16) 2px,transparent 2.5px);background-size:18px 18px;color:#022c22}
-.nc-panel{background:var(--nc-bg);border:3px solid var(--nc-line);border-radius:1rem;box-shadow:calc(var(--nc-dx)*8px) 8px 0 var(--nc-shadow)}
+.nc-neon{--nc-line:#e5e7eb;--nc-accent:#059669;--nc-muted:rgba(2,44,34,.78);--nc-card:#ffffff;--nc-ink:#022c22;--nc-gray:#ecfdf5;--nc-btn:#ffffff;--nc-on:#022c22;--nc-hl:none;background-color:#39ff88;color:#022c22}
+.nc-panel{background:var(--nc-bg);border:1px solid var(--nc-line)}
 .nc-surface{background:var(--nc-card)}
 .nc-gray{background:var(--nc-gray)}
 .nc-line{border-color:var(--nc-line)}
 .nc-muted{color:var(--nc-muted)}
-.nc-bar{display:inline-block;width:48px;height:14px;border-radius:9999px;background:var(--nc-accent);border:2px solid var(--nc-line)}
+.nc-bar{display:inline-block;width:48px;height:12px;background:var(--nc-accent)}
 .nc-ul{padding-bottom:.2em;background-image:var(--nc-hl);background-position:left bottom;background-repeat:no-repeat;background-size:100% .3em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.nc-chip{display:inline-flex;align-items:center;justify-content:center;background:var(--nc-btn);color:var(--nc-on);border:2px solid var(--nc-line);border-radius:.75rem;font-weight:800;line-height:1.4}
-.nc-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:var(--nc-card);color:var(--nc-ink);border:2px solid var(--nc-line);border-radius:.75rem;box-shadow:calc(var(--nc-dx)*3px) 3px 0 var(--nc-shadow);font-weight:800;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease}
-@media (hover:hover){.nc-btn:hover:not(:disabled){transform:translate3d(0,-1px,0);box-shadow:calc(var(--nc-dx)*4px) 4px 0 var(--nc-shadow)}}
-.nc-btn:active:not(:disabled){transform:translate(calc(var(--nc-dx)*3px),3px);box-shadow:0 0 0 0 var(--nc-shadow)}
-.nc-btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
-.nc-btn:focus-visible,.nc-field:focus-within,.nc-row:focus-visible{outline:3px solid var(--nc-accent);outline-offset:2px}
-.nc-btn-a{background:var(--nc-btn);color:var(--nc-on)}
-.nc-btn-r{background:#dc2626;color:#fff}
-.nc-field{background:var(--nc-card);color:var(--nc-ink);border:2px solid var(--nc-line);border-radius:.75rem}
-.nc-row{background:var(--nc-card);border:3px solid var(--nc-line);border-radius:1rem;box-shadow:calc(var(--nc-dx)*4px) 4px 0 var(--nc-shadow);transition:transform .2s ease,box-shadow .2s ease}
-@media (hover:hover){.nc-row:hover{transform:translateY(-4px);box-shadow:calc(var(--nc-dx)*6px) 6px 0 var(--nc-shadow)}}
-.nc-row:active{transform:translate(calc(var(--nc-dx)*2px),2px);box-shadow:calc(var(--nc-dx)*3px) 3px 0 var(--nc-shadow)}
-.nc-row-on{background:var(--nc-btn);color:var(--nc-on)}
-.nc-bubble{border:3px solid var(--nc-line);border-radius:1rem;box-shadow:calc(var(--nc-dx)*4px) 4px 0 var(--nc-shadow)}
-.nc-own{background:var(--nc-card);color:var(--nc-ink);border-end-end-radius:.375rem}
-.nc-shop{--nc-accent:#022c22;background:var(--nc-btn);color:var(--nc-on);border-end-start-radius:.375rem}
-.nc-fail{background:#fee2e2;color:#991b1b;border-color:#dc2626;box-shadow:calc(var(--nc-dx)*4px) 4px 0 #dc2626}
-.dark .nc-fail,.nc-dark .nc-fail{background:#450a0a;color:#fecaca}
-.nc-dots{background-color:var(--nc-bg);background-image:radial-gradient(circle at 2px 2px,var(--nc-p1) 1.6px,transparent 1.8px),repeating-linear-gradient(135deg,var(--nc-p2) 0 2px,transparent 2px 18px);background-size:22px 22px,auto}
-.nc-scroll{scrollbar-width:thin;scrollbar-color:var(--nc-accent) var(--nc-gray)}
+.nc-chip{display:inline-flex;align-items:center;justify-content:center;background:var(--nc-btn);color:var(--nc-on);border:1px solid var(--nc-line);font-weight:800;line-height:1.4}
+.nc-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:var(--nc-card);color:var(--nc-ink);border:1px solid var(--nc-line);font-weight:800;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,filter .15s ease,transform .1s ease}
+@media (hover:hover){.nc-btn:hover:not(:disabled){background-color:var(--nc-gray)}}
+.nc-btn:active:not(:disabled){transform:translateY(1px)}
+.nc-btn:disabled{opacity:.4;cursor:not-allowed}
+.nc-btn:focus-visible,.nc-field:focus-within,.nc-row:focus-visible{outline:2px solid var(--nc-accent);outline-offset:2px}
+.nc-btn-a{background:var(--nc-btn);color:var(--nc-on);border-color:var(--nc-btn)}
+@media (hover:hover){.nc-btn-a:hover:not(:disabled){background-color:var(--nc-btn);filter:brightness(.94)}}
+.nc-btn-r{background:#dc2626;color:#fff;border-color:#dc2626}
+@media (hover:hover){.nc-btn-r:hover:not(:disabled){background-color:#b91c1c}}
+.nc-field{background:var(--nc-card);color:var(--nc-ink);border:1px solid var(--nc-line);transition:border-color .15s ease}
+.nc-field:focus-within{border-color:var(--nc-accent)}
+.nc-row{background-color:var(--nc-card);border:1px solid var(--nc-line);transition:background-color .15s ease,border-color .15s ease}
+@media (hover:hover){.nc-row:hover{background-color:var(--nc-gray)}}
+.nc-row-on,.nc-row-on:hover{background-color:var(--nc-btn);border-color:var(--nc-btn);color:var(--nc-on)}
+.nc-bubble{border:1px solid var(--nc-line)}
+.nc-own{background-color:var(--nc-card);color:var(--nc-ink)}
+.nc-shop{--nc-accent:#022c22;background-color:var(--nc-btn);border-color:var(--nc-btn);color:var(--nc-on)}
+.nc-fail{background-color:#fee2e2;color:#991b1b;border-color:#fca5a5}
+.dark .nc-fail,.nc-dark .nc-fail{background-color:#450a0a;color:#fecaca;border-color:#7f1d1d}
+.nc-dots{background-color:var(--nc-bg)}
+.nc-scroll{scrollbar-width:thin;scrollbar-color:var(--nc-line) transparent}
 @supports selector(::-webkit-scrollbar){
 .nc-scroll{scrollbar-width:auto;scrollbar-color:auto}
-.nc-scroll::-webkit-scrollbar{width:10px;height:10px}
-.nc-scroll::-webkit-scrollbar-track{background:var(--nc-gray)}
-.nc-scroll::-webkit-scrollbar-thumb{background:var(--nc-accent);border:3px solid var(--nc-line)}
+.nc-scroll::-webkit-scrollbar{width:8px;height:8px}
+.nc-scroll::-webkit-scrollbar-track{background:transparent}
+.nc-scroll::-webkit-scrollbar-thumb{background:var(--nc-line)}
 }
-@media (prefers-reduced-motion:reduce){.nc-btn,.nc-row{transition:none}.nc-row:hover,.nc-row:active,.nc-btn:hover{transform:none}}
+@media (prefers-reduced-motion:reduce){.nc-btn,.nc-row,.nc-field{transition:none}.nc-btn:active{transform:none}}
 `;
 let ncStylesInjected = false;
 const injectNcStylesOnce = () => {
@@ -1381,7 +1383,7 @@ const EmptyHero = memo(({ variant, title, sub }) => {
   const Illustration = ILLUSTRATIONS[variant] || NoChatsIllustration;
   return (
     <div className="flex h-full flex-col items-center justify-center space-y-5 p-8 text-center sm:p-12">
-      <div className="nc-gray nc-line rounded-2xl border-[3px] border-dashed p-4"><Illustration /></div>
+      <div className="nc-gray nc-line border border-dashed p-4"><Illustration /></div>
       <div className="space-y-3">
         <h3 className="text-xl font-extrabold uppercase tracking-tight rtl:tracking-normal sm:text-2xl"><span className="nc-ul">{title}</span></h3>
         <p className="nc-muted mx-auto max-w-[260px] text-xs font-bold leading-relaxed">{sub}</p>
@@ -1389,6 +1391,14 @@ const EmptyHero = memo(({ variant, title, sub }) => {
     </div>
   );
 });
+
+const StoreIcon = memo(({ className = 'h-7 w-7' }) => (
+  <svg viewBox="0 0 48 48" className={className} aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round">
+    <path d="M7 20h34v21H7Z" fill="#ffffff" />
+    <path d="M5 9h38l3 11H2Z" fill="#fbbf24" />
+    <path d="M20 41V29h8v12" fill="#39ff88" />
+  </svg>
+));
 
 const Spinner = memo(({ label }) => (
   <div className="flex justify-center py-20">
@@ -1410,11 +1420,11 @@ const SessionItem = memo(({ session, isActive, onSelect, name, lang, readyLabel,
       tabIndex={0}
       aria-current={isActive ? 'true' : undefined}
       onKeyDown={handleKey}
-      className={clsx('nc-row mb-5 cursor-pointer select-none p-3 text-start [content-visibility:auto] [contain-intrinsic-size:auto_80px]', isActive && 'nc-row-on')}
+      className={clsx('nc-row mb-3 cursor-pointer select-none p-3 text-start [content-visibility:auto] [contain-intrinsic-size:auto_80px]', isActive && 'nc-row-on')}
     >
       <div className="flex items-center gap-3">
         <div className={clsx('nc-chip h-11 w-11 shrink-0 text-sm', isActive && '!bg-[color:var(--nc-card)] !text-[color:var(--nc-ink)]')}>
-          {initial(name)}
+          <StoreIcon className="h-8 w-8" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
@@ -1423,7 +1433,7 @@ const SessionItem = memo(({ session, isActive, onSelect, name, lang, readyLabel,
               {name}
             </h4>
             {session.unreadCount > 0 && (
-              <span className={clsx('nc-chip h-5 min-w-[20px] shrink-0 !rounded-full px-1.5 text-[10px]', isActive && '!bg-[color:var(--nc-card)] !text-[color:var(--nc-ink)]')}>
+              <span className={clsx('nc-chip h-5 min-w-[20px] shrink-0 px-1.5 text-[10px]', isActive && '!bg-[color:var(--nc-card)] !text-[color:var(--nc-ink)]')}>
                 {session.unreadCount}
               </span>
             )}
@@ -1459,14 +1469,14 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
       initial={msg._fresh ? BUBBLE_FRESH : false}
       animate={BUBBLE_ANIMATE}
       transition={BUBBLE_TRANSITION}
-      className="relative mb-5 w-full"
+      className="relative mb-4 w-full"
     >
       {swipeOn && (
         <span
           ref={swipe.iconRef}
           aria-hidden="true"
           style={{ top: 'calc(50% - 16px)', opacity: 0, transform: 'scale(.6)' }}
-          className="nc-chip pointer-events-none absolute h-8 w-8 !rounded-full"
+          className="nc-chip pointer-events-none absolute h-8 w-8"
         >
           <FiCornerUpLeft size={14} />
         </span>
@@ -1484,8 +1494,8 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
           </div>
         </div>
 
-        <div className={clsx('flex min-w-0 max-w-[94%] flex-col sm:max-w-[88%]', isOwn ? 'items-end' : 'items-start')}>
-          <div className={clsx('relative max-w-full text-start', bare ? 'px-1 py-1' : clsx('nc-bubble px-4 py-3', failed ? 'nc-fail' : isOwn ? 'nc-own' : 'nc-shop'), pending && 'opacity-70')}>
+        <div className={clsx('flex min-w-0 max-w-[97%] flex-col sm:max-w-[94%]', isOwn ? 'items-end' : 'items-start')}>
+          <div className={clsx('relative max-w-full text-start', bare ? 'px-1 py-1' : clsx('nc-bubble min-w-[9rem] px-5 py-3.5 sm:min-w-[12rem]', failed ? 'nc-fail' : isOwn ? 'nc-own' : 'nc-shop'), pending && 'opacity-70')}>
             {msg.replyTo && !msg.deleted && <ReplyQuote reply={msg.replyTo} N={N} onJump={onJump} />}
             <MessageContent msg={msg} N={N} />
             <div className={clsx('mt-2 flex items-center gap-2 text-[10px] font-bold', isOwn ? 'justify-end' : 'justify-start', !failed && (isOwn || bare ? 'nc-muted' : 'opacity-90'))}>
@@ -1495,7 +1505,7 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
                   onClick={() => onDelete(msg)}
                   aria-label={N.delMe}
                   title={N.delMe}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md opacity-70 hover:opacity-100 focus-visible:opacity-100"
+                  className="inline-flex h-6 w-6 items-center justify-center opacity-70 hover:opacity-100 focus-visible:opacity-100"
                 >
                   <FiTrash2 size={13} aria-hidden="true" />
                 </button>
@@ -2388,7 +2398,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <div
-          className={clsx('nc fixed inset-0 z-[1000] flex items-center justify-center p-0 text-start sm:p-6', darkMode && 'nc-dark', isAr ? font.className : 'nc-poppins')}
+          className={clsx('nc fixed inset-0 z-[1000] flex items-center justify-center p-0 text-start sm:p-2', darkMode && 'nc-dark', isAr ? font.className : 'nc-poppins')}
           style={isAr ? font.style : undefined}
           dir={dir} role="dialog" aria-modal="true" aria-label={t('chat.dialogLabel')}
         >
@@ -2396,20 +2406,20 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
 
           <m.div
             {...PANEL_MOTION} style={PANEL_WILL_CHANGE}
-            className="nc-panel relative flex h-full w-full max-w-6xl transform-gpu overflow-hidden !rounded-none sm:h-[85vh] sm:!rounded-2xl"
+            className="nc-panel relative flex h-full w-full max-w-[96rem] transform-gpu overflow-hidden sm:h-[97vh]"
           >
             <aside className={clsx(
-              'nc-dots nc-line flex min-h-0 w-full shrink-0 flex-col border-e-[3px] sm:w-96',
+              'nc-dots nc-line flex min-h-0 w-full shrink-0 flex-col border-e sm:w-96',
               !isSidebarOpen && 'hidden sm:flex'
             )}>
-              <div className="nc-neon nc-line space-y-3 border-b-[3px] p-5 sm:p-6">
+              <div className="nc-neon nc-line space-y-3 border-b p-5 sm:p-6">
                 <div className="flex items-center justify-between">
                   <p className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wide rtl:tracking-normal"><span className="nc-bar" aria-hidden="true" />{t('chat.supportHub')}</p>
                   <button type="button" onClick={onClose} aria-label={t('chat.closeMessages')} className="nc-btn h-9 w-9 sm:hidden"><FiX size={16} aria-hidden="true" /></button>
                 </div>
                 <div className="flex items-center gap-3">
                   <h2 className="text-3xl font-extrabold uppercase leading-[1.18] tracking-[-0.04em] rtl:leading-[1.4] rtl:tracking-normal">{t('chat.title')}</h2>
-                  {totalUnread > 0 && <span className="nc-chip h-6 min-w-[24px] !rounded-full px-1.5 text-[11px]">{totalUnread}</span>}
+                  {totalUnread > 0 && <span className="nc-chip h-6 min-w-[24px] px-1.5 text-[11px]">{totalUnread}</span>}
                 </div>
                 <div className="flex items-center justify-between gap-3 pe-1">
                   <p className="nc-muted text-xs font-bold">{t('chat.subtitle')}</p>
@@ -2424,7 +2434,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                 </div>
               </div>
 
-              <div className="nc-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pe-6 pt-5 sm:p-5 sm:pe-7 sm:pt-6">
+              <div className="nc-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pe-5 pt-5 sm:p-5 sm:pe-6 sm:pt-6">
                 {isLoadingSessions && sessions.length === 0 ? (
                   <Spinner label={t('chat.loadingChats')} />
                 ) : visibleSessions.length === 0 ? (
@@ -2445,10 +2455,10 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                 )}
               </div>
 
-              <div className="nc-surface nc-line border-t-[3px] p-4 pe-6 sm:p-5 sm:pe-7">
-                <div className="nc-field flex items-center justify-between gap-3 p-3 [box-shadow:calc(var(--nc-dx)*3px)_3px_0_0_var(--nc-shadow)]">
+              <div className="nc-dots nc-line border-t p-4 sm:p-5">
+                <div className="nc-field flex items-center justify-between gap-3 p-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className={clsx('h-3 w-3 shrink-0 rounded-full border-2 nc-line', dotCls, (isConnected || isConnecting) && 'animate-pulse motion-reduce:animate-none')} />
+                    <span className={clsx('h-3 w-3 shrink-0 rounded-full', dotCls, (isConnected || isConnecting) && 'animate-pulse motion-reduce:animate-none')} />
                     <div className="min-w-0">
                       <span className="text-[11px] font-extrabold uppercase" role="status">{t(`chat.status.${status}`, { defaultValue: status })}</span>
                       {!isConnected && reason && <p title={reason} className="mt-0.5 max-w-[200px] truncate text-[10px] font-bold text-red-600 dark:text-red-400" dir="auto">{reason}</p>}
@@ -2469,7 +2479,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
               <AnimatePresence>
                 {error && (
                   <m.div role="alert" initial={ERROR_INITIAL} animate={ERROR_ANIMATE} exit={ERROR_INITIAL}
-                    className="nc-line absolute inset-x-0 top-0 z-50 border-b-[3px] bg-red-600 p-3 text-center text-xs font-extrabold uppercase text-white">
+                    className="absolute inset-x-0 top-0 z-50 bg-red-600 p-3 text-center text-xs font-extrabold uppercase text-white">
                     {errText}
                   </m.div>
                 )}
@@ -2477,19 +2487,19 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
 
               {activeSession ? (
                 <>
-                  <div className="nc-neon nc-line sticky top-0 z-40 flex items-center justify-between gap-2 border-b-[3px] px-3 py-4 sm:gap-3 sm:px-6">
+                  <div className="nc-neon nc-line sticky top-0 z-40 flex items-center justify-between gap-2 border-b px-3 py-4 sm:gap-3 sm:px-6">
                     <div className="flex min-w-0 items-center gap-2 sm:gap-4">
                       <button type="button" onClick={openSidebar} aria-label={t('chat.backToChats')} className="nc-btn h-10 w-10 shrink-0 sm:hidden"><FiArrowLeft size={18} className="rtl:rotate-180" aria-hidden="true" /></button>
-                      <div className="nc-chip h-10 w-10 shrink-0 text-sm sm:h-12 sm:w-12 sm:text-base">{initial(activeName)}</div>
+                      <div className="nc-chip h-10 w-10 shrink-0 text-sm sm:h-12 sm:w-12 sm:text-base"><StoreIcon className="h-8 w-8 sm:h-9 sm:w-9" /></div>
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-extrabold uppercase sm:text-base" dir="auto">{activeName}</h3>
                         <div className="mt-1.5 flex items-center gap-2">
-                          <span className={clsx('h-2.5 w-2.5 rounded-full border-2 nc-line', isConnected ? 'bg-[color:var(--nc-accent)]' : 'bg-gray-400')} />
+                          <span className={clsx('h-2.5 w-2.5 rounded-full', isConnected ? 'bg-[color:var(--nc-accent)]' : 'bg-gray-400')} />
                           <span className="nc-muted text-[10px] font-extrabold uppercase">{isConnected ? t('chat.connected') : t('chat.offline')}</span>
                         </div>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2 pe-1 pb-1">
+                    <div className="flex shrink-0 items-center gap-2 pe-1">
                       {hasSessionRow && (
                         <>
                           <button
@@ -2533,7 +2543,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                     role="log"
                     aria-live="polite"
                     aria-label={t('chat.conversation')}
-                    className="nc-dots nc-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-6 pe-3 sm:px-6 sm:py-8 sm:pe-7"
+                    className="nc-dots nc-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-6 pe-3 sm:px-4 sm:py-8 sm:pe-5"
                   >
                     {isLoadingMessages && messages.length === 0 ? (
                       <Spinner label={t('chat.loadingMessages')} />
@@ -2571,7 +2581,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                     <div ref={messagesEndRef} />
                   </div>
 
-                  <div className="nc-surface nc-line shrink-0 border-t-[3px] p-4 pe-5 sm:p-5 sm:pe-6">
+                  <div className="nc-dots nc-line shrink-0 border-t p-4 sm:p-5">
                     <ComposeBanner N={N} reply={replyTo} onCancel={cancelReply} />
                     {contactOpen && <ContactForm N={N} onSubmit={submitContact} onCancel={closeContact} />}
 

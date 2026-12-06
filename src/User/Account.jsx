@@ -4,13 +4,13 @@ import React, {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiUser, FiMapPin, FiBox, FiTool, FiEdit2, FiTrash2, FiPlus, FiInfo, FiCalendar,
+  FiMapPin, FiBox, FiTool, FiEdit2, FiTrash2, FiPlus, FiInfo, FiCalendar,
   FiDollarSign, FiHome, FiXCircle, FiZap, FiCheckCircle, FiCreditCard, FiTruck, FiCheck, FiShield,
-  FiNavigation, FiBell, FiSearch, FiClock, FiExternalLink, FiPieChart, FiTrendingUp,
+  FiNavigation, FiBell, FiSearch, FiClock, FiExternalLink, FiTrendingUp,
   FiSend, FiAward, FiCompass, FiGlobe, FiX, FiShoppingBag, FiChevronDown, FiChevronLeft, FiChevronRight,
+  FiChevronsLeft, FiChevronsRight,
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
-import { RiLogoutBoxRLine } from 'react-icons/ri';
 import { jwtDecode } from 'jwt-decode';
 import { gsap } from 'gsap';
 import Lenis from 'lenis';
@@ -25,6 +25,9 @@ import arTranslations from '../locales/ar/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 import { UI3D_CSS, Defs3D } from '../components/user/Ui3D';
 import { LISTING_CSS, safeImageUrl } from '../components/user/ListingKit';
+import {
+  NOON_CSS, NOON_ICONS, NOON_LINKS, NOON_LINK_LABELS, NOON_NAV_GROUPS, NoonProfileCard, NoonArt,
+} from '../components/user/AccountTheme';
 
 const IsoIllustration = lazy(() => import('../components/user/IsoIllustrations').then((m) => ({ default: m.IsoIllustration })));
 const MapPicker = lazy(() => import('./AccountMap'));
@@ -33,17 +36,17 @@ const prefetchMap = () => import('./AccountMap');
 const MODAL_MS = 110;
 
 const NB_EXTRA_CSS = `
-.nb-btn-d{background:#fb7185;color:#000;border:3px solid #000;box-shadow:var(--nb-sh4,4px 4px 0 0 #000)}
-.nb-btn-o{background:#fb923c;color:#000;border:3px solid #000;box-shadow:var(--nb-sh4,4px 4px 0 0 #000)}
-@media (hover:hover){.nb-btn-d:hover:not(:disabled){background:#fda4af;color:#000;border-color:#000}.nb-btn-o:hover:not(:disabled){background:#fdba74;color:#000;border-color:#000}}
-.nb-menu{background:var(--nb-card,#fff);color:var(--nb-ink,#052e1e);border:3px solid var(--nb-bd,#000);border-radius:16px;box-shadow:var(--nb-sh4,4px 4px 0 0 #000)}
+.nb-btn-d{background:#fb7185;color:#000;border:3px solid var(--nb-bd,#d1d5db);box-shadow:var(--nb-sh4,4px 4px 0 0 #e5e7eb)}
+.nb-btn-o{background:#fb923c;color:#000;border:3px solid var(--nb-bd,#d1d5db);box-shadow:var(--nb-sh4,4px 4px 0 0 #e5e7eb)}
+@media (hover:hover){.nb-btn-d:hover:not(:disabled){background:#fda4af;color:#000;border-color:var(--nb-bd,#d1d5db)}.nb-btn-o:hover:not(:disabled){background:#fdba74;color:#000;border-color:var(--nb-bd,#d1d5db)}}
+.nb-menu{background:var(--nb-card,#fff);color:var(--nb-ink,#052e1e);border:3px solid var(--nb-bd,#d1d5db);border-radius:16px;box-shadow:var(--nb-sh4,4px 4px 0 0 #e5e7eb)}
 .nb-opt{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;font-size:12px;font-weight:600;text-align:start;cursor:pointer}
-.nb-opt-active{background:var(--nb-band-hi,rgba(0,0,0,.08))}
+.nb-opt-active{background:var(--nb-band-hi,rgba(0,0,0,.06))}
 .nb-opt[aria-selected=true]{background:var(--nb-gray,#f3f4f6);font-weight:800}
-.nb-chip{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid var(--nb-bd,#000);border-radius:8px;background:var(--nb-card,#fff);color:var(--nb-accent,#059669)}
-.nb-head{background:var(--nb-band,var(--nb-gray,#f3f4f6));color:var(--nb-band-tx,var(--nb-ink,#052e1e));border:2px solid var(--nb-bd,#000);border-radius:12px}
+.nb-chip{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid var(--nb-bd,#d1d5db);border-radius:8px;background:var(--nb-card,#fff);color:var(--nb-accent,#059669)}
+.nb-head{background:var(--nb-band,var(--nb-gray,#f3f4f6));color:var(--nb-band-tx,var(--nb-ink,#052e1e));border:2px solid var(--nb-line,#e5e7eb);border-radius:12px}
 .nb-head .nb-muted{color:var(--nb-band-mu,var(--nb-muted))}
-.nb-row{content-visibility:auto;contain-intrinsic-size:auto 420px}
+.nb-row{content-visibility:auto;contain-intrinsic-size:auto 460px}
 .nb-row-s{content-visibility:auto;contain-intrinsic-size:auto 280px}
 .nb-sk{background:linear-gradient(90deg,var(--nb-gray) 25%,color-mix(in srgb,var(--nb-gray) 45%,var(--nb-card)) 50%,var(--nb-gray) 75%);background-size:220% 100%;border-radius:8px;animation:nbShimmer 1.5s linear infinite}
 @keyframes nbShimmer{from{background-position:120% 0}to{background-position:-120% 0}}
@@ -54,26 +57,30 @@ const NB_EXTRA_CSS = `
 .nb-float-2{animation:nbFloat 5s ease-in-out .6s infinite}
 @keyframes nbTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
 .nb-twinkle{animation:nbTwinkle 2.2s ease-in-out infinite}
-.nb-swal{background:#fff!important;color:#052e1e!important;border:3px solid #000!important;border-radius:14px!important;box-shadow:4px 4px 0 0 #000!important;font-family:'Poppins',ui-sans-serif,system-ui,sans-serif!important}
-@media (prefers-reduced-motion:reduce){.nb-pop,.nb-sk,.nb-float,.nb-float-2,.nb-twinkle{animation:none}}
+@keyframes nbNow{0%{box-shadow:0 0 0 0 rgba(57,255,136,.65)}100%{box-shadow:0 0 0 9px rgba(57,255,136,0)}}
+.nb-now{animation:nbNow 1.8s ease-out infinite}
+.nb-chips{scrollbar-width:none;-ms-overflow-style:none}
+.nb-chips::-webkit-scrollbar{display:none}
+.nb-swal{background:#fff!important;color:#052e1e!important;border:3px solid #d1d5db!important;border-radius:14px!important;box-shadow:4px 4px 0 0 #e5e7eb!important;font-family:'Poppins',ui-sans-serif,system-ui,sans-serif!important}
+@media (prefers-reduced-motion:reduce){.nb-pop,.nb-sk,.nb-float,.nb-float-2,.nb-twinkle,.nb-now{animation:none}}
 `;
 
 const NB_CSS = `
-.nb{--dx:1;--nb-bg:#ffffff;--nb-pgtx:#052e1e;--nb-pgmu:rgba(5,46,30,.68);--nb-card:#ffffff;--nb-ink:#052e1e;--nb-muted:rgba(5,46,30,.68);--nb-line:#e5e7eb;--nb-line2:#000000;--nb-bd:#000000;--nb-shd:#000000;--nb-gray:#f3f4f6;--nb-accent:#059669;--nb-btn:#39ff88;--nb-btn2:#7dffb0;--nb-on:#022c22;--nb-ring:#059669;--nb-scrim:rgba(0,0,0,.6);--nb-band:#f3f4f6;--nb-band-tx:#052e1e;--nb-band-mu:rgba(5,46,30,.68);--nb-band-hi:rgba(0,0,0,.08);--nb-pat:rgba(5,46,30,.14);
+.nb{--dx:1;--nb-bg:#f4f5f7;--nb-pgtx:#052e1e;--nb-pgmu:rgba(5,46,30,.68);--nb-card:#ffffff;--nb-ink:#052e1e;--nb-muted:rgba(5,46,30,.68);--nb-line:#e5e7eb;--nb-line2:#d1d5db;--nb-bd:#d1d5db;--nb-shd:#e5e7eb;--nb-gray:#f3f4f6;--nb-accent:#059669;--nb-btn:#39ff88;--nb-btn2:#7dffb0;--nb-btn3:#22e676;--nb-on:#052e1e;--nb-bs:#e5e7eb;--nb-bs2:#d5d8de;--nb-bs3:#c4c8d0;--nb-ring:#059669;--nb-scrim:rgba(0,0,0,.6);--nb-band:#f3f4f6;--nb-band-tx:#052e1e;--nb-band-mu:rgba(5,46,30,.68);--nb-band-hi:rgba(0,0,0,.06);--nb-pat:rgba(17,24,39,.08);
 --nb-sh2:calc(var(--dx)*2px) 2px 0 0 var(--nb-shd);--nb-sh3:calc(var(--dx)*3px) 3px 0 0 var(--nb-shd);--nb-sh4:calc(var(--dx)*4px) 4px 0 0 var(--nb-shd);--nb-sh8:calc(var(--dx)*8px) 8px 0 0 var(--nb-shd);
 background:var(--nb-bg);color:var(--nb-pgtx);color-scheme:light;font-family:'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .nb[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
 .nb[dir=rtl]{--dx:-1}
-.nb-dark{--nb-bg:#111113;--nb-pgtx:#f4f4f5;--nb-pgmu:rgba(244,244,245,.72);--nb-card:#1c1c1e;--nb-ink:#ffffff;--nb-muted:rgba(255,255,255,.66);--nb-line:rgba(255,255,255,.16);--nb-line2:rgba(255,255,255,.16);--nb-bd:rgba(255,255,255,.16);--nb-shd:#000000;--nb-gray:#2a2a2e;--nb-accent:#39ff88;--nb-ring:#39ff88;--nb-scrim:rgba(0,0,0,.72);--nb-band:#2a2a2e;--nb-band-tx:#ffffff;--nb-band-mu:rgba(255,255,255,.66);--nb-band-hi:rgba(255,255,255,.1);--nb-pat:rgba(255,255,255,.1);color-scheme:dark}
+.nb-dark{--nb-bg:#111113;--nb-pgtx:#f4f4f5;--nb-pgmu:rgba(244,244,245,.72);--nb-card:#1c1c1e;--nb-ink:#ffffff;--nb-muted:rgba(255,255,255,.66);--nb-line:rgba(255,255,255,.12);--nb-line2:rgba(255,255,255,.16);--nb-bd:rgba(255,255,255,.16);--nb-shd:#000000;--nb-gray:#2a2a2e;--nb-accent:#39ff88;--nb-btn:#39ff88;--nb-btn2:#7dffb0;--nb-btn3:#22e676;--nb-on:#052e1e;--nb-bs:#2a3b32;--nb-bs2:#35493e;--nb-bs3:#415a4c;--nb-ring:#39ff88;--nb-scrim:rgba(0,0,0,.72);--nb-band:#2a2a2e;--nb-band-tx:#ffffff;--nb-band-mu:rgba(255,255,255,.66);--nb-band-hi:rgba(255,255,255,.1);--nb-pat:rgba(255,255,255,.1);color-scheme:dark}
 .nb[lang=ar] *{letter-spacing:0!important}
 .nb button,.nb input,.nb textarea{font-family:inherit}
-:where(.nb) *{scrollbar-width:thin;scrollbar-color:var(--nb-accent) transparent}
-:where(.nb) ::-webkit-scrollbar{width:4px;height:4px;background:transparent}
-:where(.nb) ::-webkit-scrollbar-button{display:none;width:0;height:0}
-:where(.nb) ::-webkit-scrollbar-corner{background:transparent}
+.nb input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.nb input[type=number]::-webkit-inner-spin-button,.nb input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
+:where(.nb) *{scrollbar-width:thin;scrollbar-color:var(--nb-bd) transparent}
+:where(.nb) ::-webkit-scrollbar{width:8px;height:8px;background:transparent}
 :where(.nb) ::-webkit-scrollbar-track{background:transparent}
-:where(.nb) ::-webkit-scrollbar-thumb{background:var(--nb-accent);border-radius:9999px}
-.nb-aside{scrollbar-gutter:stable}
+:where(.nb) ::-webkit-scrollbar-thumb{background:var(--nb-bd);border-radius:9999px}
+:where(.nb) ::-webkit-scrollbar-thumb:hover{background:var(--nb-muted)}
 .nb-gray{background:var(--nb-gray)}
 .nb-muted{color:var(--nb-muted)}
 .nb-pgmu{color:var(--nb-pgmu)}
@@ -87,14 +94,16 @@ background:var(--nb-bg);color:var(--nb-pgtx);color-scheme:light;font-family:'Pop
 .nb-band{background:var(--nb-band);color:var(--nb-band-tx);border-bottom:3px solid var(--nb-bd)}
 .nb-band .nb-muted{color:var(--nb-band-mu)}
 .nb-chip-bad{background:#fb7185;color:#000}
-.nb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-bd);border-radius:12px;box-shadow:var(--nb-sh3);font-weight:700;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease,color .15s ease}
-@media (hover:hover){.nb-btn:hover:not(:disabled){background:var(--nb-gray);color:var(--nb-ink);box-shadow:var(--nb-sh4);transform:translate3d(0,-1px,0)}}
+.nb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--nb-bs);color:var(--nb-ink);border:2px solid var(--nb-bd);border-radius:12px;box-shadow:var(--nb-sh3);font-weight:700;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease,color .15s ease}
+@media (hover:hover){.nb-btn:hover:not(:disabled){background:var(--nb-bs2);color:var(--nb-ink);box-shadow:var(--nb-sh4);transform:translate3d(0,-1px,0)}}
 .nb-btn:active:not(:disabled){transform:translate3d(0,2px,0);box-shadow:none}
+.nb-btn:not(.nb-btn-a):not(.nb-btn-on):not(.nb-btn-d):not(.nb-btn-o):active:not(:disabled){background:var(--nb-bs3);border-color:var(--nb-bs3)}
+.nb-btn-a:active:not(:disabled),.nb-btn-on:active:not(:disabled){background:var(--nb-btn3);border-color:var(--nb-btn3);color:var(--nb-on)}
 .nb-btn:disabled{opacity:.45;cursor:not-allowed}
-.nb-btn-a,.nb-btn-on{background:var(--nb-btn);color:var(--nb-on);border:3px solid #000;box-shadow:var(--nb-sh4)}
-@media (hover:hover){.nb-btn-a:hover:not(:disabled),.nb-btn-on:hover:not(:disabled){background:var(--nb-btn2);color:var(--nb-on)}}
-.nb-tab-on{background:var(--nb-gray);border-color:var(--nb-bd);box-shadow:var(--nb-sh2),inset 0 -3px 0 var(--nb-accent)}
-@media (hover:hover){.nb-btn.nb-tab-on:hover:not(:disabled){background:var(--nb-band-hi);box-shadow:var(--nb-sh3),inset 0 -3px 0 var(--nb-accent)}}
+.nb-btn-a,.nb-btn-on{background:var(--nb-btn);color:var(--nb-on);border:3px solid var(--nb-btn);box-shadow:var(--nb-sh4)}
+@media (hover:hover){.nb-btn-a:hover:not(:disabled),.nb-btn-on:hover:not(:disabled){background:var(--nb-btn2);border-color:var(--nb-btn2);color:var(--nb-on)}}
+.nb-tab-on{background:var(--nb-card);border-color:var(--nb-bd);box-shadow:var(--nb-sh2),inset 0 -3px 0 var(--nb-accent)}
+@media (hover:hover){.nb-btn.nb-tab-on:hover:not(:disabled){background:var(--nb-gray);box-shadow:var(--nb-sh3),inset 0 -3px 0 var(--nb-accent)}}
 .nb-btn:focus-visible,.nb-focus:focus-visible,.nb-navitem:focus-visible{outline:3px solid var(--nb-ring);outline-offset:2px}
 .nb-pgfocus:focus-visible{outline:3px solid var(--nb-pgtx);outline-offset:2px}
 .nb-field{background:var(--nb-card);color:var(--nb-ink);border:2px solid var(--nb-bd);border-radius:12px;box-shadow:var(--nb-sh3);transition:box-shadow .15s ease}
@@ -135,6 +144,7 @@ const MODAL_CSS = `
 .mdl-panel{animation:mdlPopIn 170ms cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity;backface-visibility:hidden}
 .mdl-panel.is-closing{animation:mdlPopOut ${MODAL_MS}ms cubic-bezier(.4,0,1,1) both}
 @media (max-width:639px){.mdl-panel{animation:mdlSheetIn 220ms cubic-bezier(.22,1,.36,1) both}.mdl-panel.is-closing{animation:mdlSheetOut ${MODAL_MS}ms cubic-bezier(.4,0,1,1) both}}
+.mdl-panel,.mdl-panel .rounded-2xl,.mdl-panel .rounded-xl,.mdl-panel .rounded-lg,.mdl-panel .nb-btn,.mdl-panel .nb-field,.mdl-panel .nb-head,.mdl-panel .nb-menu,.mdl-panel .nb-chip{border-radius:0!important}
 @media (prefers-reduced-motion: reduce){.mdl-overlay,.mdl-panel,.nb-in{animation:none!important}}
 `;
 
@@ -143,17 +153,18 @@ html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
 .lenis.lenis-stopped{overflow:clip}
-html[data-acct]{scrollbar-width:thin;scrollbar-color:#059669 transparent}
-html[data-acct][data-acct-dark]{scrollbar-color:#39ff88 transparent}
-html[data-acct]::-webkit-scrollbar{width:5px;height:5px;background:transparent}
-html[data-acct]::-webkit-scrollbar-button{display:none;width:0;height:0}
-html[data-acct]::-webkit-scrollbar-corner{background:transparent}
-html[data-acct]::-webkit-scrollbar-track{background:transparent}
-html[data-acct]::-webkit-scrollbar-thumb{background:#059669;border-radius:9999px}
-html[data-acct][data-acct-dark]::-webkit-scrollbar-thumb{background:#39ff88}
+html[data-acct]{scrollbar-width:auto;scrollbar-color:#9ca3af #f3f4f6}
+html[data-acct][data-acct-dark]{scrollbar-color:#52525b #111113}
+html[data-acct]::-webkit-scrollbar{width:12px;height:12px;background:#f3f4f6}
+html[data-acct]::-webkit-scrollbar-track{background:#f3f4f6}
+html[data-acct]::-webkit-scrollbar-thumb{background:#9ca3af;border-radius:9999px;border:3px solid #f3f4f6}
+html[data-acct]::-webkit-scrollbar-thumb:hover{background:#6b7280}
+html[data-acct][data-acct-dark]::-webkit-scrollbar,html[data-acct][data-acct-dark]::-webkit-scrollbar-track{background:#111113}
+html[data-acct][data-acct-dark]::-webkit-scrollbar-thumb{background:#52525b;border-color:#111113}
+html[data-acct][data-acct-dark]::-webkit-scrollbar-thumb:hover{background:#71717a}
 `;
 
-const PAGE_CSS = `${UI3D_CSS}${LISTING_CSS}${NB_CSS}${MODAL_CSS}`;
+const PAGE_CSS = `${UI3D_CSS}${LISTING_CSS}${NB_CSS}${MODAL_CSS}${NOON_CSS}`;
 const SHARED_CSS = `${NB_EXTRA_CSS}${MODAL_CSS}`;
 
 const injectedStyles = new Set();
@@ -167,6 +178,15 @@ const ensureStyle = (id, css) => {
 };
 
 if (typeof document !== 'undefined' && !document.getElementById('poppins-orders-font')) {
+  const preconnect = (href, cors) => {
+    const l = document.createElement('link');
+    l.rel = 'preconnect';
+    l.href = href;
+    if (cors) l.crossOrigin = 'anonymous';
+    document.head.appendChild(l);
+  };
+  preconnect('https://fonts.googleapis.com');
+  preconnect('https://fonts.gstatic.com', true);
   const font = document.createElement('link');
   font.id = 'poppins-orders-font';
   font.rel = 'stylesheet';
@@ -188,6 +208,13 @@ const enc = (v) => {
 };
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+const storageGet = (key) => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+const storageSet = (key, value) => {
+  try { localStorage.setItem(key, value); } catch { }
+};
 
 let lenisInstance = null;
 let lenisLocks = 0;
@@ -235,7 +262,17 @@ const scrollTopNow = (immediate = false) => {
 };
 
 const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, refetchIntervalInBackground: false, retry: shouldRetry } } });
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      refetchIntervalInBackground: false,
+      retry: shouldRetry,
+    },
+  },
+});
 const LIVE_POLL_MS = 20_000;
 const NOTIF_POLL_MS = 60_000;
 
@@ -252,23 +289,27 @@ const SECTION_META = {
   addresses: ['addresses', 'Addresses', 'addressesSubtitle', 'Manage the places you want your orders delivered to'],
   about: ['aboutTechRestore', 'About Tech-Restore', 'aboutSubtitle', 'Who we are and how to reach us'],
 };
-const NAV_GROUPS = [
-  { id: 'activity', ids: ['orders', 'repairs', 'notifications', 'analytics'] },
-  { id: 'account', ids: ['profile', 'addresses', 'about'] },
-];
-const NAV_ICONS = { orders: FiBox, repairs: FiTool, notifications: FiBell, analytics: FiPieChart, profile: FiUser, addresses: FiMapPin, about: FiCompass };
+const NAV_GROUPS = NOON_NAV_GROUPS;
+const NAV_ICONS = NOON_ICONS;
 const AUTH_KEYS = ['authToken', 'refreshToken', 'id', 'deliveryAddressId'];
 
 const WHATSAPP_HREF = 'https://wa.me/201228172702';
 const WHATSAPP_DISPLAY = '+20 122 817 2702';
 
-const ACCOUNT_TRANSLATIONS = { en: enTranslations.account, ar: arTranslations.account, fr: frTranslations.account };
-const tr = (lang, key, fallback) => ACCOUNT_TRANSLATIONS[lang]?.[key] || ACCOUNT_TRANSLATIONS.en?.[key] || fallback || key;
+const ACCOUNT_TRANSLATIONS = Object.freeze({ en: enTranslations.account, ar: arTranslations.account, fr: frTranslations.account });
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const tr = (lang, key, fallback) => {
+  const primary = hasOwn(ACCOUNT_TRANSLATIONS, lang) ? ACCOUNT_TRANSLATIONS[lang] : null;
+  const base = ACCOUNT_TRANSLATIONS.en;
+  const k = String(key);
+  return (primary && hasOwn(primary, k) && primary[k]) || (base && hasOwn(base, k) && base[k]) || fallback || k;
+};
 const LANGUAGES = [['en', 'English'], ['ar', 'العربية'], ['fr', 'Français']];
 const LANG_OPTIONS = LANGUAGES.map(([value, label]) => ({ value, label }));
-const LANGUAGE_NAMES = Object.fromEntries(LANGUAGES);
+const LANGUAGE_NAMES = Object.freeze(Object.fromEntries(LANGUAGES));
 
 const MAX_ITEMS = 1000;
+const SEARCH_DEBOUNCE_MS = 300;
 const CTRL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/g;
 const BLOCK_CTRL_RE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/g;
 const LIVE_STRIP = /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
@@ -380,11 +421,13 @@ const useAcct = (key, path, token, { list = true, ...opts } = {}) => useQuery({
 let swalPromise;
 const loadSwal = () => (swalPromise ||= import('sweetalert2').then((m) => m.default));
 const toast = async ({ icon = 'success', title, text, timer = 2500 }) => {
-  const Swal = await loadSwal();
-  Swal.fire({
-    toast: true, position: 'top-end', icon, title: escapeHtml(title), text: text == null ? undefined : String(text).slice(0, 200),
-    timer, timerProgressBar: true, showConfirmButton: false, customClass: { popup: 'nb-swal' },
-  });
+  try {
+    const Swal = await loadSwal();
+    Swal.fire({
+      toast: true, position: 'top-end', icon, title: escapeHtml(title), text: text == null ? undefined : String(text).slice(0, 200),
+      timer, timerProgressBar: true, showConfirmButton: false, customClass: { popup: 'nb-swal' },
+    });
+  } catch { }
 };
 
 const IMAGE_FIELDS = ['imageUrl', 'productImageUrl', 'productImage', 'image', 'thumbnailUrl', 'imagePath'];
@@ -472,10 +515,12 @@ const fetchProductImages = (token) => async ({ signal }) => {
   const list = res.data?.content || res.data || EMPTY_LIST;
   const map = {};
   if (!Array.isArray(list)) return map;
+  let n = 0;
   for (const p of list) {
+    if (n >= MAX_ITEMS * 5) break;
     if (!p || p.id == null || !ID_RE.test(String(p.id))) continue;
     const src = toSafeSrc(p.imageUrl);
-    if (src) map[String(p.id)] = src;
+    if (src) { map[String(p.id)] = src; n += 1; }
   }
   return map;
 };
@@ -494,14 +539,6 @@ const addrKey = (v) => {
   return id == null || id === '' ? null : String(id);
 };
 const addressOf = (x) => addrKey(x.deliveryAddress ?? x.deliveryAddressId ?? x.addressId);
-
-const progressOf = (steps, bad) => (status) => {
-  if (bad.has(status)) return -1;
-  const i = steps.indexOf(status);
-  return i < 0 ? 0 : Math.round((i / (steps.length - 1)) * 100);
-};
-const orderProgress = progressOf(ORDER_STEPS, ORDER_BAD);
-const repairProgress = progressOf(REPAIR_STEPS, REPAIR_BAD);
 
 const TILE_TONES = {
   em: '', sky: '!bg-sky-300 !text-black', vi: '!bg-violet-300 !text-black', am: '!bg-amber-300 !text-black', ro: '!bg-rose-400 !text-black', te: '!bg-teal-300 !text-black',
@@ -527,7 +564,7 @@ const PageHead = memo(({ title, subtitle }) => (
 
 const ActionBar = ({ children }) => (children ? <div className="mb-5 flex flex-wrap items-center justify-end gap-3">{children}</div> : null);
 
-const NbDropdown = memo(({ value, onChange, options, ariaLabel, className = '', align = 'start', placeholder }) => {
+const NbDropdown = memo(({ value, onChange, options, ariaLabel, className = '', align = 'start', placeholder, placement = 'down' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [active, setActive] = useState(0);
   const rootRef = useRef(null);
@@ -537,6 +574,7 @@ const NbDropdown = memo(({ value, onChange, options, ariaLabel, className = '', 
   const listId = `${uid}-list`;
   const selectedIdx = options.findIndex((o) => o.value === value);
   const current = options[selectedIdx];
+  const up = placement === 'up';
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -570,7 +608,7 @@ const NbDropdown = memo(({ value, onChange, options, ariaLabel, className = '', 
   };
 
   return (
-    <div ref={rootRef} className={`relative ${isOpen ? 'z-30' : ''} ${className}`}>
+    <div ref={rootRef} className={`relative ${isOpen ? 'z-[290]' : ''} ${className}`}>
       <button
         ref={btnRef} type="button" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={isOpen} aria-controls={listId}
         aria-activedescendant={isOpen ? `${uid}-o${active}` : undefined}
@@ -583,7 +621,8 @@ const NbDropdown = memo(({ value, onChange, options, ariaLabel, className = '', 
       {isOpen && (
         <ul
           ref={listRef} id={listId} role="listbox" aria-label={ariaLabel} tabIndex={-1} data-lenis-prevent
-          className={`nb-menu nb-pop absolute top-full z-30 mt-3 max-h-64 min-w-full overflow-y-auto overscroll-contain py-1 ${align === 'end' ? 'end-0' : 'start-0'}`}
+          style={up ? { transformOrigin: 'bottom' } : undefined}
+          className={`nb-menu nb-pop absolute z-[300] max-h-64 min-w-full overflow-y-auto overscroll-contain py-1 ${up ? 'bottom-full mb-3' : 'top-full mt-3'} ${align === 'end' ? 'end-0' : 'start-0'}`}
         >
           {options.map((o, i) => (
             <li
@@ -640,25 +679,59 @@ const DateField = memo(({ className = '', ...rest }) => (
   </label>
 ));
 
-const Meter = memo(({ pct, bad }) => (
-  <div className="nb-gray nb-bd h-3 overflow-hidden rounded-full border-2">
-    <div
-      className={`h-full w-full origin-left rounded-full transition-transform duration-500 ease-out rtl:origin-right motion-reduce:transition-none ${bad ? 'bg-rose-500' : 'bg-[#39ff88]'}`}
-      style={{ transform: `scaleX(${pct / 100})` }}
-    />
-  </div>
-));
+const Tracker = memo(({ steps, bad, status, t, labels = true }) => {
+  const n = steps.length;
+  const last = n - 1;
+  const idx = Math.max(0, steps.indexOf(status));
+  const finished = status === steps[last];
+  const fillRef = useRef(null);
 
-const ProgressBar = memo(({ progress, label }) => {
-  const bad = progress < 0;
-  const pct = bad ? 100 : progress;
+  useLayoutEffect(() => {
+    const el = fillRef.current;
+    if (!el) return undefined;
+    const v = idx / last;
+    if (reducedMotion()) { gsap.set(el, { scaleX: v }); return undefined; }
+    const tw = gsap.fromTo(el, { scaleX: 0 }, { scaleX: v, duration: 0.7, delay: 0.1, ease: 'power3.out' });
+    return () => { tw.kill(); };
+  }, [idx, last]);
+
+  if (bad.has(status)) {
+    return (
+      <div role="status" className="flex items-center gap-2 rounded-xl border-2 border-rose-400 bg-[color:var(--nb-card)] px-3 py-2">
+        <FiXCircle aria-hidden="true" className="h-4 w-4 flex-none text-rose-500" />
+        <p className="text-xs font-bold text-rose-500">{t(`status_${status}`)}</p>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold">
-        <span className="truncate">{label}</span>
-        {!bad && <span dir="ltr" className="nb-muted tabular-nums">{pct}%</span>}
+      <div className="relative">
+        <div aria-hidden="true" style={{ insetInline: `${50 / n}%` }} className="nb-gray nb-line absolute top-1.5 h-3 overflow-hidden rounded-full border-2">
+          <div ref={fillRef} className="h-full w-full origin-left rounded-full bg-[#39ff88] rtl:origin-right" style={{ transform: 'scaleX(0)' }} />
+        </div>
+        <ol className="relative grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          {steps.map((s, i) => {
+            const done = i < idx || finished;
+            const now = i === idx && !finished;
+            return (
+              <li key={s} aria-current={now ? 'step' : undefined} className="flex min-w-0 flex-col items-center">
+                <span className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${done || now ? 'border-emerald-700 bg-[#39ff88] text-[#022c22]' : 'nb-line bg-[color:var(--nb-card)]'} ${now ? 'nb-now' : ''}`}>
+                  {done ? <FiCheck aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={3.5} /> : now ? <span className="h-2 w-2 rounded-full bg-[#022c22]" /> : null}
+                </span>
+                {labels && (
+                  <span className={`mt-2 hidden w-full truncate px-0.5 text-center text-[11px] sm:block ${now ? 'font-bold' : done ? 'font-semibold' : 'nb-muted font-medium'}`}>
+                    {t(`status_${s}`)}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </div>
-      <Meter pct={pct} bad={bad} />
+      <p className={`nb-muted mt-2 text-[11px] font-semibold ${labels ? 'sm:hidden' : ''}`}>
+        <span dir="ltr" className="tabular-nums">{idx + 1}/{n}</span> · {t(`status_${status}`)}
+      </p>
     </div>
   );
 });
@@ -770,6 +843,9 @@ const EmptyState = memo(({ kind, title, subtitle }) => (
 
 const InfoGlyph = FiInfo;
 
+const PAGE_SIZES = [6, 12, 24];
+const PAGE_SIZE_OPTIONS = PAGE_SIZES.map((n) => ({ value: n, label: String(n) }));
+
 const pageWindow = (cur, total) => {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
   const set = new Set([1, total, cur - 1, cur, cur + 1]);
@@ -781,20 +857,35 @@ const pageWindow = (cur, total) => {
   return out;
 };
 
-const Pagination = memo(({ page, total, onChange, t }) => {
-  if (total <= 1) return null;
+const Pagination = memo(({ page, total, count, size, onChange, onSize, t }) => {
+  if (count <= 0) return null;
+  const from = (page - 1) * size + 1;
+  const to = Math.min(page * size, count);
   return (
-    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-center gap-3 pt-8">
-      <button type="button" className="nb-btn h-10 w-10" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t('prevPage', 'Previous page')}>
-        <FiChevronLeft className="nb-flip h-4 w-4" />
-      </button>
-      {pageWindow(page, total).map((x) => (typeof x === 'number' ? (
-        <button key={x} type="button" onClick={() => onChange(x)} aria-label={`${t('page', 'Page')} ${x}`} aria-current={x === page ? 'page' : undefined}
-          className={`nb-btn h-10 min-w-[2.5rem] px-2 text-sm tabular-nums ${x === page ? 'nb-tab-on' : ''}`}>{x}</button>
-      ) : <span key={x} aria-hidden="true" className="nb-pgmu px-1 font-bold">…</span>))}
-      <button type="button" className="nb-btn h-10 w-10" disabled={page >= total} onClick={() => onChange(page + 1)} aria-label={t('nextPage', 'Next page')}>
-        <FiChevronRight className="nb-flip h-4 w-4" />
-      </button>
+    <nav aria-label="Pagination" className="relative z-20 grid items-center gap-4 pt-8 sm:grid-cols-[1fr_auto_1fr]">
+      <p dir="ltr" className="nb-pgmu order-2 text-center text-xs font-semibold tabular-nums sm:order-1 sm:text-start rtl:sm:text-end">{from}–{to} / {count}</p>
+      <div className="order-1 flex flex-wrap items-center justify-center gap-2 sm:order-2">
+        <button type="button" className="nb-btn hidden h-10 w-10 sm:inline-flex" disabled={page <= 1} onClick={() => onChange(1)} aria-label={t('firstPage', 'First page')}>
+          <FiChevronsLeft className="nb-flip h-4 w-4" />
+        </button>
+        <button type="button" className="nb-btn h-10 w-10" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t('prevPage', 'Previous page')}>
+          <FiChevronLeft className="nb-flip h-4 w-4" />
+        </button>
+        {pageWindow(page, total).map((x) => (typeof x === 'number' ? (
+          <button key={x} type="button" onClick={() => onChange(x)} aria-label={`${t('page', 'Page')} ${x}`} aria-current={x === page ? 'page' : undefined}
+            className={`nb-btn h-10 min-w-[2.5rem] px-2 text-sm tabular-nums ${x === page ? 'nb-btn-a' : ''}`}>{x}</button>
+        ) : <span key={x} aria-hidden="true" className="nb-pgmu px-1 font-bold">…</span>))}
+        <button type="button" className="nb-btn h-10 w-10" disabled={page >= total} onClick={() => onChange(page + 1)} aria-label={t('nextPage', 'Next page')}>
+          <FiChevronRight className="nb-flip h-4 w-4" />
+        </button>
+        <button type="button" className="nb-btn hidden h-10 w-10 sm:inline-flex" disabled={page >= total} onClick={() => onChange(total)} aria-label={t('lastPage', 'Last page')}>
+          <FiChevronsRight className="nb-flip h-4 w-4" />
+        </button>
+      </div>
+      <div className="order-3 flex items-center justify-center gap-2.5 sm:justify-end">
+        <span className="nb-pgmu text-xs font-semibold">{t('perPage', 'Per page')}</span>
+        <NbDropdown value={size} onChange={onSize} options={PAGE_SIZE_OPTIONS} ariaLabel={t('perPage', 'Per page')} className="w-24" placement="up" />
+      </div>
     </nav>
   );
 });
@@ -806,16 +897,21 @@ const TONES = {
   order: { DELIVERED: 'good', CANCELLED: 'bad', CONFIRMED: 'info', SHIPPED: 'violet', PROCESSING: 'teal', FINISHPROCESSING: 'teal' },
   repair: { DEVICE_DELIVERED: 'good', CANCELLED: 'bad', FAILED: 'bad', QUOTE_REJECTED: 'bad', QUOTE_APPROVED: 'good', QUOTE_SENT: 'violet', REPAIRING: 'teal', REPAIR_COMPLETED: 'teal', DEVICE_COLLECTED: 'info' },
 };
+const toneDot = (type, status) => {
+  const map = TONES[type] || TONES.order;
+  const tone = hasOwn(map, status) ? map[status] : 'warn';
+  return DOT_TONES[tone] || DOT_TONES.warn;
+};
 const StatusLabel = memo(({ status, type = 'order', t }) => (
   <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border-2 border-[color:var(--nb-bd)] bg-[color:var(--nb-card)] px-2.5 py-1 text-[11px] font-bold text-[color:var(--nb-ink)]">
-    <span aria-hidden="true" className={`h-2 w-2 rounded-full ring-1 ring-black/40 ${DOT_TONES[TONES[type][status]] || DOT_TONES.warn}`} />
+    <span aria-hidden="true" className={`h-2 w-2 rounded-full ring-1 ring-black/40 ${toneDot(type, status)}`} />
     {t(`status_${status}`)}
   </span>
 ));
 
 const SKELETON_ROWS = [0, 1, 2, 3];
 const SkeletonList = () => (
-  <div className="grid grid-cols-1 gap-6 md:grid-cols-2" aria-busy="true" role="status" aria-label="Loading">
+  <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3" aria-busy="true" role="status" aria-label="Loading">
     {SKELETON_ROWS.map((i) => <div key={i} className="nb-sk nb-card h-64 !rounded-2xl" />)}
   </div>
 );
@@ -866,7 +962,7 @@ const ItemThumb = memo(({ src, name, ratio = 'aspect-square' }) => {
           {!loaded && <div aria-hidden="true" className="nb-sk absolute inset-0 !rounded-none" />}
           <img
             ref={imgRef} src={src} alt={name || ''} width={400} height={300}
-            loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer" draggable={false}
+            loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer" crossOrigin="anonymous" draggable={false}
             onLoad={handleLoad} onError={handleError}
             className={`absolute inset-0 h-full w-full bg-white object-contain p-1.5 transition-opacity duration-300 motion-reduce:transition-none ${loaded ? 'opacity-100' : 'opacity-0'}`}
           />
@@ -885,7 +981,7 @@ const ItemThumbButton = memo(({ item, onPreview, className = '', children }) => 
   return (
     <button
       type="button" onClick={open} aria-label={`Preview image: ${item.productName || ''}`}
-      className={`nb-focus nb-bd relative flex-shrink-0 cursor-zoom-in overflow-hidden rounded-xl border-2 bg-white ${className}`}
+      className={`nb-focus nb-line relative flex-shrink-0 cursor-zoom-in overflow-hidden rounded-xl border-2 bg-white ${className}`}
     >
       <ItemThumb src={item._img} name={item.productName} />
       {children}
@@ -893,8 +989,7 @@ const ItemThumbButton = memo(({ item, onPreview, className = '', children }) => 
   );
 });
 
-const CARDS_PER_PAGE = 6;
-const CARDS_GRID_CLS = 'grid grid-cols-1 items-stretch gap-6 md:grid-cols-2';
+const CARDS_GRID_CLS = 'grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 xl:grid-cols-3';
 const PREVIEW_ITEMS = 2;
 
 const SORTERS = {
@@ -904,30 +999,31 @@ const SORTERS = {
   price_asc: (a, b) => a._price - b._price,
 };
 
-const useListView = (items, { ipp = 6 } = {}) => {
+const useListView = (items) => {
   const [status, setStatus] = useState('');
   const [date, setDate] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
+  const [size, setSizeState] = useState(PAGE_SIZES[0]);
   const term = useDeferredValue(search).trim().toLowerCase();
 
   const filtered = useMemo(() => {
     const list = items.filter((x) => (!status || x.status === status) && (!date || x._day === date) && (!term || x._q.includes(term)));
-    return list.sort(SORTERS[sort] || SORTERS.newest);
+    return list.sort(hasOwn(SORTERS, sort) ? SORTERS[sort] : SORTERS.newest);
   }, [items, status, date, term, sort]);
 
-  useEffect(() => { setPage(1); }, [status, date, term, sort]);
-  const total = Math.max(1, Math.ceil(filtered.length / ipp));
+  useEffect(() => { setPage(1); }, [status, date, term, sort, size]);
+  const total = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, total);
-  const pageItems = useMemo(() => filtered.slice((current - 1) * ipp, current * ipp), [filtered, current, ipp]);
+  const pageItems = useMemo(() => filtered.slice((current - 1) * size, current * size), [filtered, current, size]);
   const active = !!(status || date || search || sort !== 'newest');
   const reset = useCallback(() => { setStatus(''); setDate(''); setSearch(''); setSort('newest'); }, []);
   const changePage = useCallback((p) => {
     setPage(p);
     scrollTopNow(false);
   }, []);
-  return { status, setStatus, date, setDate, search, setSearch, sort, setSort, page: current, setPage: changePage, total, filtered, pageItems, active, reset };
+  return { status, setStatus, date, setDate, search, setSearch, sort, setSort, page: current, setPage: changePage, size, setSize: setSizeState, total, filtered, pageItems, active, reset };
 };
 
 const FilterBar = memo(({ view, statuses, t }) => {
@@ -937,14 +1033,35 @@ const FilterBar = memo(({ view, statuses, t }) => {
     { value: 'newest', label: t('newestFirst') }, { value: 'oldest', label: t('oldestFirst') },
     { value: 'price_desc', label: t('highestPrice') }, { value: 'price_asc', label: t('lowestPrice') },
   ], [t]);
-  const onSearch = (e) => setSearch(e.target.value.replace(LIVE_STRIP, '').replace(/^\s+/, ''));
+
+  const [text, setText] = useState(search);
+  const committed = useRef(search);
+  useEffect(() => {
+    if (search !== committed.current) { committed.current = search; setText(search); }
+  }, [search]);
+  useEffect(() => {
+    if (text === committed.current) return undefined;
+    const id = setTimeout(() => {
+      committed.current = text;
+      setSearch(text);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [text, setSearch]);
+  const onSearch = (e) => setText(e.target.value.replace(LIVE_STRIP, '').replace(/^\s+/, ''));
+  const clearSearch = () => { committed.current = ''; setText(''); setSearch(''); };
+
   return (
-    <div className="nb-card mb-6 flex flex-col gap-3 p-3 sm:p-4">
+    <div className="nb-card relative z-10 mb-6 flex flex-col gap-3 p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="nb-field flex h-10 min-w-[150px] flex-1 items-center gap-2 px-3">
           <FiSearch aria-hidden="true" className="nb-ic h-4 w-4 flex-shrink-0" />
-          <input type="search" value={search} maxLength={60} autoComplete="off" spellCheck={false} onChange={onSearch} placeholder={t('search')} aria-label={t('search')}
-            className="min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:opacity-70 sm:text-sm" />
+          <input type="search" value={text} maxLength={60} autoComplete="off" spellCheck={false} onChange={onSearch} placeholder={t('search')} aria-label={t('search')}
+            className="min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:opacity-70 sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden" />
+          {text && (
+            <button type="button" onClick={clearSearch} aria-label={t('clear')} className="nb-focus nb-gray flex h-6 w-6 flex-none cursor-pointer items-center justify-center rounded-full">
+              <FiX aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
         <NbDropdown value={status} onChange={setStatus} options={statusOptions} ariaLabel={t('allStatuses')} className="w-full sm:w-48" />
         <NbDropdown value={sort} onChange={setSort} options={sortOptions} ariaLabel={t('sortBy')} className="w-full sm:w-48" />
@@ -985,28 +1102,28 @@ const OrderCard = memo(({ order, t, index, onDetails, onCancel, onPreview }) => 
       </div>
 
       <div className="flex flex-1 flex-col gap-4 px-1 pb-1">
+        <Tracker steps={ORDER_STEPS} bad={ORDER_BAD} status={order.status} t={t} labels={false} />
+
         {shown.length === 0 ? (
-          <div className="flex items-center gap-3">
+          <div className="nb-line flex items-center gap-3 border-t-2 pt-4">
             <IconTile Icon={FiBox} tone="am" className="h-16 w-16 !rounded-xl" iconClassName="h-7 w-7" />
             <p className="nb-muted text-sm font-semibold">{t('noItems', 'No items')}</p>
           </div>
         ) : (
-          <ul className="space-y-3">
+          <ul className="nb-line divide-y-2 divide-[color:var(--nb-line)] border-t-2">
             {shown.map((it, i) => (
-              <li key={it.id ?? i} className="flex items-center gap-3">
-                <ItemThumbButton item={it} onPreview={onPreview} className="w-16" />
+              <li key={it.id ?? i} className="flex items-center gap-3 py-3">
+                <ItemThumbButton item={it} onPreview={onPreview} className="w-20" />
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 text-sm font-bold leading-snug">{it.productName || '—'}</p>
                   <p className="nb-muted truncate text-xs font-medium">{it.shopName || '—'}</p>
-                  <p dir="ltr" className="nb-muted text-xs font-medium rtl:text-end">{it.quantity} × EGP {Number(it.priceAtCheckout || 0).toFixed(2)}</p>
+                  <p dir="ltr" className="nb-muted mt-0.5 text-xs font-medium rtl:text-end">{it.quantity} × EGP {Number(it.priceAtCheckout || 0).toFixed(2)}</p>
                 </div>
               </li>
             ))}
           </ul>
         )}
-        {extra > 0 && <p dir="ltr" className="nb-muted text-xs font-semibold rtl:text-end">+{extra} {t('items', 'items')}</p>}
-
-        <ProgressBar progress={orderProgress(order.status)} label={t(`status_${order.status}`)} />
+        {extra > 0 && <p dir="ltr" className="nb-muted -mt-2 text-xs font-semibold rtl:text-end">+{extra} {t('items', 'items')}</p>}
 
         <div className="nb-line mt-auto flex flex-wrap items-center justify-between gap-3 border-t-2 pt-4">
           <p className="nb-muted text-xs font-medium"><span dir="ltr">{count}</span> {t('items', 'items')}</p>
@@ -1035,7 +1152,7 @@ const RepairCard = memo(({ req, t, index, awaitingPayment, onDetails, onEdit, on
         </div>
         <StatusLabel status={req.status} type="repair" t={t} />
       </div>
-      <ProgressBar progress={repairProgress(req.status)} label={t(`status_${req.status}`)} />
+      <Tracker steps={REPAIR_STEPS} bad={REPAIR_BAD} status={req.status} t={t} labels={false} />
       {awaitingPayment && <p className="flex items-center gap-1.5 text-xs font-bold text-amber-600"><FiClock className="h-3.5 w-3.5" /> Awaiting payment</p>}
       {!isEmpty(req.description) && <p className="line-clamp-2 break-words text-xs leading-relaxed opacity-90">{req.description}</p>}
       {hasPrice && <Price value={req.price} />}
@@ -1052,7 +1169,7 @@ const RepairCard = memo(({ req, t, index, awaitingPayment, onDetails, onEdit, on
 });
 
 const OrdersTab = memo(({ orders, onDetails, onCancel, onPreview, t }) => {
-  const view = useListView(orders, { ipp: CARDS_PER_PAGE });
+  const view = useListView(orders);
   return (
     <>
       <FilterBar view={view} statuses={ORDER_STATUSES} t={t} />
@@ -1063,7 +1180,7 @@ const OrdersTab = memo(({ orders, onDetails, onCancel, onPreview, t }) => {
           <div className={CARDS_GRID_CLS}>
             {view.pageItems.map((o, i) => <OrderCard key={o.id} order={o} index={i} t={t} onDetails={onDetails} onCancel={onCancel} onPreview={onPreview} />)}
           </div>
-          <Pagination page={view.page} total={view.total} onChange={view.setPage} t={t} />
+          <Pagination page={view.page} total={view.total} count={view.filtered.length} size={view.size} onChange={view.setPage} onSize={view.setSize} t={t} />
         </>
       )}
     </>
@@ -1071,7 +1188,7 @@ const OrdersTab = memo(({ orders, onDetails, onCancel, onPreview, t }) => {
 });
 
 const RepairsTab = memo(({ repairs, payingId, onDetails, onEdit, onAccept, onConfirm, onCancel, onPay, t }) => {
-  const view = useListView(repairs, { ipp: CARDS_PER_PAGE });
+  const view = useListView(repairs);
   return (
     <>
       <FilterBar view={view} statuses={REPAIR_STATUSES} t={t} />
@@ -1085,7 +1202,7 @@ const RepairsTab = memo(({ repairs, payingId, onDetails, onEdit, onAccept, onCon
                 onDetails={onDetails} onEdit={onEdit} onAccept={onAccept} onConfirm={onConfirm} onCancel={onCancel} onPay={onPay} />
             ))}
           </div>
-          <Pagination page={view.page} total={view.total} onChange={view.setPage} t={t} />
+          <Pagination page={view.page} total={view.total} count={view.filtered.length} size={view.size} onChange={view.setPage} onSize={view.setSize} t={t} />
         </>
       )}
     </>
@@ -1130,19 +1247,19 @@ const ModalFrame = ({ onClose, size = 'sm:max-w-lg', label, role = 'dialog', bac
     <div data-lenis-prevent className="fixed inset-0 z-[1000] flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div className={`mdl-overlay ${closing ? 'is-closing' : ''} absolute inset-0 bg-[color:var(--nb-scrim)]`} onClick={backdropClose ? close : undefined} aria-hidden="true" />
       <div ref={panelRef} tabIndex={-1} role={role} aria-modal="true" aria-label={label}
-        className={`nb-card nb-big mdl-panel ${closing ? 'is-closing' : ''} relative flex max-h-[92vh] w-full flex-col overflow-hidden !rounded-b-none outline-none sm:!rounded-2xl ${size}`}>
+        className={`nb-card nb-big mdl-panel ${closing ? 'is-closing' : ''} relative flex max-h-[92vh] w-full flex-col overflow-hidden !rounded-none outline-none ${size}`}>
         {typeof children === 'function' ? children(close) : children}
       </div>
     </div>
   );
 };
 
-const Sheet = ({ onClose, icon: Icon, title, subtitle, size, footer, backdropClose, closeRef, children }) => (
+const Sheet = ({ onClose, icon: Icon, art, title, subtitle, size, footer, backdropClose, closeRef, children }) => (
   <ModalFrame onClose={onClose} size={size} label={title} backdropClose={backdropClose} closeRef={closeRef}>
     {(close) => (
       <>
         <header className="nb-band flex flex-shrink-0 items-center gap-3 px-4 py-3.5 sm:px-5">
-          <IconTile Icon={Icon} className="h-10 w-10 !rounded-xl" iconClassName="h-5 w-5" />
+          {art ? <NoonArt name={art} className="h-11 w-11 flex-shrink-0" /> : <IconTile Icon={Icon} className="h-10 w-10 !rounded-xl" iconClassName="h-5 w-5" />}
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-bold">{title}</h2>
             {subtitle && <p className="nb-muted mt-0.5 truncate text-[11px] font-semibold">{subtitle}</p>}
@@ -1162,10 +1279,10 @@ const Sheet = ({ onClose, icon: Icon, title, subtitle, size, footer, backdropClo
   </ModalFrame>
 );
 
-const Section = memo(({ icon, tone, title, right, children }) => (
+const Section = memo(({ icon, art, tone, title, right, children }) => (
   <section className="nb-gray nb-line rounded-2xl border-2 p-3.5">
     <h3 className="mb-3 flex items-center gap-2.5 text-xs font-bold">
-      <IconTile Icon={icon} tone={tone} className="h-7 w-7" iconClassName="h-3.5 w-3.5" />
+      {art ? <NoonArt name={art} className="h-8 w-8 flex-shrink-0" /> : <IconTile Icon={icon} tone={tone} className="h-7 w-7" iconClassName="h-3.5 w-3.5" />}
       <span className="min-w-0 flex-1 truncate">{title}</span>
       {right}
     </h3>
@@ -1245,30 +1362,24 @@ const ProfileTab = memo(({ profile, form, setForm, active, onSave, onDelete, lan
   };
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={submit} noValidate className="space-y-6">
-        <section className="nb-panel p-5 sm:p-8">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold sm:text-xl">{t('contactInfo', 'Contact information')}</h2>
+    <div className="space-y-4">
+      <form onSubmit={submit} noValidate>
+        <section className="nb-panel p-4 sm:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-bold">{t('personalInfo', 'Personal information')}</h2>
             <span className={`nb-gray nb-bd inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-bold ${active ? 'text-emerald-600' : 'text-rose-500'}`}>
               {active ? <FiCheckCircle aria-hidden="true" className="h-3.5 w-3.5" /> : <FiXCircle aria-hidden="true" className="h-3.5 w-3.5" />}
               {active ? t('active') : t('inactive')}
             </span>
           </div>
-          <div className="grid gap-6 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ProfileField label={t('firstName')} autoComplete="given-name" required value={form.first_name} onChange={upd('first_name')} error={errors.first_name} maxLength={FIELD_MAX.first_name} />
+            <ProfileField label={t('lastName')} autoComplete="family-name" required value={form.last_name} onChange={upd('last_name')} error={errors.last_name} maxLength={FIELD_MAX.last_name} />
             <ProfileField label={t('email', 'Email')} type="email" value={profile?.email || ''} readOnly autoComplete="email" dir="ltr" />
             <ProfileField label={t('phoneNumber')} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" required value={form.phone} onChange={upd('phone')}
               error={errors.phone} hint={t('phoneHint', 'Used for delivery and repair updates')} placeholder="+201001234567" maxLength={FIELD_MAX.phone} />
           </div>
-        </section>
-
-        <section className="nb-panel p-5 sm:p-8">
-          <h2 className="mb-6 text-lg font-bold sm:text-xl">{t('personalInfo', 'Personal information')}</h2>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <ProfileField label={t('firstName')} autoComplete="given-name" required value={form.first_name} onChange={upd('first_name')} error={errors.first_name} maxLength={FIELD_MAX.first_name} />
-            <ProfileField label={t('lastName')} autoComplete="family-name" required value={form.last_name} onChange={upd('last_name')} error={errors.last_name} maxLength={FIELD_MAX.last_name} />
-          </div>
-          <div className="mt-8 flex justify-end">
+          <div className="mt-6 flex justify-end">
             <Btn type="submit" disabled={!dirty || saving} aria-busy={saving} className="min-h-11 w-full px-8 py-2.5 text-sm sm:w-auto">
               {saving ? t('saving', 'Saving…') : <><FiCheck className="h-4 w-4" /> {t('saveChanges')}</>}
             </Btn>
@@ -1276,12 +1387,12 @@ const ProfileTab = memo(({ profile, form, setForm, active, onSave, onDelete, lan
         </section>
       </form>
 
-      <section className="nb-panel flex flex-col gap-3 p-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-6">
+      <section className="nb-panel flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-6">
         <p className="flex items-center gap-2 text-sm font-bold"><FiGlobe aria-hidden="true" className="nb-ic h-4 w-4" /> {t('language')}</p>
         <NbDropdown value={language} onChange={onChangeLanguage} options={LANG_OPTIONS} ariaLabel={t('selectLanguage')} align="end" className="w-full sm:w-52" />
       </section>
 
-      <section className="nb-panel !border-rose-500 p-5 sm:p-6">
+      <section className="nb-panel !border-rose-500 p-4 sm:p-6">
         <h3 className="flex items-center gap-2 text-sm font-bold text-rose-500"><FiTrash2 aria-hidden="true" className="h-4 w-4" /> {t('dangerZone')}</h3>
         <p className="nb-muted mb-3 mt-1 text-xs font-medium">{t('dangerZoneHint')}</p>
         <Btn tone="danger" onClick={onDelete} className="min-h-11 w-full px-4 py-2 text-xs sm:min-h-0 sm:w-auto"><FiTrash2 className="h-3.5 w-3.5" /> {t('deleteAccount')}</Btn>
@@ -1414,23 +1525,23 @@ const AddressesTab = memo(({ addresses, inUseIds, onCreate, onUpdate, onDelete, 
   );
 });
 
-const NOTIF_PER_PAGE = 6;
-
 const NotificationsTab = memo(({ items, onDelete, t }) => {
   const [page, setPage] = useState(1);
-  const total = Math.max(1, Math.ceil(items.length / NOTIF_PER_PAGE));
+  const [size, setSizeState] = useState(PAGE_SIZES[0]);
+  const total = Math.max(1, Math.ceil(items.length / size));
   const current = Math.min(page, total);
-  const pageItems = useMemo(() => items.slice((current - 1) * NOTIF_PER_PAGE, current * NOTIF_PER_PAGE).map((n) => ({
+  const pageItems = useMemo(() => items.slice((current - 1) * size, current * size).map((n) => ({
     id: n.id,
     read: !!n.read,
     createdAt: n.createdAt,
     title: cleanText(n.title || n.subject, 120) || 'Notification',
     body: cleanBlock(n.message || n.body, 500),
-  })), [items, current]);
+  })), [items, current, size]);
   const changePage = useCallback((p) => {
     setPage(p);
     scrollTopNow(false);
   }, []);
+  const changeSize = useCallback((v) => { setSizeState(v); setPage(1); }, []);
 
   return (
     <>
@@ -1443,7 +1554,7 @@ const NotificationsTab = memo(({ items, onDelete, t }) => {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-bold">
                     <span className="truncate">{n.title}</span>
-                    {!n.read && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full border-2 border-black bg-[#39ff88]" aria-label="Unread" />}
+                    {!n.read && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full border-2 border-emerald-700 bg-[#39ff88]" aria-label="Unread" />}
                   </p>
                   {!isEmpty(n.body) && <p className="mt-1 whitespace-pre-line break-words text-xs leading-relaxed opacity-90">{n.body}</p>}
                   {!isEmpty(n.createdAt) && <p className="nb-muted mt-1.5 flex items-center gap-1 text-[10px] font-semibold"><FiClock className="h-3 w-3" />{fmtFull(n.createdAt)}</p>}
@@ -1452,7 +1563,7 @@ const NotificationsTab = memo(({ items, onDelete, t }) => {
               </li>
             ))}
           </ul>
-          <Pagination page={current} total={total} onChange={changePage} t={t} />
+          <Pagination page={current} total={total} count={items.length} size={size} onChange={changePage} onSize={changeSize} t={t} />
         </>
       )}
     </>
@@ -1506,9 +1617,9 @@ const Legend = memo(({ data }) => {
 });
 
 const countBy = (list, label) => {
-  const m = {};
-  list.forEach((x) => { m[x.status] = (m[x.status] || 0) + 1; });
-  return Object.entries(m).map(([k, value], i) => ({ label: label(k), value, color: STATUS_COLORS[k] || FALLBACK_COLORS[i % FALLBACK_COLORS.length] }));
+  const m = new Map();
+  list.forEach((x) => { m.set(x.status, (m.get(x.status) || 0) + 1); });
+  return Array.from(m, ([k, value], i) => ({ label: label(k), value, color: (hasOwn(STATUS_COLORS, k) && STATUS_COLORS[k]) || FALLBACK_COLORS[i % FALLBACK_COLORS.length] }));
 };
 
 const STAT_PATTERNS = ['nb-pat-dots', 'nb-pat-grid', 'nb-pat-diag', 'nb-pat-rings'];
@@ -1575,7 +1686,7 @@ const AnalyticsTab = memo(({ orders, repairs, addresses, darkMode, t }) => {
                       <span className="font-bold">{label}</span>
                       <span dir="ltr" className="nb-muted font-semibold">{value}/{total} · {pct}%</span>
                     </div>
-                    <div className="nb-gray nb-bd h-3 overflow-hidden rounded-full border-2">
+                    <div className="nb-gray nb-line h-3 overflow-hidden rounded-full border-2">
                       <div className={`h-full w-full origin-left rounded-full transition-transform duration-500 rtl:origin-right motion-reduce:transition-none ${color}`} style={{ transform: `scaleX(${pct / 100})` }} />
                     </div>
                   </div>
@@ -1599,7 +1710,7 @@ const AboutTab = memo(({ darkMode, t }) => {
   return (
     <div className="space-y-6">
       <section className="nb-panel flex flex-col items-center gap-4 p-5 sm:flex-row sm:p-6">
-        <div className="nb-gray nb-bd h-32 w-32 flex-shrink-0 rounded-2xl border-2 p-2">
+        <div className="nb-gray nb-line h-32 w-32 flex-shrink-0 rounded-2xl border-2 p-2">
           <Suspense fallback={<div className="nb-sk h-full w-full !rounded-xl" />}>
             <IsoIllustration type="shop_store" tone="emerald" darkMode={darkMode} onGreen={false} className="h-28 w-28" />
           </Suspense>
@@ -1637,10 +1748,10 @@ const AboutTab = memo(({ darkMode, t }) => {
 });
 
 const ItemPreview = memo(({ item, onClose, t }) => (
-  <Sheet onClose={onClose} icon={FiBox} size="sm:max-w-lg" title={item.productName || '—'}
+  <Sheet onClose={onClose} icon={FiBox} art="items" size="sm:max-w-lg" title={item.productName || '—'}
     subtitle={`${item.quantity ?? 1} × EGP ${Number(item.priceAtCheckout || 0).toFixed(2)}`}
     footer={(close) => <div className="flex justify-end"><Btn tone="soft" onClick={close} className="px-6 py-2 text-sm">{t('close')}</Btn></div>}>
-    <div className="nb-bd overflow-hidden rounded-2xl border-2">
+    <div className="nb-line overflow-hidden rounded-2xl border-2">
       <ItemThumb src={item._img} name={item.productName} ratio="aspect-[4/3]" />
     </div>
   </Sheet>
@@ -1649,23 +1760,23 @@ const ItemPreview = memo(({ item, onClose, t }) => (
 const OrderModal = memo(({ order, onClose, onPreview, t }) => {
   const items = order.orderItems || EMPTY_LIST;
   return (
-    <Sheet onClose={onClose} icon={FiBox} size="sm:max-w-2xl"
+    <Sheet onClose={onClose} icon={FiBox} art="orders" size="sm:max-w-2xl"
       title={`ORD #${String(order.id).slice(0, 8).toUpperCase()}`}
       subtitle={!isEmpty(order.createdAt) ? fmtFull(order.createdAt) : undefined}
       footer={(close) => <div className="flex justify-end"><Btn tone="soft" onClick={close} className="px-6 py-2 text-sm">{t('close')}</Btn></div>}>
       <div className="space-y-4">
-        <Section icon={FiTruck} tone="sky" title={t('status')} right={<StatusLabel status={order.status} t={t} />}>
-          <ProgressBar progress={orderProgress(order.status)} label={t(`status_${order.status}`)} />
+        <Section icon={FiTruck} art="status" tone="sky" title={t('status')} right={<StatusLabel status={order.status} t={t} />}>
+          <Tracker steps={ORDER_STEPS} bad={ORDER_BAD} status={order.status} t={t} />
         </Section>
 
-        <Section icon={FiInfo} tone="vi" title="Order info">
+        <Section icon={FiInfo} art="info" tone="vi" title="Order info">
           <div className="grid grid-cols-2 gap-2">
             {!isEmpty(order.createdAt) && <Stat surface="plain" label={t('orderDate')} value={fmtFull(order.createdAt)} />}
             {!isEmpty(order.paymentMethod) && <Stat surface="plain" label={t('paymentMethod')} value={String(order.paymentMethod).replace('_', ' ')} />}
           </div>
         </Section>
 
-        <Section icon={FiBox} tone="am" title={t('orderItems')}>
+        <Section icon={FiBox} art="items" tone="am" title={t('orderItems')}>
           <ul className="nb-line divide-y-2 divide-[color:var(--nb-line)] overflow-hidden rounded-xl border-2 bg-[color:var(--nb-card)]">
             {items.length === 0 ? <li className="nb-muted p-8 text-center text-sm">{t('noItems')}</li> : items.map((it, i) => (
               <li key={it.id ?? i} className="flex items-center gap-3 p-3">
@@ -1689,22 +1800,22 @@ const OrderModal = memo(({ order, onClose, onPreview, t }) => {
 });
 
 const RepairModal = memo(({ repair, onClose, t }) => (
-  <Sheet onClose={onClose} icon={FiTool} title={`REQ #${String(repair.id).slice(0, 8).toUpperCase()}`} subtitle={repair.shopName || undefined}
+  <Sheet onClose={onClose} icon={FiTool} art="repairs" title={`REQ #${String(repair.id).slice(0, 8).toUpperCase()}`} subtitle={repair.shopName || undefined}
     footer={(close) => <div className="flex justify-end"><Btn tone="soft" onClick={close} className="px-6 py-2 text-sm">{t('close')}</Btn></div>}>
     <div className="space-y-4">
-      <Section icon={FiTruck} tone="sky" title={t('status')} right={<StatusLabel status={repair.status} type="repair" t={t} />}>
-        <ProgressBar progress={repairProgress(repair.status)} label={t(`status_${repair.status}`)} />
+      <Section icon={FiTruck} art="status" tone="sky" title={t('status')} right={<StatusLabel status={repair.status} type="repair" t={t} />}>
+        <Tracker steps={REPAIR_STEPS} bad={REPAIR_BAD} status={repair.status} t={t} />
       </Section>
-      <Section icon={FiShoppingBag} tone="em" title={t('shop')}>
+      <Section icon={FiShoppingBag} art="shop" tone="em" title={t('shop')}>
         <Stat surface="plain" label={t('shop')} value={repair.shopName || '—'} />
       </Section>
       {!isEmpty(repair.description) && (
-        <Section icon={FiEdit2} tone="am" title="Reported problem">
+        <Section icon={FiEdit2} art="problem" tone="am" title="Reported problem">
           <p className="whitespace-pre-line break-words text-sm leading-relaxed">{repair.description}</p>
         </Section>
       )}
       {!isEmpty(repair.price) && (
-        <Section icon={FiDollarSign} tone="vi" title={t('price', 'Price')}>
+        <Section icon={FiDollarSign} art="price" tone="vi" title={t('price', 'Price')}>
           <Price value={repair.price} />
         </Section>
       )}
@@ -1861,7 +1972,7 @@ const NavItem = memo(({ tab, active, onSelect, onWarm }) => {
   const select = useCallback(() => onSelect(tab.id), [onSelect, tab.id]);
   return (
     <button type="button" onClick={select} onPointerEnter={warm} onFocus={warm} aria-current={active ? 'page' : undefined} className="nb-navitem">
-      <span aria-hidden="true" className="nb-chip h-9 w-9 !rounded-lg"><tab.icon className="h-[18px] w-[18px]" /></span>
+      <NoonArt name={tab.id} className="h-8 w-8 flex-shrink-0" />
       <span className="min-w-0 flex-1 truncate">{tab.label}</span>
       {!!tab.badge && <span dir="ltr" className="rounded-full border-2 border-[color:var(--nb-bd)] bg-[color:var(--nb-card)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[color:var(--nb-ink)]">{tab.badge}</span>}
     </button>
@@ -1873,28 +1984,11 @@ const PillTab = memo(({ tab, active, onSelect, onWarm }) => {
   const select = useCallback(() => onSelect(tab.id), [onSelect, tab.id]);
   return (
     <button type="button" onClick={select} onPointerEnter={warm} onFocus={warm} aria-current={active ? 'page' : undefined}
-      className={`nb-btn flex-shrink-0 whitespace-nowrap !rounded-full px-3.5 py-2 text-xs ${active ? 'nb-tab-on' : ''}`}>
-      <tab.icon aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${active ? 'nb-ic' : ''}`} />
+      className={`nb-btn flex-shrink-0 whitespace-nowrap !rounded-full px-3.5 py-2 text-xs ${active ? 'nb-btn-a' : ''}`}>
+      <tab.icon aria-hidden="true" className="h-4 w-4 flex-shrink-0" />
       <span>{tab.label}</span>
       {!!tab.badge && <span dir="ltr" className="text-[11px] font-bold tabular-nums opacity-80">{tab.badge}</span>}
     </button>
-  );
-});
-
-const firstChar = (s) => Array.from(String(s || '').trim())[0] || '';
-
-const ProfileCard = memo(({ firstName, lastName, email, t }) => {
-  const initials = `${firstChar(firstName)}${firstChar(lastName)}`.toUpperCase() || '?';
-  const full = [firstName, lastName].filter(Boolean).join(' ');
-  return (
-    <div className="nb-panel nb-pat nb-pat-dots flex items-center gap-3.5 p-4">
-      <span aria-hidden="true" className="nb-avatar">{initials}</span>
-      <div className="min-w-0 flex-1">
-        <p className="nb-muted text-[11px] font-bold">{t('hello', 'Hello')}</p>
-        <p className="truncate text-base font-bold leading-tight">{full || '—'}</p>
-        {email && <p dir="ltr" className="nb-muted mt-0.5 truncate text-xs font-medium rtl:text-end">{email}</p>}
-      </div>
-    </div>
   );
 });
 
@@ -2068,7 +2162,7 @@ const AccountContent = ({ darkMode = false }) => {
   const clearAuth = useAuthStore((s) => s.clearAuth);
 
   const [token, setToken] = useState(() => {
-    const tk = storeToken || localStorage.getItem('authToken');
+    const tk = storeToken || storageGet('authToken');
     return tokenValid(tk) ? tk : null;
   });
   const [section, setSection] = useState(() => (VALID_SECTIONS.has(location.state?.section) ? location.state.section : 'profile'));
@@ -2137,7 +2231,7 @@ const AccountContent = ({ darkMode = false }) => {
   }, [location.key, location.state]);
 
   useEffect(() => {
-    const tk = storeToken || localStorage.getItem('authToken');
+    const tk = storeToken || storageGet('authToken');
     if (!tokenValid(tk)) { endSession(); navigate('/login', { replace: true }); }
     else setToken(tk);
   }, [location.pathname, storeToken, navigate, endSession]);
@@ -2149,7 +2243,7 @@ const AccountContent = ({ darkMode = false }) => {
         navigate('/login', { replace: true });
       }
     };
-    window.addEventListener('storage', onStorage);
+    window.addEventListener('storage', onStorage, { passive: true });
     return () => window.removeEventListener('storage', onStorage);
   }, [endSession, navigate]);
 
@@ -2246,8 +2340,8 @@ const AccountContent = ({ darkMode = false }) => {
   }, [ask, cfg, navigate, endSession]);
 
   const logout = useCallback(async () => {
-    const refreshToken = localStorage.getItem('refreshToken');
-    const currentToken = token || localStorage.getItem('authToken');
+    const refreshToken = storageGet('refreshToken');
+    const currentToken = token || storageGet('authToken');
     try {
       if (currentToken) await api.post('/api/auth/logout', refreshToken ? { refreshToken } : {}, { headers: { Authorization: `Bearer ${currentToken}` } });
     } catch { }
@@ -2256,11 +2350,11 @@ const AccountContent = ({ darkMode = false }) => {
   }, [token, navigate, endSession]);
 
   const changeLanguage = useCallback((lang) => {
-    if (!lang || lang === language || !LANGUAGE_NAMES[lang]) return;
+    if (!lang || lang === language || !hasOwn(LANGUAGE_NAMES, lang)) return;
     setSwitching(true);
     clearTimeout(switchTimer.current);
     switchTimer.current = setTimeout(() => {
-      localStorage.setItem('appLanguage', lang);
+      storageSet('appLanguage', lang);
       document.documentElement.lang = lang;
       document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
       window.dispatchEvent(new Event('appLanguageChanged'));
@@ -2339,6 +2433,9 @@ const AccountContent = ({ darkMode = false }) => {
     Object.keys(SECTION_META).forEach((id) => {
       out[id] = { id, icon: NAV_ICONS[id], label: t(SECTION_META[id][0], SECTION_META[id][1]), badge: badges[id] };
     });
+    Object.keys(NOON_LINKS).forEach((id) => {
+      out[id] = { id, icon: NOON_ICONS[id], label: t(`nav_${id}`, NOON_LINK_LABELS[id]) };
+    });
     return out;
   }, [t, badges]);
   const groups = useMemo(() => NAV_GROUPS.map((g) => ({ id: g.id, tabs: g.ids.map((id) => tabsById[id]) })), [tabsById]);
@@ -2348,7 +2445,10 @@ const AccountContent = ({ darkMode = false }) => {
     profile: profileLoading, addresses: addressesLoading, orders: ordersLoading, repairs: repairsLoading,
     notifications: notificationsLoading, analytics: ordersLoading || repairsLoading,
   }[section];
-  const go = useCallback((id) => startTransition(() => setSection(id)), []);
+  const go = useCallback((id) => {
+    if (hasOwn(NOON_LINKS, id)) { navigate(NOON_LINKS[id]); return; }
+    startTransition(() => setSection(id));
+  }, [navigate]);
   const payingId = pendingPay && !pendingPay.failed ? pendingPay.orderId : null;
   const meta = SECTION_META[section];
 
@@ -2366,14 +2466,14 @@ const AccountContent = ({ darkMode = false }) => {
     <div dir={languageDirection(language)} lang={language} className={`nb ${darkMode ? 'nb-dark' : ''} min-h-screen overflow-x-clip`}>
       <Defs3D />
 
-      <div className={`mx-auto max-w-[88rem] px-4 pb-28 pt-40 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none sm:px-6 md:pb-14 md:pt-36 lg:px-8 ${switching ? 'translate-y-1 opacity-0' : ''}`}>
+      <div className={`w-full max-w-none px-4 pb-28 pt-4 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none sm:px-6 sm:pt-5 md:pb-14 lg:px-8 lg:pt-6 ${switching ? 'translate-y-1 opacity-0' : ''}`}>
         <div className="flex items-start gap-6 lg:gap-8">
 
           <aside
-            ref={asideRef} data-lenis-prevent
-            className="nb-aside sticky top-28 hidden max-h-[calc(100vh-8rem)] w-[18rem] min-w-0 flex-shrink-0 space-y-5 self-start overflow-y-auto overscroll-contain pb-3 ps-1.5 pe-4 pt-1.5 lg:block xl:w-[20rem]"
+            ref={asideRef}
+            className="nb-aside hidden w-[18rem] min-w-0 flex-shrink-0 space-y-5 self-start pb-3 ps-1.5 pe-4 pt-1.5 lg:block xl:w-[20rem]"
           >
-            <ProfileCard firstName={profile?.first_name} lastName={profile?.last_name} email={profile?.email} t={t} />
+            <NoonProfileCard firstName={profile?.first_name} lastName={profile?.last_name} email={profile?.email} t={t} />
             {groups.map((g) => {
               const title = g.id === 'activity' ? t('activity', 'Activity') : t('yourAccount', 'Your account');
               return (
@@ -2385,7 +2485,7 @@ const AccountContent = ({ darkMode = false }) => {
                   {g.id === 'account' && (
                     <div className="nb-line mt-2 border-t-2 pt-2">
                       <button type="button" onClick={logout} className="nb-navitem !text-rose-500">
-                        <span aria-hidden="true" className="nb-chip h-9 w-9 !rounded-lg !text-rose-500"><RiLogoutBoxRLine className="h-[18px] w-[18px]" /></span>
+                        <NoonArt name="logout" className="h-8 w-8 flex-shrink-0" />
                         <span className="min-w-0 flex-1 truncate">{t('logout')}</span>
                       </button>
                     </div>
@@ -2398,7 +2498,7 @@ const AccountContent = ({ darkMode = false }) => {
           <main className="min-w-0 flex-1">
             <PageHead title={t(meta[0], meta[1])} subtitle={t(meta[2], meta[3])} />
 
-            <nav className="hide-scrollbar -mx-1 mb-6 flex gap-3 overflow-x-auto px-1 pb-4 pe-3 pt-1 lg:hidden" aria-label="Account sections">
+            <nav className="nb-chips -mx-1 mb-6 flex gap-3 overflow-x-auto px-1 pb-4 pe-3 pt-1 lg:hidden" aria-label="Account sections">
               {allTabs.map((tab) => <PillTab key={tab.id} tab={tab} active={section === tab.id} onSelect={go} onWarm={prefetchMap} />)}
             </nav>
 

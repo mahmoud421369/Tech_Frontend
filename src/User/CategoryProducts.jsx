@@ -1,14 +1,13 @@
 import React, {
-  useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, memo, Suspense, lazy, useDeferredValue,
+  useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, memo, Suspense, lazy, useTransition,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate, useNavigationType } from 'react-router-dom';
-import { useQuery, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiSearch, FiChevronLeft, FiChevronRight, FiChevronDown, FiX, FiSliders,
-  FiArrowUp, FiRefreshCw, FiCheck, FiHeart, FiPlus, FiAlertCircle, FiClock, FiShoppingBag,
+  FiClock, FiRefreshCw, FiSliders, FiHeart, FiArrowUp, FiPercent, FiList,
 } from 'react-icons/fi';
-import { RiStarFill } from 'react-icons/ri';
-import { LazyMotion, domAnimation, m, AnimatePresence, MotionConfig } from 'framer-motion';
+import { RiStoreLine } from 'react-icons/ri';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -19,23 +18,32 @@ import poppins400 from '@fontsource/poppins/files/poppins-latin-400-normal.woff2
 import poppins600 from '@fontsource/poppins/files/poppins-latin-600-normal.woff2';
 import poppins700 from '@fontsource/poppins/files/poppins-latin-700-normal.woff2';
 import api from '../common/api/api';
+import queryClient from '../common/utils/queryClient';
+import useAuthStore from '../common/store/Auth';
 import Navbar from '../components/user/Navbar';
-import { UI3D_CSS, Defs3D } from '../components/user/Ui3D';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
 import {
-  LISTING_CSS, CONDITIONS, readStorage, kindOfCategory, priceStep, clamp, clean, loadSwal,
-  useBackToTop, useModalLock, useHScroll, PriceRangeSlider,
+  LISTING_CSS, CONDITIONS, readStorage, priceStep, clean, loadSwal,
+  useBackToTop, PriceRangeSlider,
 } from '../components/user/ListingKit';
-import { IsoIllustration, isoCatKey } from '../components/user/IsoIllustrations';
-import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
-import { useResolvedImage, resolveImageSrc } from '../common/utils/productutils';
+import {
+  FOCUS, PRESS, HOVER_OK, ACCENT, prefersReduced, sanitizeQuery, fold,
+  useIsDesktop, useDebounced, FilterOption, FilterGroup, FilterSidebar, FilterDrawer,
+  Dropdown, Chip, CountBadge, ChipRail, SearchField, Pager, FilterToolbar,
+} from '../components/user/FilterKit';
+import ProductCard, {
+  ProductCardSkeleton, ID_RE, EMPTY_LIST, CLEAR_PROPS, DS, validId, safeImgSrc, pickCover,
+} from '../components/user/ProductCard';
+import { resolveImageSrc } from '../common/utils/productutils';
 import { warmImages } from '../common/utils/imageCache';
+import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
+  ScrollTrigger.config({ ignoreMobileResize: true });
 }
 
 if (typeof document !== 'undefined') {
@@ -52,153 +60,222 @@ if (typeof document !== 'undefined') {
 }
 
 const Footer = lazy(() => import('../components/user/Footer'));
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false, gcTime: 10 * 60 * 1000 } },
-});
 
-const DEALS_LIMIT = 8;
-const BUY_AGAIN_LIMIT = 12;
-const OFFERS_LIMIT = 12;
-const CARD_IMG_W = 480;
-const CARD_IMG_H = 480;
-const SAVED_KEY = 'nb_saved_devices';
-const PAGE_SIZE_KEY = 'nb_category_page_size';
-const PAGE_SIZES = [12, 24, 36];
-const DEFAULT_PAGE_SIZE = 12;
+const LENIS_KEY = '__trLenis';
+const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{8,4096}$/;
+const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+const CTRL_RE = /[\p{Cc}\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/gu;
+const SAVED_KEY = 'nb_saved_products';
 const SAVED_MAX = 500;
+const PAGE_SIZE_KEY = 'nb_category_page_size';
+const PAGE_SIZES = Object.freeze([12, 24, 36]);
+const DEFAULT_PAGE_SIZE = 12;
 const PRODUCTS_MAX = 2000;
 const ORDERS_MAX = 200;
-const PRIORITY_CARDS = 4;
-const LOW_STOCK = 5;
-const TOP_RATING = 4.5;
-const TOP_REVIEWS = 100;
-const GALLERY_MAX = 9;
-const DOTS_MAX = 6;
-const IMAGES_STALE = 5 * 60 * 1000;
-const SCROLL_OFFSET = 112;
 const SEARCH_MAX = 80;
+const SEARCH_DEBOUNCE = 300;
+const CARD_GALLERY_MAX = 6;
+const DEALS_LIMIT = 4;
+const BUY_AGAIN_LIMIT = 4;
+const OFFERS_LIMIT = 6;
+const PRIORITY_CARDS = 4;
+const SOON_DAYS = 3;
+const CACHE_VER = 4;
+const CACHE_PREFIX = 'nb_cat_v4:';
+const CACHE_LEGACY = 'nb_cat_v';
+const CACHE_MAX_AGE = 30 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 6;
+const CACHE_MAX_CHARS = 1500000;
 const ORDERS_ENDPOINT = '/api/orders/my';
 const OFFERS_ENDPOINT = '/api/users/offers';
-const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const CTRL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/g;
-const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{8,4096}$/;
-const UNSAFE_SCHEME = /^\s*(javascript|data|blob|vbscript|file):/i;
-const EMPTY_LIST = [];
+const CAIRO_URL = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap';
+const LOCALES = Object.freeze({ en: 'en-US', ar: 'ar-EG', fr: 'fr-FR' });
+const SORT_KEYS = Object.freeze([
+  ['relevance', 'sortRelevance'],
+  ['priceLowToHigh', 'sortPriceLow'],
+  ['priceHighToLow', 'sortPriceHigh'],
+  ['newest', 'sortNewest'],
+  ['discount', 'sortDiscount'],
+]);
+const PAGE_SIZE_OPTIONS = PAGE_SIZES.map((n) => ({ value: n, label: String(n) }));
+const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4';
+const OFFER_GRID = 'grid grid-cols-1 gap-6 min-[720px]:grid-cols-2 xl:grid-cols-3';
+const SK_FILTERS = [0, 1, 2];
+const SK_ROWS = [0, 1, 2];
+const SK_DEALS = [0, 1, 2, 3];
 
-const sanitizeText = (v, max = 200) => String(v ?? '').normalize('NFKC').replace(CTRL_RE, '').replace(/\s+/g, ' ').slice(0, max);
+const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
 
-const getToken = () => {
-  const raw = readStorage('authToken');
-  return typeof raw === 'string' && TOKEN_RE.test(raw) ? raw : '';
+const idleRun = (fn) => {
+  if (typeof window === 'undefined') return;
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fn, { timeout: 2000 });
+  else window.setTimeout(fn, 200);
 };
 
-const imageValue = (i) => {
-  if (typeof i === 'string') return i;
-  if (!i || typeof i !== 'object') return '';
-  const v = i.url || i.imageUrl || i.path || i.src || i.location || i.fileName || i.name || '';
-  return typeof v === 'string' ? v : '';
+const HOMEPAGE = {
+  en: enTranslations.homepage,
+  ar: arTranslations.homepage || arTranslations.hero?.homepage,
+  fr: frTranslations.homepage || frTranslations.hero?.homepage,
 };
 
-const cleanImage = (v) => {
-  let s = imageValue(v);
-  if (typeof s !== 'string') return '';
-  s = s.trim().replace(/^["']+|["']+$/g, '');
-  if (!s || s.length > 2048 || /[\u0000-\u001f\u007f<>`]/.test(s)) return '';
-  if (/^https?%3A/i.test(s)) {
-    try { s = decodeURIComponent(s); } catch { return ''; }
+const CARD_TEXT = {
+  en: {
+    originalPrice: 'Original price', discountedPrice: 'Price after discount',
+    onlyLeft: 'Only {{count}} left in stock', imageUnavailable: 'Image unavailable',
+    youSave: 'Save {{value}}', off: 'off', save: 'Save product', saved: 'Saved', noProductDescription: 'No description available',
+    prevImage: 'Previous image', nextImage: 'Next image', imageOf: 'Image {{i}} of {{n}}',
+    condNew: 'New', condUsed: 'Used', condRefurb: 'Refurbished',
+  },
+  ar: {
+    originalPrice: 'السعر الأصلي', discountedPrice: 'السعر بعد الخصم',
+    onlyLeft: 'متبقي {{count}} فقط في المخزون', imageUnavailable: 'الصورة غير متاحة',
+    youSave: 'وفّر {{value}}', off: 'خصم', save: 'حفظ المنتج', saved: 'تم الحفظ', noProductDescription: 'لا يوجد وصف متاح',
+    prevImage: 'الصورة السابقة', nextImage: 'الصورة التالية', imageOf: 'الصورة {{i}} من {{n}}',
+    condNew: 'جديد', condUsed: 'مستعمل', condRefurb: 'مجدّد',
+  },
+  fr: {
+    originalPrice: "Prix d'origine", discountedPrice: 'Prix après remise',
+    onlyLeft: 'Plus que {{count}} en stock', imageUnavailable: 'Image indisponible',
+    youSave: 'Économisez {{value}}', off: 'de remise', save: 'Enregistrer le produit', saved: 'Enregistré', noProductDescription: 'Aucune description disponible',
+    prevImage: 'Image précédente', nextImage: 'Image suivante', imageOf: 'Image {{i}} sur {{n}}',
+    condNew: 'Neuf', condUsed: 'Occasion', condRefurb: 'Reconditionné',
+  },
+};
+
+const EXTRA = {
+  en: {
+    savedOnly: 'Saved only', inStockOnly: 'In stock only', inStock: 'In stock', moreFilters: 'More filters', sortDiscount: 'Biggest discount',
+    perPage: 'Rows', showItems: 'Show {{count}} items', loading: 'Loading',
+    dealsTitle: 'Deals in {{name}}', dealsGeneric: 'Deals and offers', dealsSub: 'Active shop offers and the biggest price drops',
+    offersTitle: 'Shop offers', offersSub: 'Active offers from shops selling in this category',
+    buyAgainTitle: 'Buy it again', buyAgainSub: 'Items you have purchased before',
+    viewShop: 'View shop', offerEnds: 'Ends {{when}}', offerNoEnd: 'Limited time',
+    resultsLabel: 'Results for', clearGroup: 'Clear', dealsChip: 'Deals', savedChip: 'Saved', availability: 'Availability',
+    scrollNext: 'Show more filters', scrollPrev: 'Show previous filters',
+    emptyCategoryTitle: 'No products in this category yet',
+    emptyCategoryText: 'New items are added regularly. Check back soon or explore other categories.',
+    browseAll: 'Browse other categories',
+  },
+  ar: {
+    savedOnly: 'المحفوظة فقط', inStockOnly: 'المتوفر فقط', inStock: 'متوفر', moreFilters: 'فلاتر إضافية', sortDiscount: 'أكبر خصم',
+    perPage: 'الصفوف', showItems: 'عرض {{count}} منتج', loading: 'جارٍ التحميل',
+    dealsTitle: 'عروض في {{name}}', dealsGeneric: 'العروض والتخفيضات', dealsSub: 'عروض المتاجر النشطة وأكبر التخفيضات',
+    offersTitle: 'عروض المتاجر', offersSub: 'عروض نشطة من متاجر تبيع في هذا القسم',
+    buyAgainTitle: 'اشترِ مرة أخرى', buyAgainSub: 'منتجات اشتريتها من قبل',
+    viewShop: 'عرض المتجر', offerEnds: 'ينتهي {{when}}', offerNoEnd: 'لفترة محدودة',
+    resultsLabel: 'نتيجة لـ', clearGroup: 'مسح', dealsChip: 'العروض', savedChip: 'المحفوظة', availability: 'التوفر',
+    scrollNext: 'عرض المزيد من الفلاتر', scrollPrev: 'عرض الفلاتر السابقة',
+    emptyCategoryTitle: 'لا توجد منتجات في هذا القسم بعد',
+    emptyCategoryText: 'تتم إضافة منتجات جديدة باستمرار. عد قريبًا أو تصفح أقسامًا أخرى.',
+    browseAll: 'تصفح أقسامًا أخرى',
+  },
+  fr: {
+    savedOnly: 'Enregistrés uniquement', inStockOnly: 'En stock uniquement', inStock: 'En stock', moreFilters: 'Plus de filtres', sortDiscount: 'Plus grande remise',
+    perPage: 'Lignes', showItems: 'Afficher {{count}} articles', loading: 'Chargement',
+    dealsTitle: 'Bonnes affaires : {{name}}', dealsGeneric: 'Offres et promotions', dealsSub: 'Offres actives des boutiques et plus fortes baisses de prix',
+    offersTitle: 'Offres des boutiques', offersSub: 'Offres actives de boutiques vendant dans cette catégorie',
+    buyAgainTitle: 'Racheter', buyAgainSub: 'Articles que vous avez déjà achetés',
+    viewShop: 'Voir la boutique', offerEnds: 'Se termine {{when}}', offerNoEnd: 'Durée limitée',
+    resultsLabel: 'résultats pour', clearGroup: 'Effacer', dealsChip: 'Offres', savedChip: 'Enregistrés', availability: 'Disponibilité',
+    scrollNext: 'Afficher plus de filtres', scrollPrev: 'Afficher les filtres précédents',
+    emptyCategoryTitle: 'Aucun produit dans cette catégorie pour le moment',
+    emptyCategoryText: 'De nouveaux articles sont ajoutés régulièrement. Revenez bientôt ou explorez d’autres catégories.',
+    browseAll: 'Parcourir d’autres catégories',
+  },
+};
+
+const NS = {
+  en: { ...enTranslations.devices, ...enTranslations.categoryProducts, ...EXTRA.en },
+  ar: { ...arTranslations.devices, ...arTranslations.categoryProducts, ...EXTRA.ar },
+  fr: { ...frTranslations.devices, ...frTranslations.categoryProducts, ...EXTRA.fr },
+};
+
+const PAGE_SRC = [NS, CARD_TEXT, HOMEPAGE];
+const CARD_SRC = [HOMEPAGE, CARD_TEXT, NS];
+const PLACEHOLDER_RE = /\{\{\s*([\w.]+)\s*\}\}|\{\s*([\w.]+)\s*\}/g;
+
+const lookup = (lang, key, sources) => {
+  for (const src of sources) {
+    const v = src[lang]?.[key];
+    if (typeof v === 'string') return v;
   }
-  s = s.replace(/(https?:)\/+(?=[^/])/i, '$1//');
-  const at = s.search(/https?:\/\//i);
-  if (at > 0) s = s.slice(at);
-  else if (s.startsWith('//')) s = `https:${s}`;
-  return UNSAFE_SCHEME.test(s) ? '' : s;
-};
-
-const safeImgSrc = (value) => {
-  if (typeof value !== 'string') return '';
-  const s = value.trim();
-  if (!s || s.startsWith('//') || s.length > 4096) return '';
-  if (s.startsWith('blob:')) return s;
-  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(s)) return s;
-  if (typeof window === 'undefined') return '';
-  try {
-    const u = new URL(s, window.location.origin);
-    if (u.username || u.password) return '';
-    if (u.protocol === 'https:') return s;
-    if (u.protocol !== 'http:') return '';
-    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
-    if (window.location.protocol === 'https:' && !local) return u.href.replace(/^http:/, 'https:');
-    return s;
-  } catch {
-    return '';
+  for (const src of sources) {
+    const v = src.en?.[key];
+    if (typeof v === 'string') return v;
   }
+  return key;
 };
 
-const toDirect = (raw) => {
-  if (!raw || typeof raw !== 'string') return '';
-  const path = /^(https?:)?\/\//i.test(raw) || raw.startsWith('/') || raw.startsWith('blob:') ? raw : `/${raw}`;
-  try { return safeImgSrc(String(resolveImageSrc(path) || path)); } catch { return ''; }
+const fill = (s, vars) => {
+  if (!vars || typeof vars !== 'object') return s;
+  return s.replace(PLACEHOLDER_RE, (match, a, b) => {
+    const name = a || b;
+    return Object.prototype.hasOwnProperty.call(vars, name) && vars[name] != null ? String(vars[name]) : match;
+  });
 };
 
-const COVER_KEYS = [
-  'imageUrl', 'imagePath', 'image', 'imageName', 'imageFileName', 'image_url', 'imageURL',
-  'mainImage', 'primaryImage', 'coverImage', 'cover', 'thumbnail', 'thumbnailUrl', 'thumb', 'photo', 'picture', 'img',
-];
+const tr = (lang, key, vars) => fill(lookup(lang, key, PAGE_SRC), vars);
+const ctr = (lang, key, vars) => fill(lookup(lang, key, CARD_SRC), vars);
 
-const pickCover = (p) => {
-  if (!p || typeof p !== 'object') return '';
-  for (const k of COVER_KEYS) {
-    const v = cleanImage(p[k]);
-    if (v) return v;
-  }
-  return '';
-};
-
-const PG_CSS = `
+const PAGE_CSS = `
+${LISTING_CSS}
+${EXTRAS_CSS}
 @font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
 .lenis.lenis-stopped{overflow:clip}
-.pg-root{font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif}
-.pg-root[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
-.pg-root[lang=ar] *{letter-spacing:0!important}
-.pg-root button,.pg-root input,.pg-root select,.pg-root textarea{font-family:inherit}
-.pg-root.cp-page{--dx:1;--bg:#ffffff;--card:#ffffff;--tx:#052e1e;--mu:rgba(5,46,30,.68);--ln:#e5e7eb;--soft:#f3f4f6;--acc:#059669;--btn:#39ff88;--btn2:#7dffb0;--btn-ink:#022c22;--sale:#dc2626;--pos:#15803d;--img:#f3f4f6;--bd:#000000;--sd:#000000;--ring:#059669;--sk1:#eceef1;--sk2:#f7f8f9;--ease:cubic-bezier(.22,.8,.2,1);--sh2:calc(var(--dx)*2px) 2px 0 0 var(--sd);--sh3:calc(var(--dx)*3px) 3px 0 0 var(--sd);--sh:calc(var(--dx)*4px) 4px 0 0 var(--sd);--sh6:calc(var(--dx)*6px) 6px 0 0 var(--sd);background:var(--bg);color:var(--tx);color-scheme:light;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-.pg-root.cp-page[dir=rtl]{--dx:-1}
-.pg-root.cp-page.pg-dark{--bg:#121212;--card:#1c1c1e;--tx:#ffffff;--mu:rgba(255,255,255,.66);--ln:rgba(255,255,255,.12);--soft:#2a2a2e;--acc:#39ff88;--img:#232327;--bd:rgba(255,255,255,.16);--sd:#0b4a35;--ring:#39ff88;--sale:#fb7185;--pos:#4ade80;--sk1:#2a2a2e;--sk2:#343438;color-scheme:dark}
-.pg-enter{animation:pgEnter .4s cubic-bezier(.16,1,.3,1) backwards}
-@keyframes pgEnter{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:none}}
-.pg-pop{animation:pgPop .14s ease-out both;transform-origin:top}
-@keyframes pgPop{from{opacity:0;transform:translate3d(0,-6px,0) scale(.98)}to{opacity:1;transform:none}}
-.pg-fade{animation:pgFade .3s ease both}
-@keyframes pgFade{from{opacity:0}to{opacity:1}}
-.pg-skel{background:linear-gradient(100deg,var(--sk1) 30%,var(--sk2) 50%,var(--sk1) 70%);background-size:200% 100%;animation:pgShimmer 1.4s linear infinite}
-@keyframes pgShimmer{from{background-position:100% 0}to{background-position:-100% 0}}
-.pg-nosb{scrollbar-width:none}
-.pg-nosb::-webkit-scrollbar{display:none}
-.pg-sb{scrollbar-width:thin;scrollbar-color:var(--ln) transparent}
-.pg-pcard{box-shadow:var(--sh);transition:transform .35s var(--ease),box-shadow .35s var(--ease)}
-.pg-pcard img{transition:opacity .3s ease}
-@media (hover:hover){.pg-pcard:hover{transform:translate3d(0,-3px,0);box-shadow:var(--sh6)}}
-.pg-float{animation:pgFloat 3.6s ease-in-out infinite}
-@keyframes pgFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-7px,0)}}
-.pg-twinkle{animation:pgTwinkle 2.4s ease-in-out infinite}
-@keyframes pgTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
-.pg-defer{content-visibility:auto;contain-intrinsic-size:auto 560px}
-@media (prefers-reduced-motion:reduce){.pg-enter,.pg-pop,.pg-fade,.pg-skel,.pg-float,.pg-twinkle{animation:none}.pg-pcard,.pg-pcard img{transition:none}.pg-pcard:hover{transform:none}}
+.cg{--dx:1;--nb:#e5e7eb;--nbh:#c4c9d0;--nba:#c4c8d0;--nbt:#052e1e;--pg:#f1f3f5;--bg:#f1f3f5;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.72);--ln:#dde1e6;--bd:#cbd0d6;--shd:#e5e7eb;--sd:#e5e7eb;--acc:#059669;--ring:#047857;--good:#047857;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--warn:#c2410c;--wr:#b45309;--sale:#c2410c;--btn:#39ff88;--btn2:#7dffb0;--btn-ink:#052e1e;--bone-a:#eceef1;--bone-b:#f8f9fb;--card:var(--sf);--soft:var(--sf2);--txt:var(--tx);--mut:var(--mu);--line:var(--ln);background:var(--pg);color:var(--tx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;font-kerning:normal;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent}
+.cg[dir=rtl]{--dx:-1}
+.cg-dark{--nb:#2a3b32;--nbh:#35493e;--nba:#415a4c;--nbt:#f2fbf6;--pg:#0a120e;--bg:#0a120e;--sf:#111d17;--sf2:#1a2b22;--tx:#f2fbf6;--mu:rgba(242,251,246,.72);--ln:#26372e;--bd:#3a4d42;--shd:#0c1f17;--sd:#0c1f17;--acc:#39ff88;--ring:#39ff88;--good:#39ff88;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);--warn:#fdba74;--wr:#fbbf24;--sale:#fdba74;--bone-a:#16251d;--bone-b:#21352a;color-scheme:dark}
+.cg.cg-portal{background:transparent;min-height:0}
+.cg .ct-solid{background-color:var(--sf)}
+.cg[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
+.cg[lang=ar] *{letter-spacing:0!important}
+.cg[lang=ar] :is(h1,h2,h3){line-height:1.45}
+.cg :is(h1,h2,h3){text-wrap:balance}
+.cg :is(p,dd){text-wrap:pretty}
+.cg button,.cg input{font-family:inherit}
+@keyframes cgShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes ctShimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+.cg-sk{overflow:hidden;border-radius:8px;background:var(--sf2)}
+.cg-sk:not(.absolute){position:relative}
+.cg-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--hi),transparent);animation:cgShimmer 1.3s ease-in-out infinite}
+.cg[dir=rtl] .cg-sk::after{animation-direction:reverse}
+@keyframes cgFade{from{opacity:0}to{opacity:1}}
+.cg-fade,.ct-in{animation:cgFade .18s ease-out both}
+@keyframes cgFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes cgTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes cgOrbit{to{stroke-dashoffset:-44}}
+@keyframes cgDrift{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-10px) rotate(4deg)}}
+@keyframes cgPulse{0%,100%{opacity:.35}50%{opacity:.8}}
+.cg-float{animation:cgFloat 3.2s ease-in-out infinite}
+.cg-twinkle{animation:cgTwinkle 2s ease-in-out infinite}
+.cg-orbit{animation:cgOrbit 6s linear infinite}
+.cg-drift{animation:cgDrift 4.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.cg-pulse{animation:cgPulse 2.6s ease-in-out infinite}
+@keyframes cgPop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.cg-pop{animation:cgPop .14s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
+@keyframes cgBounce{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.25);opacity:1}100%{transform:scale(1)}}
+.cg-bounce,.ct-pop{animation:cgBounce .35s cubic-bezier(.34,1.56,.64,1) both}
+.cg-grid{padding:10px;margin:-10px}
+.cg-defer{content-visibility:auto;contain-intrinsic-size:auto 560px}
+.cg-scroll{scrollbar-width:thin;scrollbar-color:var(--bd) transparent;overscroll-behavior:contain}
+@media (prefers-reduced-motion:reduce){.cg-float,.cg-twinkle,.cg-orbit,.cg-drift,.cg-pulse{animation:none!important}.cg-sk::after,.cg-fade,.cg-pop,.cg-bounce,.ct-in,.ct-pop{animation:none!important}}
 `;
 
-const injectStyles = () => {
-  if (typeof document === 'undefined' || document.getElementById('category-page-styles')) return;
-  const tag = document.createElement('style');
-  tag.id = 'category-page-styles';
-  tag.textContent = `${UI3D_CSS}${EXTRAS_CSS}${LISTING_CSS}${PG_CSS}`;
-  document.head.appendChild(tag);
-};
-injectStyles();
+if (typeof document !== 'undefined') {
+  const existing = document.querySelector('style[data-category-styles]');
+  if (!existing) {
+    const tag = document.createElement('style');
+    tag.setAttribute('data-category-styles', 'true');
+    tag.textContent = PAGE_CSS;
+    document.head.appendChild(tag);
+  } else if (existing.textContent !== PAGE_CSS) {
+    existing.textContent = PAGE_CSS;
+  }
+}
 
-const CAIRO_URL = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap';
 let cairoRequested = false;
 const ensureCairo = () => {
   if (typeof document === 'undefined' || cairoRequested) return;
@@ -217,54 +294,49 @@ const ensureCairo = () => {
   document.head.append(pre1, pre2, css);
 };
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
-const CARD = 'rounded-[18px] border-2 border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--tx)]';
-const PANEL = 'rounded-[20px] border-[3px] border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--tx)] [box-shadow:var(--sh)]';
-const BTN = `inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-[color:var(--bd)] bg-[color:var(--card)] px-4 py-2.5 text-sm font-bold text-[color:var(--tx)] [box-shadow:var(--sh3)] transition-[transform,box-shadow,background-color] duration-200 motion-reduce:transition-none [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:bg-[color:var(--btn)] [@media(hover:hover)]:hover:text-[color:var(--btn-ink)] active:translate-y-0.5 active:[box-shadow:none] disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS}`;
-const BTN_ON = '!bg-[color:var(--btn)] !text-[color:var(--btn-ink)]';
-const FAB = `flex flex-none cursor-pointer items-center justify-center rounded-full border-2 border-[color:var(--bd)] bg-white/95 text-[#111111] [box-shadow:var(--sh2)] transition-[transform,background-color] duration-200 motion-reduce:transition-none [@media(hover:hover)]:hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS}`;
-const CHIP = `inline-flex h-10 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-transparent bg-[color:var(--soft)] px-3.5 text-sm font-semibold text-[color:var(--tx)] transition-[background-color,border-color] duration-200 motion-reduce:transition-none [@media(hover:hover)]:hover:border-[color:var(--bd)] ${FOCUS}`;
-const CHIP_ON = '!border-[color:var(--bd)] !bg-[color:var(--btn)] !text-[color:var(--btn-ink)]';
-const FIELD = `rounded-xl border-2 border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--tx)] [box-shadow:var(--sh2)] focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)]`;
-const WRAP = 'mx-auto max-w-[88rem] px-4 sm:px-6 lg:px-8';
-const MUTED = 'text-[color:var(--mu)]';
-const GRID_COLS = 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4';
+const CARD = 'rounded-xl border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)]';
+const CHIP = `border border-solid ${ACCENT}`;
+const CHIP_BAD = 'border border-solid border-[#fb7185] bg-[#fb7185] text-[#4c0519]';
+const BTN_BASE = `inline-flex min-h-11 cursor-pointer select-none items-center justify-center gap-2 rounded-lg border border-solid px-5 py-2.5 text-sm font-bold ${PRESS} ${FOCUS} disabled:cursor-not-allowed disabled:opacity-50`;
+const BTN_PRIMARY = `${BTN_BASE} ${ACCENT} ${HOVER_OK}:hover:border-[#7dffb0] ${HOVER_OK}:hover:bg-[#7dffb0]`;
+const BTN_SECONDARY = `${BTN_BASE} border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${HOVER_OK}:hover:border-[color:var(--nbh)] ${HOVER_OK}:hover:bg-[color:var(--sf2)]`;
+const TEXT_LINK = `rounded-md hover:underline hover:decoration-2 hover:underline-offset-4 ${FOCUS}`;
 
-const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
+const getLenis = () => (typeof window === 'undefined' ? null : window[LENIS_KEY] || null);
 
-const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const scrollBehavior = () => (prefersReduced() ? 'auto' : 'smooth');
-
-let lenisInstance = null;
-
-const scrollToEl = (el, offset = -SCROLL_OFFSET) => {
+const scrollToEl = (el, offset = -24) => {
   if (!el) return;
-  if (lenisInstance) {
-    lenisInstance.scrollTo(el, { offset, duration: 1.1 });
-    return;
-  }
-  el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+  const lenis = getLenis();
+  if (lenis) lenis.scrollTo(el, { offset, duration: 1 });
+  else el.scrollIntoView({ block: 'start', behavior: prefersReduced() ? 'auto' : 'smooth' });
 };
 
-const scrollToTopSmooth = () => {
-  if (lenisInstance) {
-    lenisInstance.scrollTo(0, { duration: 1.2 });
+const scrollToTop = () => {
+  const lenis = getLenis();
+  if (lenis) {
+    lenis.scrollTo(0, { duration: 1.2 });
     return;
   }
-  window.scrollTo({ top: 0, behavior: scrollBehavior() });
+  window.scrollTo({ top: 0, behavior: prefersReduced() ? 'auto' : 'smooth' });
 };
 
 const useLenis = () => {
   useEffect(() => {
-    if (prefersReduced()) return undefined;
-    const lenis = new Lenis({
-      duration: 1.1,
-      easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
-      smoothWheel: true,
-      wheelMultiplier: 1,
-      touchMultiplier: 1.4,
-    });
-    lenisInstance = lenis;
+    if (prefersReduced() || getLenis()) return undefined;
+    let lenis;
+    try {
+      lenis = new Lenis({
+        duration: 1.1,
+        easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
+        smoothWheel: true,
+        wheelMultiplier: 1,
+        touchMultiplier: 1.4,
+        autoRaf: false,
+      });
+    } catch {
+      return undefined;
+    }
+    window[LENIS_KEY] = lenis;
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (time) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
@@ -273,117 +345,130 @@ const useLenis = () => {
       gsap.ticker.remove(tick);
       gsap.ticker.lagSmoothing(500, 33);
       lenis.destroy();
-      if (lenisInstance === lenis) lenisInstance = null;
+      if (window[LENIS_KEY] === lenis) delete window[LENIS_KEY];
     };
   }, []);
 };
 
-const useLenisLock = (locked) => {
+const useScrollProgress = (barRef) => {
   useEffect(() => {
-    if (!lenisInstance) return undefined;
-    if (locked) lenisInstance.stop();
-    else lenisInstance.start();
-    return () => { lenisInstance?.start(); };
-  }, [locked]);
+    const bar = barRef.current;
+    if (!bar || prefersReduced()) return undefined;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const el = document.documentElement;
+      const limit = el.scrollHeight - el.clientHeight;
+      bar.style.transform = `scaleX(${limit > 0 ? Math.min(1, Math.max(0, window.scrollY / limit)) : 0})`;
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [barRef]);
 };
 
-const useStagger = (key) => {
-  const ref = useRef(null);
+const useIdleFlag = (active) => {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!active || on) return undefined;
+    if (typeof window.requestIdleCallback === 'function') {
+      const h = window.requestIdleCallback(() => setOn(true), { timeout: 1200 });
+      return () => window.cancelIdleCallback(h);
+    }
+    const h = setTimeout(() => setOn(true), 300);
+    return () => clearTimeout(h);
+  }, [active, on]);
+  return on;
+};
+
+const useScrollTopOnEnter = (key) => {
+  const navType = useNavigationType();
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || prefersReduced()) return undefined;
-    const items = Array.from(el.children);
-    if (!items.length) return undefined;
-    const ctx = gsap.context(() => {
-      gsap.set(items, { autoAlpha: 0, y: 28 });
-      ScrollTrigger.batch(items, {
-        start: 'top 94%',
-        once: true,
-        onEnter: (batch) => gsap.to(batch, {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.6,
-          stagger: 0.07,
-          ease: 'power3.out',
-          overwrite: true,
-          clearProps: 'opacity,visibility,transform',
-        }),
-      });
-    }, el);
-    return () => ctx.revert();
-  }, [key]);
-  return ref;
+    if (navType === 'POP') return;
+    getLenis()?.scrollTo(0, { immediate: true, force: true });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [navType, key]);
 };
 
-const EXTRA = {
-  en: {
-    save: 'Save', saved: 'Saved', savedOnly: 'Saved only', inStockOnly: 'In stock only', inStock: 'In stock', moreFilters: 'More filters', sortDiscount: 'Biggest discount',
-    originalPrice: 'Original price', discountedPrice: 'Price after discount', discountValue: 'Discount', off: 'OFF', topRated: 'Top rated',
-    onlyLeft: 'Only {{count}} left in stock',
-    buyAgainTitle: 'Buy it again', buyAgainSub: 'Items you have purchased before',
-    loading: 'Loading',
-    perPage: 'Per page', imageDot: 'Show image {{n}}',
-    showItems: 'Show {{count}} items',
-    dealsTitle: 'Deals in {{name}}', dealsGeneric: 'Deals and offers', dealsSub: 'Active shop offers and the biggest price drops',
-    offersTitle: 'Shop offers', offersSub: 'Active offers from shops selling in this category',
-    viewShop: 'View shop', offerEnds: 'Ends {{when}}', offerNoEnd: 'Limited time',
-  },
-  ar: {
-    save: 'حفظ', saved: 'تم الحفظ', savedOnly: 'المحفوظة فقط', inStockOnly: 'المتوفر فقط', inStock: 'متوفر', moreFilters: 'فلاتر إضافية', sortDiscount: 'أكبر خصم',
-    originalPrice: 'السعر الأصلي', discountedPrice: 'السعر بعد الخصم', discountValue: 'الخصم', off: 'خصم', topRated: 'الأعلى تقييمًا',
-    onlyLeft: 'متبقي {{count}} فقط في المخزون',
-    buyAgainTitle: 'اشترِ مرة أخرى', buyAgainSub: 'منتجات اشتريتها من قبل',
-    loading: 'جارٍ التحميل',
-    perPage: 'لكل صفحة', imageDot: 'عرض الصورة {{n}}',
-    showItems: 'عرض {{count}} منتج',
-    dealsTitle: 'عروض في {{name}}', dealsGeneric: 'العروض والتخفيضات', dealsSub: 'عروض المتاجر النشطة وأكبر التخفيضات',
-    offersTitle: 'عروض المتاجر', offersSub: 'عروض نشطة من متاجر تبيع في هذا القسم',
-    viewShop: 'عرض المتجر', offerEnds: 'ينتهي {{when}}', offerNoEnd: 'لفترة محدودة',
-  },
-  fr: {
-    save: 'Enregistrer', saved: 'Enregistré', savedOnly: 'Enregistrés uniquement', inStockOnly: 'En stock uniquement', inStock: 'En stock', moreFilters: 'Plus de filtres', sortDiscount: 'Plus grande remise',
-    originalPrice: "Prix d'origine", discountedPrice: 'Prix après remise', discountValue: 'Remise', off: 'de remise', topRated: 'Les mieux notés',
-    onlyLeft: 'Plus que {{count}} en stock',
-    buyAgainTitle: 'Racheter', buyAgainSub: 'Articles que vous avez déjà achetés',
-    loading: 'Chargement',
-    perPage: 'Par page', imageDot: "Afficher l'image {{n}}",
-    showItems: 'Afficher {{count}} articles',
-    dealsTitle: 'Bonnes affaires : {{name}}', dealsGeneric: 'Offres et promotions', dealsSub: 'Offres actives des boutiques et plus fortes baisses de prix',
-    offersTitle: 'Offres des boutiques', offersSub: 'Offres actives de boutiques vendant dans cette catégorie',
-    viewShop: 'Voir la boutique', offerEnds: 'Se termine {{when}}', offerNoEnd: 'Durée limitée',
-  },
+const useNavOffset = (hostRef) => {
+  const [offset, setOffset] = useState(0);
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return undefined;
+    const measure = () => {
+      let bottom = 0;
+      for (const el of Array.from(host.children)) {
+        if (window.getComputedStyle(el).position !== 'fixed') continue;
+        const r = el.getBoundingClientRect();
+        if (r.top <= 1 && r.height > 0) bottom = Math.max(bottom, Math.round(r.bottom));
+      }
+      setOffset((prev) => (prev === bottom ? prev : bottom));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro) {
+      ro.observe(host);
+      Array.from(host.children).forEach((c) => ro.observe(c));
+    }
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [hostRef]);
+  return offset;
 };
 
-const NS = {
-  en: { ...enTranslations.devices, ...enTranslations.categoryProducts, ...EXTRA.en },
-  ar: { ...arTranslations.devices, ...arTranslations.categoryProducts, ...EXTRA.ar },
-  fr: { ...frTranslations.devices, ...frTranslations.categoryProducts, ...EXTRA.fr },
-};
-const PLACEHOLDER_RE = /\{\{\s*([\w.]+)\s*\}\}|\{\s*([\w.]+)\s*\}/g;
-const tr = (lang, key, vars) => {
-  const raw = NS[lang]?.[key] ?? NS.en?.[key] ?? key;
-  const s = typeof raw === 'string' ? raw : String(key);
-  if (!vars || typeof vars !== 'object') return s;
-  return s.replace(PLACEHOLDER_RE, (match, a, b) => {
-    const name = a || b;
-    return Object.prototype.hasOwnProperty.call(vars, name) && vars[name] != null ? String(vars[name]) : match;
-  });
-};
-
-const LOCALES = { en: 'en-US', ar: 'ar-EG', fr: 'fr-FR' };
-const NUM_CACHE = Object.create(null);
-const getNumber = (language) => {
-  const fmt = (NUM_CACHE[language] ||= new Intl.NumberFormat(LOCALES[language] || LOCALES.en, { minimumFractionDigits: 0, maximumFractionDigits: 2 }));
-  return (n) => fmt.format(Number(n || 0));
-};
-const COMPACT_FORMAT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-const rtfCache = Object.create(null);
-const getRtf = (language) => {
-  const loc = LOCALES[language] || LOCALES.en;
-  rtfCache[loc] ||= new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
-  return rtfCache[loc];
+const safeId = (v) => {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  const s = String(v);
+  return ID_RE.test(s) ? s : '';
 };
 const round2 = (n) => Math.round(n * 100) / 100;
+const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
+const numOf = (v, min, max) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? clamp(n, min, max) : 0;
+};
+const sanitizeText = (v, max = 200) => String(v ?? '').normalize('NFKC').replace(CTRL_RE, '').replace(/\s+/g, ' ').slice(0, max);
+
+const nameOf = (v, lang, depth = 0) => {
+  if (!v || depth > 3) return '';
+  if (typeof v === 'string' || typeof v === 'number') return sanitizeText(v, 120).trim();
+  if (typeof v === 'object' && !Array.isArray(v)) {
+    return nameOf(v[lang] ?? v.name ?? v.en ?? v.categoryName ?? v.title ?? v.label, lang, depth + 1);
+  }
+  return '';
+};
+
+const rawCategory = (p) => p.categoryName ?? p.category?.name ?? p.category ?? p.categoryTitle ?? p.category_name;
+const categoryNameOf = (p) => nameOf(rawCategory(p), 'en');
+
+const readToken = () => {
+  const store = useAuthStore.getState().accessToken;
+  if (typeof store === 'string' && TOKEN_RE.test(store)) return store;
+  const raw = readStorage('authToken');
+  return typeof raw === 'string' && TOKEN_RE.test(raw) ? raw : '';
+};
+const getToken = readToken;
+
+const snippetOf = (text, max = 90) => {
+  const s = String(text ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const i = cut.lastIndexOf(' ');
+  return `${cut.slice(0, i > max * 0.6 ? i : max).trimEnd()}…`;
+};
 
 const computeFinal = (price, type, value) => {
   if (!(price > 0) || !(value > 0) || !type) return price;
@@ -391,65 +476,222 @@ const computeFinal = (price, type, value) => {
   return value < price ? round2(price - value) : price;
 };
 
-const galleryOf = (p) => {
-  const extra = [p.images, p.imageUrls, p.gallery].find(Array.isArray) || EMPTY_LIST;
-  const out = [];
-  const seen = new Set();
-  const push = (raw) => {
-    const src = cleanImage(raw);
-    if (src && !seen.has(src) && out.length < GALLERY_MAX) {
-      seen.add(src);
-      out.push(src);
+const imageValue = (i) => {
+  if (typeof i === 'string') return i;
+  if (!i || typeof i !== 'object') return '';
+  const v = i.url || i.imageUrl || i.path || i.src || i.location || i.fileName || i.name || '';
+  return typeof v === 'string' ? v : '';
+};
+
+const cleanImage = (v) => {
+  let s = imageValue(v);
+  if (typeof s !== 'string') return '';
+  s = s.trim().replace(/^["']+|["']+$/g, '');
+  if (!s || s.length > 2048 || /[\u0000-\u001f\u007f<>`\\]/.test(s)) return '';
+  if (/^https?%3A/i.test(s)) {
+    try { s = decodeURIComponent(s); } catch { return ''; }
+  }
+  s = s.replace(/(https?:)\/+(?=[^/])/i, '$1//');
+  const at = s.search(/https?:\/\//i);
+  if (at > 0) s = s.slice(at);
+  else if (s.startsWith('//')) s = `https:${s}`;
+  if (SCHEME_RE.test(s) && !/^https?:\/\//i.test(s)) return '';
+  return s;
+};
+
+const galleryOf = (p, max = CARD_GALLERY_MAX) => {
+  if (!p || typeof p !== 'object') return EMPTY_LIST;
+  const cover = pickCover(p);
+  const source = [p.images, p.imageUrls, p.gallery, p.photos, p.pictures].find(Array.isArray) || EMPTY_LIST;
+  const seen = new Set(cover ? [cover] : []);
+  const out = cover ? [cover] : [];
+  const cap = Math.min(source.length, 24);
+  for (let i = 0; i < cap && out.length < max; i += 1) {
+    const v = cleanImage(source[i]);
+    if (v && !seen.has(v)) {
+      seen.add(v);
+      out.push(v);
     }
-  };
-  push(pickCover(p));
-  for (let i = 0; i < extra.length && out.length < GALLERY_MAX; i += 1) push(extra[i]);
+  }
   return out;
 };
 
-const imagesKey = (id) => ['productImages', String(id)];
-const fetchProductImages = async (id, signal) => {
-  try {
-    const { data } = await api.get(`/api/products/${encodeURIComponent(id)}`, { signal });
-    return galleryOf(data || {});
-  } catch {
-    return EMPTY_LIST;
-  }
-};
-
 const normalizeProduct = (p) => {
-  const price = Math.max(0, Number(p.price) || 0);
-  const legacy = clamp(Number(p.discount) || 0, 0, 100);
-  const apiFinal = Number(p.finalPrice);
-  const discountValue = Number(p.discountValue) || 0;
-  const apiType = p.discountType || null;
+  if (!p || typeof p !== 'object' || Array.isArray(p) || p.deleted || !validId(p.id)) return null;
+  const price = numOf(p.price, 0, 1e9);
+  const legacy = numOf(p.discount, 0, 100);
+  const apiFinal = numOf(p.finalPrice, 0, 1e9);
+  const discountValue = numOf(p.discountValue, 0, 1e9);
+  const apiType = p.discountType === 'PERCENTAGE' || p.discountType === 'FIXED' ? p.discountType : null;
   let finalPrice = price;
   if (apiFinal > 0 && apiFinal < price) finalPrice = apiFinal;
   else if (discountValue > 0 && apiType) finalPrice = computeFinal(price, apiType, discountValue);
   else if (legacy) finalPrice = round2(price * (1 - legacy / 100));
   const saving = round2(Math.max(0, price - finalPrice));
-  const discount = price > 0 ? (saving / price) * 100 : 0;
-  const images = galleryOf(p);
   const stockNum = p.stock == null || p.stock === '' ? NaN : Number(p.stock);
+  const images = galleryOf(p);
+  const name = sanitizeText(p.name, 120);
+  const shopName = clean(p.shopName, 40);
+  const categoryName = clean(categoryNameOf(p), 40);
   return {
-    ...p,
-    name: sanitizeText(p.name, 200),
-    stock: Number.isFinite(stockNum) ? Math.max(0, stockNum) : undefined,
+    id: p.id,
+    name,
+    categoryName,
+    shopId: safeId(p.shopId),
+    shopName,
+    condition: sanitizeText(p.condition, 20),
+    stock: Number.isFinite(stockNum) ? clamp(stockNum, 0, 999999) : undefined,
     price,
     finalPrice,
     saving,
-    discount,
-    discountType: saving > 0 ? (apiType || 'PERCENTAGE') : null,
-    discountValue: saving > 0 && discountValue > 0 ? discountValue : 0,
-    images,
-    _img: images[0] || '',
-    _desc: clean(p.description, 140),
-    _pct: saving > 0 ? Math.max(1, Math.round(discount)) : 0,
-    _rating: clamp(Number(p.rating ?? p.averageRating) || 0, 0, 5),
-    _reviews: Math.max(0, Number(p.reviewCount ?? p.reviewsCount ?? p.ratingCount) || 0),
-    _name: String(p.name || '').toLowerCase(),
-    _ts: Date.parse(p.createdAt) || 0,
+    rating: numOf(p.rating ?? p.averageRating, 0, 5),
+    reviews: numOf(p.reviewCount ?? p.ratingCount ?? p.reviewsCount, 0, 1e9),
+    discount: price > 0 ? (saving / price) * 100 : 0,
+    _images: images,
+    _snippet: snippetOf(p.description, 140),
+    _ts: Date.parse(p.createdAt || p.created_at) || 0,
+    _cond: String(p.condition ?? p.productCondition ?? '').trim().toUpperCase().slice(0, 20),
+    _name: fold(`${name} ${shopName} ${categoryName}`),
   };
+};
+
+const slimOf = (p) => ({
+  id: p.id,
+  name: p.name,
+  categoryName: categoryNameOf(p),
+  shopId: p.shopId,
+  shopName: p.shopName,
+  condition: p.condition ?? p.productCondition,
+  stock: p.stock,
+  price: p.price,
+  finalPrice: p.finalPrice,
+  discountValue: p.discountValue,
+  discountType: p.discountType,
+  discount: p.discount,
+  rating: p.rating ?? p.averageRating,
+  reviewCount: p.reviewCount ?? p.ratingCount ?? p.reviewsCount,
+  createdAt: p.createdAt || p.created_at,
+  description: typeof p.description === 'string' ? p.description.slice(0, 400) : '',
+  images: galleryOf(p),
+});
+
+const listKeys = () => {
+  const keys = [];
+  for (let i = 0; i < window.localStorage.length; i += 1) {
+    const k = window.localStorage.key(i);
+    if (k && k.startsWith(CACHE_LEGACY)) keys.push(k);
+  }
+  return keys;
+};
+
+const readCache = (categoryId) => {
+  if (typeof window === 'undefined' || !categoryId) return null;
+  const key = `${CACHE_PREFIX}${categoryId}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw || raw.length > CACHE_MAX_CHARS) {
+      if (raw) window.localStorage.removeItem(key);
+      return null;
+    }
+    const body = JSON.parse(raw);
+    const now = Date.now();
+    const valid = body && typeof body === 'object'
+      && body.v === CACHE_VER
+      && body.cid === categoryId
+      && Number.isFinite(body.ts)
+      && body.ts <= now + 60000
+      && now - body.ts <= CACHE_MAX_AGE
+      && Array.isArray(body.items)
+      && body.items.length <= PRODUCTS_MAX;
+    if (!valid) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    const products = [];
+    for (const item of body.items) {
+      const p = normalizeProduct(item);
+      if (p) products.push(p);
+    }
+    if (!products.length) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    return { products, ts: body.ts };
+  } catch {
+    try { window.localStorage.removeItem(key); } catch { }
+    return null;
+  }
+};
+
+const writeCache = (categoryId, items) => {
+  if (typeof window === 'undefined' || !categoryId) return;
+  try {
+    if (!items.length) {
+      window.localStorage.removeItem(`${CACHE_PREFIX}${categoryId}`);
+      return;
+    }
+    const payload = JSON.stringify({ v: CACHE_VER, cid: categoryId, ts: Date.now(), items });
+    if (payload.length > CACHE_MAX_CHARS) return;
+    const keys = listKeys();
+    keys.filter((k) => !k.startsWith(CACHE_PREFIX)).forEach((k) => window.localStorage.removeItem(k));
+    const own = keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== `${CACHE_PREFIX}${categoryId}`);
+    if (own.length >= CACHE_MAX_ENTRIES) {
+      const aged = own.map((k) => {
+        let ts = 0;
+        try { ts = JSON.parse(window.localStorage.getItem(k) || '{}').ts || 0; } catch { }
+        return [k, ts];
+      }).sort((a, b) => a[1] - b[1]);
+      aged.slice(0, own.length - CACHE_MAX_ENTRIES + 1).forEach(([k]) => window.localStorage.removeItem(k));
+    }
+    window.localStorage.setItem(`${CACHE_PREFIX}${categoryId}`, payload);
+  } catch { }
+};
+
+const preconnected = new Set();
+const preloaded = new Set();
+
+const preconnectTo = (url) => {
+  if (typeof document === 'undefined' || !url) return;
+  try {
+    const u = new URL(url, window.location.href);
+    if (!/^https?:$/.test(u.protocol)) return;
+    if (u.origin === window.location.origin || preconnected.has(u.origin)) return;
+    preconnected.add(u.origin);
+    const link = document.createElement('link');
+    link.rel = 'preconnect';
+    link.href = u.origin;
+    link.crossOrigin = 'anonymous';
+    document.head.appendChild(link);
+  } catch { }
+};
+
+const preloadImage = (url) => {
+  if (typeof document === 'undefined' || !url || preloaded.has(url) || preloaded.size > 64) return;
+  try {
+    const u = new URL(url, window.location.href);
+    if (!/^https?:$/.test(u.protocol)) return;
+  } catch {
+    return;
+  }
+  preloaded.add(url);
+  const link = document.createElement('link');
+  link.rel = 'preload';
+  link.as = 'image';
+  link.href = url;
+  link.setAttribute('fetchpriority', 'high');
+  link.referrerPolicy = 'no-referrer';
+  document.head.appendChild(link);
+};
+
+const firstImageUrls = (list) => {
+  const out = [];
+  for (const p of list) {
+    const first = p._images[0];
+    if (!first) continue;
+    const src = safeImgSrc(String(resolveImageSrc(first) || ''));
+    if (src) out.push(src);
+  }
+  return out;
 };
 
 const normType = (type) => {
@@ -460,83 +702,63 @@ const normType = (type) => {
 };
 
 const normalizeOffer = (o) => {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const id = safeId(o.id);
+  const shopId = safeId(o.shopId);
+  if (!id || !shopId) return null;
   const type = normType(o.discountType);
   const raw = Math.max(0, Number(o.discountValue) || 0);
+  const value = Number.isFinite(raw) ? raw : 0;
   const end = Date.parse(o.endDate);
   return {
-    id: String(o.id),
-    name: clean(String(o.name ?? ''), 120),
-    description: o.description ? clean(String(o.description), 200) : '',
+    id,
+    name: sanitizeText(o.name, 120),
+    description: sanitizeText(o.description, 200),
     discountType: type,
-    discountValue: type === 'PERCENTAGE' ? Math.min(raw, 100) : raw,
+    discountValue: type === 'PERCENTAGE' ? Math.min(value, 100) : Math.min(value, 1e9),
     endTs: Number.isFinite(end) ? end : null,
     status: o.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
-    shopId: o.shopId != null ? String(o.shopId) : '',
-    shopName: o.shopName ? clean(String(o.shopName), 80) : '',
+    shopId,
+    shopName: sanitizeText(o.shopName, 80),
   };
-};
-
-const nameOf = (v, lang, depth = 0) => {
-  if (!v || depth > 3) return '';
-  if (typeof v === 'string' || typeof v === 'number') return sanitizeText(v, 120);
-  if (typeof v === 'object') return nameOf(v[lang] ?? v.name ?? v.en ?? v.categoryName ?? v.title, lang, depth + 1);
-  return '';
 };
 
 const extractPurchasedIds = (data) => {
   const orders = data?.content ?? data?.data ?? data ?? [];
-  if (!Array.isArray(orders)) return [];
+  if (!Array.isArray(orders)) return EMPTY_LIST;
   const seen = new Set();
   const out = [];
   for (const o of orders.slice(0, ORDERS_MAX)) {
     const items = o?.items ?? o?.orderItems ?? o?.products ?? [];
     if (!Array.isArray(items)) continue;
-    for (const it of items) {
-      const id = it?.productId ?? it?.product?.id ?? it?.id;
-      if (id == null) continue;
-      const key = String(id);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(key);
+    for (const it of items.slice(0, 50)) {
+      const id = safeId(it?.productId ?? it?.product?.id ?? it?.id);
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
     }
   }
   return out;
 };
 
-const SORT_KEYS = [
-  ['relevance', 'sortRelevance'],
-  ['priceLowToHigh', 'sortPriceLow'],
-  ['priceHighToLow', 'sortPriceHigh'],
-  ['newest', 'sortNewest'],
-  ['discount', 'sortDiscount'],
-];
-const PAGE_SIZE_OPTIONS = PAGE_SIZES.map((n) => ({ value: n, label: String(n) }));
-
 const readSaved = () => {
   try {
-    const v = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+    const v = JSON.parse(window.localStorage.getItem(SAVED_KEY) || '[]');
     if (!Array.isArray(v)) return [];
-    return v.filter((x) => typeof x === 'string' || typeof x === 'number').slice(0, SAVED_MAX);
+    return v.filter((x) => (typeof x === 'string' && ID_RE.test(x)) || Number.isFinite(x)).slice(-SAVED_MAX);
   } catch {
     return [];
-  }
-};
-
-const readPageSize = () => {
-  try {
-    const n = Number(localStorage.getItem(PAGE_SIZE_KEY));
-    return PAGE_SIZES.includes(n) ? n : DEFAULT_PAGE_SIZE;
-  } catch {
-    return DEFAULT_PAGE_SIZE;
   }
 };
 
 const useSavedProducts = () => {
   const [ids, setIds] = useState(readSaved);
   const toggle = useCallback((id) => {
+    if (!validId(id)) return;
     setIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(-SAVED_MAX);
-      try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { }
+      try { window.localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { }
       return next;
     });
   }, []);
@@ -544,711 +766,385 @@ const useSavedProducts = () => {
   return [set, toggle];
 };
 
-const useScrollTopOnEnter = (key) => {
-  const navType = useNavigationType();
-  useLayoutEffect(() => {
-    if (navType === 'POP') return;
-    if (lenisInstance) lenisInstance.scrollTo(0, { immediate: true, force: true });
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }, [navType, key]);
-};
-
-const EASE = [0.16, 1, 0.3, 1];
-const BACKDROP_MOTION = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.16, ease: 'easeOut' } },
-  exit: { opacity: 0, transition: { duration: 0.12, ease: 'easeIn' } },
-};
-const drawerMotion = (rtl) => {
-  const off = rtl ? '100%' : '-100%';
-  return {
-    initial: { x: off },
-    animate: { x: 0, transition: { duration: 0.24, ease: EASE } },
-    exit: { x: off, transition: { duration: 0.16, ease: 'easeIn' } },
-  };
-};
-const GPU = { willChange: 'transform, opacity' };
-
-const useIsMobile = (query = '(max-width: 1023.98px)') => {
-  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setMatches(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, [query]);
-  return matches;
-};
-
-const Skel = ({ className = '' }) => <div aria-hidden="true" className={`pg-skel rounded-xl ${className}`} />;
-
-const CardSkeleton = memo(() => (
-  <div aria-hidden="true" className={`flex h-full flex-col p-2.5 [box-shadow:var(--sh)] ${CARD}`}>
-    <Skel className="aspect-square w-full !rounded-[14px]" />
-    <div className="flex min-w-0 flex-1 flex-col gap-2.5 px-1.5 pb-1.5 pt-3">
-      <Skel className="h-3.5 w-4/5 !rounded" />
-      <Skel className="h-3 w-full !rounded" />
-      <Skel className="h-3 w-2/3 !rounded" />
-      <Skel className="h-5 w-16 !rounded-full" />
-      <Skel className="mt-2 h-6 w-1/2 !rounded" />
-    </div>
-  </div>
-));
-
-const GridSkeleton = memo(({ count, label }) => (
-  <div className={`grid gap-4 sm:gap-5 ${GRID_COLS}`} role="status" aria-label={label} aria-busy="true">
-    {Array.from({ length: count }, (_, i) => <CardSkeleton key={i} />)}
-  </div>
-));
-
-const FilterSkeleton = memo(() => (
-  <div aria-hidden="true" className="w-full space-y-7">
-    {[0, 1, 2].map((i) => (
-      <div key={i} className="space-y-3">
-        <Skel className="h-5 w-28 !rounded" />
-        <Skel className="h-4 w-full !rounded" />
-        <Skel className="h-4 w-4/5 !rounded" />
-      </div>
-    ))}
-  </div>
-));
-
-const ToolbarSkeleton = memo(() => (
-  <div aria-hidden="true" className="mb-6 space-y-3">
-    <div className="flex flex-wrap items-center gap-3">
-      <Skel className="h-11 w-56 max-w-full" />
-      <Skel className="h-11 w-40 max-w-full" />
-    </div>
-    <div className="flex gap-2.5 overflow-hidden">
-      {[0, 1, 2, 3, 4, 5].map((i) => <Skel key={i} className="h-10 w-24 flex-none" />)}
-    </div>
-  </div>
-));
-
-const OfferSkeleton = memo(() => (
-  <div aria-hidden="true" className={`w-[17rem] flex-shrink-0 space-y-3 p-4 sm:w-[19rem] [box-shadow:var(--sh)] ${CARD}`}>
-    <Skel className="h-10 w-24" />
-    <Skel className="h-4 w-4/5 !rounded" />
-    <Skel className="h-3 w-full !rounded" />
-    <Skel className="h-3 w-2/3 !rounded" />
-  </div>
-));
-
-const SliderSkeleton = memo(() => (
-  <div aria-hidden="true">
-    <div className="mb-6 flex items-center justify-between gap-3">
-      <Skel className="h-7 w-56 !rounded" />
-      <div className="flex gap-2"><Skel className="h-10 w-10" /><Skel className="h-10 w-10" /></div>
-    </div>
-    <div className="flex gap-4 overflow-hidden pb-4">
-      {[0, 1, 2, 3].map((i) => <div key={i} className="w-[210px] flex-shrink-0 sm:w-[250px]"><CardSkeleton /></div>)}
-    </div>
-  </div>
-));
-
-const DealsSkeleton = memo(() => (
-  <div aria-hidden="true" className="space-y-10">
-    <div>
-      <Skel className="mb-6 h-7 w-48 !rounded" />
-      <div className="flex gap-4 overflow-hidden pb-4">{[0, 1, 2].map((i) => <OfferSkeleton key={i} />)}</div>
-    </div>
-    <SliderSkeleton />
-  </div>
-));
-
-const Deferred = ({ children, fallback = null, minHeight = 420, margin = '480px' }) => {
-  const ref = useRef(null);
-  const [shown, setShown] = useState(() => typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    if (shown) return undefined;
-    const el = ref.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { setShown(true); io.disconnect(); }
-    }, { rootMargin: margin });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [shown, margin]);
-  return <div ref={ref} style={shown ? undefined : { minHeight }}>{shown ? <div className="pg-fade">{children}</div> : fallback}</div>;
-};
-
-const SectionTitle = memo(({ title, subtitle, children }) => (
-  <div className="mb-5 flex items-end justify-between gap-4">
-    <div className="min-w-0">
-      <h2 className="min-w-0 text-xl font-bold leading-tight tracking-tight [text-wrap:balance] rtl:leading-[1.4] rtl:tracking-normal sm:text-2xl">{title}</h2>
-      {subtitle && <p className={`mt-1.5 text-sm ${MUTED}`}>{subtitle}</p>}
-    </div>
-    {children && <div className="flex-shrink-0">{children}</div>}
-  </div>
-));
-
-const NbDropdown = memo(({ value, onChange, options, ariaLabel, prefix, className = '', align = 'start' }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const rootRef = useRef(null);
-  const btnRef = useRef(null);
-  const listRef = useRef(null);
-  const uid = useId();
-  const selectedIdx = Math.max(0, options.findIndex((o) => o.value === value));
-  const current = options[selectedIdx];
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setIsOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [isOpen]);
-  useEffect(() => { if (isOpen) setActive(selectedIdx); }, [isOpen, selectedIdx]);
-  useEffect(() => { if (isOpen) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [isOpen, active]);
-
-  const choose = (i) => {
-    const o = options[i];
-    if (o) onChange(o.value);
-    setIsOpen(false);
-    btnRef.current?.focus();
-  };
-  const onKeyDown = (e) => {
-    const last = options.length - 1;
-    switch (e.key) {
-      case 'ArrowDown': e.preventDefault(); if (!isOpen) setIsOpen(true); else setActive((i) => Math.min(i + 1, last)); break;
-      case 'ArrowUp': e.preventDefault(); if (!isOpen) setIsOpen(true); else setActive((i) => Math.max(i - 1, 0)); break;
-      case 'Home': if (isOpen) { e.preventDefault(); setActive(0); } break;
-      case 'End': if (isOpen) { e.preventDefault(); setActive(last); } break;
-      case 'Enter': case ' ': e.preventDefault(); if (isOpen) choose(active); else setIsOpen(true); break;
-      case 'Escape': if (isOpen) { e.preventDefault(); e.stopPropagation(); setIsOpen(false); } break;
-      case 'Tab': setIsOpen(false); break;
-      default:
-    }
-  };
-
-  return (
-    <div ref={rootRef} className={`relative ${isOpen ? 'z-[90]' : 'z-10'} ${className}`}>
-      <button
-        ref={btnRef} type="button" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={isOpen} aria-controls={`${uid}-list`}
-        aria-activedescendant={isOpen ? `${uid}-o${active}` : undefined}
-        onClick={() => setIsOpen((o) => !o)} onKeyDown={onKeyDown}
-        className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 text-start text-sm font-semibold outline-none ${FIELD} ${FOCUS}`}
-      >
-        <span className="flex min-w-0 items-center gap-1.5">
-          {prefix && <span className={`hidden flex-none sm:inline ${MUTED}`}>{prefix}:</span>}
-          <span className="truncate">{current?.label}</span>
-        </span>
-        <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-200 motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-      {isOpen && (
-        <ul ref={listRef} id={`${uid}-list`} role="listbox" aria-label={ariaLabel} tabIndex={-1} data-lenis-prevent
-          className={`pg-pop pg-sb absolute top-full z-[100] mt-3 max-h-64 min-w-full overflow-y-auto overscroll-contain p-1 ${PANEL} ${align === 'end' ? 'end-0' : 'start-0'}`}>
-          {options.map((o, i) => {
-            const selected = o.value === value;
-            return (
-              <li key={o.value} id={`${uid}-o${i}`} role="option" aria-selected={selected}
-                onPointerEnter={() => setActive(i)} onClick={() => choose(i)}
-                className={`flex min-h-10 cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold ${selected ? 'bg-[color:var(--btn)] font-bold text-[color:var(--btn-ink)]' : i === active ? 'bg-[color:var(--soft)]' : ''}`}>
-                <span className="truncate">{o.label}</span>
-                {selected && <FiCheck aria-hidden="true" className="h-4 w-4 flex-shrink-0" strokeWidth={3} />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-});
-
-const OptionRow = memo(({ label, count, selected, onClick }) => (
-  <button type="button" role="checkbox" aria-checked={selected} onClick={onClick}
-    className={`flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg py-1.5 text-start text-sm font-medium ${FOCUS}`}>
-    <span className={`flex h-5 w-5 flex-none items-center justify-center rounded-md border-2 border-[color:var(--bd)] text-[color:var(--btn-ink)] transition-colors duration-200 motion-reduce:transition-none ${selected ? 'bg-[color:var(--btn)]' : 'bg-[color:var(--card)]'}`}>
-      {selected && <FiCheck aria-hidden="true" className="h-3 w-3" strokeWidth={3} />}
-    </span>
-    <span className="min-w-0 flex-1 truncate">{label}</span>
-    {count !== undefined && <span className={`text-xs tabular-nums ${MUTED}`} dir="ltr">{count}</span>}
-  </button>
-));
-
-const FilterBlock = memo(({ title, isOpen, onToggle, children }) => (
-  <section className="mb-2">
-    <button type="button" onClick={onToggle} aria-expanded={isOpen} className={`flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg py-3 text-start ${FOCUS}`}>
-      <span className="min-w-0 flex-1 truncate text-base font-bold">{title}</span>
-      <FiChevronDown aria-hidden="true" className={`h-5 w-5 flex-shrink-0 transition-transform duration-200 motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
-    </button>
-    {isOpen && <div className="pg-fade min-w-0 pb-3">{children}</div>}
-  </section>
-));
-
-const pageWindow = (cur, total) => {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const set = new Set([1, total, cur - 1, cur, cur + 1]);
-  if (cur <= 3) [2, 3, 4].forEach((x) => set.add(x));
-  if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach((x) => set.add(x));
-  const nums = [...set].filter((x) => x >= 1 && x <= total).sort((a, b) => a - b);
-  const out = [];
-  nums.forEach((x, i) => { if (i && x - nums[i - 1] > 1) out.push(`gap-${x}`); out.push(x); });
-  return out;
-};
-
-const PAGE_BTN = `${BTN} !min-h-10 !min-w-[2.5rem] !px-2 tabular-nums`;
-
-const Pagination = memo(({ page, total, onChange, t }) => {
-  const items = useMemo(() => pageWindow(page, total), [page, total]);
-  if (total <= 1) return null;
-  return (
-    <nav aria-label={t('paginationLabel')} className="flex flex-wrap items-center justify-center gap-2.5">
-      <button type="button" className={PAGE_BTN} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t('prevPage')}><FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" /></button>
-      {items.map((x) => (typeof x === 'number' ? (
-        <button key={x} type="button" onClick={() => onChange(x)} aria-label={`${x}`} aria-current={x === page ? 'page' : undefined}
-          className={`${PAGE_BTN} ${x === page ? BTN_ON : ''}`}>{x}</button>
-      ) : <span key={x} aria-hidden="true" className="px-1 font-bold">…</span>))}
-      <button type="button" className={PAGE_BTN} disabled={page >= total} onClick={() => onChange(page + 1)} aria-label={t('nextPage')}><FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" /></button>
-    </nav>
-  );
-});
-
-const Crumbs = memo(({ name, nameLoading, t }) => (
-  <nav aria-label="Breadcrumb" className={`flex flex-wrap items-center gap-2 text-sm font-medium ${MUTED}`}>
-    <Link to="/" className={`rounded-md transition-colors duration-200 hover:text-[color:var(--acc)] ${FOCUS}`}>{t('home')}</Link>
-    <FiChevronRight aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 rtl:rotate-180" />
-    {nameLoading
-      ? <Skel className="h-4 w-24 !rounded" />
-      : <span aria-current="page" className="max-w-[14rem] truncate font-semibold text-[color:var(--tx)]">{name}</span>}
-  </nav>
-));
-
-const Price = memo(({ product, num, currency, t }) => {
-  const d = product.saving > 0;
-  return (
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5" dir="ltr">
-      <span className="sr-only">{d ? `${t('discountedPrice')}: ` : ''}</span>
-      <span className="text-xs font-semibold">{currency}</span>
-      <span className="text-xl font-bold leading-tight tabular-nums tracking-tight">{num(product.finalPrice)}</span>
-      {d && (
-        <>
-          <span className={`text-[11px] font-medium tabular-nums line-through ${MUTED}`}>
-            <span className="sr-only">{t('originalPrice')}: </span>{num(product.price)}
-          </span>
-          <span className="text-xs font-bold tabular-nums text-[color:var(--pos)]">{product._pct}% {t('off')}</span>
-        </>
-      )}
-    </div>
-  );
-});
-
-const DeviceImage = memo(({ raw, alt, catKey, darkMode, priority }) => {
-  const { src: hookSrc, failed, onError: hookError } = useResolvedImage(raw);
-  const direct = useMemo(() => toDirect(raw), [raw]);
-  const usingDirect = !hookSrc;
-  const src = useMemo(() => safeImgSrc(hookSrc || '') || direct, [hookSrc, direct]);
-  const [directBad, setDirectBad] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const imgRef = useRef(null);
-
-  useEffect(() => { setDirectBad(false); }, [raw]);
-  useEffect(() => { setLoaded(false); }, [src]);
-  useEffect(() => {
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
-  }, [src]);
-
-  const handleLoad = useCallback(() => setLoaded(true), []);
-  const handleError = useCallback((e) => {
-    if (usingDirect) setDirectBad(true);
-    else hookError?.(e);
-  }, [usingDirect, hookError]);
-
-  const showArt = !src || (usingDirect ? directBad : failed);
-  if (showArt) {
-    return (
-      <div role="img" aria-label={alt} className="pg-fade absolute inset-0 flex items-center justify-center overflow-hidden [contain:layout_paint]">
-        <IsoIllustration type={catKey} tone="emerald" darkMode={darkMode} onGreen={false} hoverOnly className="aspect-square h-[78%]" />
-      </div>
-    );
+const readPageSize = () => {
+  try {
+    const n = Number(window.localStorage.getItem(PAGE_SIZE_KEY));
+    return PAGE_SIZES.includes(n) ? n : DEFAULT_PAGE_SIZE;
+  } catch {
+    return DEFAULT_PAGE_SIZE;
   }
-  return (
+};
+
+const numCache = {};
+const getNumber = (language) => {
+  const loc = LOCALES[language] || LOCALES.en;
+  numCache[loc] ||= new Intl.NumberFormat(loc, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return (n) => numCache[loc].format(Number(n || 0));
+};
+
+const rtfCache = {};
+const getRtf = (language) => {
+  const loc = LOCALES[language] || LOCALES.en;
+  rtfCache[loc] ||= new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
+  return rtfCache[loc];
+};
+
+const ILLO = {
+  box: (
     <>
-      {!loaded && <Skel className="absolute inset-0 !rounded-none" />}
-      <img
-        key={src} ref={imgRef} src={src} alt={alt} width={CARD_IMG_W} height={CARD_IMG_H}
-        loading={priority ? 'eager' : 'lazy'} decoding="async" fetchPriority={priority ? 'high' : 'low'} referrerPolicy="no-referrer" draggable={false}
-        onLoad={handleLoad} onError={handleError}
-        className={`absolute inset-0 block h-full w-full object-contain p-4 ${loaded ? 'opacity-100' : 'opacity-0'}`}
-      />
+      <path d="M12 14l4-6h16l4 6Z" fill="var(--soft)" />
+      <rect x="8" y="14" width="32" height="27" rx="4" fill="var(--card)" />
+      <path d="M19 14h10v11H19Z" fill="#39ff88" />
     </>
-  );
-});
+  ),
+  tag: (
+    <>
+      <path d="M6 8a2 2 0 0 1 2-2h15l19 19a3 3 0 0 1 0 4L29 41a3 3 0 0 1-4 0L6 23Z" fill="#39ff88" />
+      <circle cx="15" cy="15" r="3" fill="var(--card)" />
+    </>
+  ),
+  star: <path d="M24 5l5.500 11.500 12.500 1.500-9.200 8.600 2.400 12.400L24 32.800 12.800 39l2.400-12.400L6 18l12.500-1.500Z" fill="#fbbf24" />,
+  store: (
+    <>
+      <path d="M7 20h34v21H7Z" fill="var(--card)" />
+      <path d="M5 9h38l3 11H2Z" fill="#39ff88" />
+      <path d="M20 41V29h8v12" fill="var(--soft)" />
+    </>
+  ),
+  filter: <path d="M6 10h36L28 26v13l-8 4V26Z" fill="#39ff88" />,
+  shield: (
+    <>
+      <path d="M24 5l15 6v11c0 10-6 17-15 21C15 39 9 32 9 22V11Z" fill="var(--card)" />
+      <path d="M24 5l15 6v11c0 10-6 17-15 21Z" fill="#39ff88" />
+      <path d="M17 24l5 5 9-10" />
+    </>
+  ),
+};
 
-const CardDots = memo(({ count, active, onSelect, t }) => {
-  const total = Math.min(count, DOTS_MAX);
-  return (
-    <div className="absolute bottom-2.5 start-2.5 z-10 flex items-center rounded-full bg-black/40 px-1" role="group" aria-label={t('imageDot', { n: active + 1 })}>
-      {Array.from({ length: total }, (_, i) => (
-        <button
-          key={i} type="button" aria-label={t('imageDot', { n: i + 1 })} aria-current={i === active ? 'true' : undefined}
-          onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSelect(i); }}
-          onClick={(e) => { e.stopPropagation(); onSelect(i); }}
-          onKeyDown={(e) => e.stopPropagation()}
-          className={`flex h-6 cursor-pointer items-center px-[3px] ${FOCUS}`}
-        >
-          <span className={`block h-2 rounded-full border border-black transition-[width,background-color] duration-200 motion-reduce:transition-none ${i === active ? 'w-5 bg-[#39ff88]' : 'w-2 bg-white/90'}`} />
-        </button>
-      ))}
-    </div>
-  );
-});
+const Illo = memo(({ name, className = 'h-9 w-9' }) => (
+  <svg
+    viewBox="0 0 48 48" className={className} aria-hidden="true" focusable="false" fill="none"
+    stroke="var(--tx)" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round"
+  >
+    <ellipse cx="24" cy="45" rx="13" ry="1.6" fill="var(--tx)" stroke="none" opacity=".1" />
+    {ILLO[name] || ILLO.box}
+  </svg>
+));
 
-const ProductCard = memo(({ product, darkMode, isSaved = false, priority = false, onSave, onAddToCart, onOpen, t, num, currency, catKey }) => {
-  const [btn, setBtn] = useState('idle');
-  const [active, setActive] = useState(0);
-  const [warm, setWarm] = useState(false);
-  const timer = useRef();
-  const mounted = useRef(true);
-  const out = product.stock === 0;
-  const low = product.stock > 0 && product.stock <= LOW_STOCK;
-  const top = product._rating >= TOP_RATING && product._reviews >= TOP_REVIEWS;
+const Sk = ({ className = '' }) => <div aria-hidden="true" className={`cg-sk ${className}`} />;
 
-  const { data: fetched } = useQuery({
-    queryKey: imagesKey(product.id),
-    queryFn: ({ signal }) => fetchProductImages(product.id, signal),
-    enabled: warm && product.images.length < 2,
-    staleTime: IMAGES_STALE,
-  });
-  const gallery = fetched && fetched.length > product.images.length ? fetched : product.images;
-  const idx = Math.min(active, Math.max(0, gallery.length - 1));
-  const raw = gallery[idx] || product._img;
-
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearTimeout(timer.current); }; }, []);
-  useEffect(() => {
-    if (!warm || gallery.length < 2) return undefined;
-    const urls = [];
-    for (let i = 1; i < gallery.length; i += 1) {
-      const u = toDirect(gallery[i]);
-      if (u) urls.push(u);
-    }
-    return warmImages(urls);
-  }, [warm, gallery]);
-
-  const open = useCallback(() => onOpen(product.id), [onOpen, product.id]);
-  const save = useCallback((e) => { e.stopPropagation(); onSave(product.id); }, [onSave, product.id]);
-  const handleKey = useCallback((e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }, [open]);
-  const warmUp = useCallback(() => setWarm(true), []);
-  const handleCart = useCallback(async (e) => {
-    e.stopPropagation();
-    if (out || btn === 'adding') return;
-    setBtn('adding');
-    const ok = await onAddToCart(product);
-    if (!mounted.current) return;
-    setBtn(ok ? 'added' : 'idle');
-    if (ok) timer.current = setTimeout(() => mounted.current && setBtn('idle'), 1600);
-  }, [out, btn, onAddToCart, product]);
-
-  return (
-    <article
-      onClick={open} onKeyDown={handleKey} onPointerEnter={warmUp} onFocus={warmUp} tabIndex={0} aria-label={product.name}
-      className={`pg-pcard group relative flex h-full cursor-pointer flex-col p-2.5 ${CARD} ${FOCUS}`}
-    >
-      <div className="relative aspect-square w-full overflow-hidden rounded-[14px] border-2 border-dotted border-[color:var(--bd)] bg-[color:var(--img)] [contain:layout_paint]">
-        <DeviceImage raw={raw} alt={product.name} catKey={catKey} darkMode={darkMode} priority={priority} />
-        {top && (
-          <span className="absolute start-0 top-0 z-10 rounded-ee-xl bg-[color:var(--btn)] px-2.5 py-1 text-[11px] font-bold leading-none text-[color:var(--btn-ink)]">{t('topRated')}</span>
-        )}
-        <button
-          type="button" onClick={save} aria-pressed={isSaved} aria-label={isSaved ? t('saved') : t('save')} title={isSaved ? t('saved') : t('save')}
-          className={`${FAB} absolute end-2 top-2 z-10 h-9 w-9`}
-        >
-          <FiHeart aria-hidden="true" className={`h-4 w-4 ${isSaved ? 'text-rose-500' : ''}`} fill={isSaved ? 'currentColor' : 'none'} />
-        </button>
-        <button
-          type="button" onClick={handleCart} disabled={out || btn === 'adding'} aria-busy={btn === 'adding'} aria-label={t('addToCart')} title={t('addToCart')}
-          className={`${FAB} absolute bottom-2 end-2 z-10 h-10 w-10 ${btn === 'added' ? '!bg-[color:var(--btn)]' : ''}`}
-        >
-          {btn === 'adding' ? <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
-            : btn === 'added' ? <FiCheck aria-hidden="true" className="h-5 w-5" strokeWidth={3} />
-              : <FiPlus aria-hidden="true" className="h-5 w-5" />}
-        </button>
-        {gallery.length > 1 && <CardDots count={gallery.length} active={idx} onSelect={setActive} t={t} />}
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2 px-1.5 pb-1.5 pt-3">
-        <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug">{product.name}</h3>
-        {product._desc && <p className={`line-clamp-2 text-xs leading-relaxed ${MUTED}`}>{product._desc}</p>}
-
-        {product._rating > 0 && (
-          <p className="inline-flex w-fit items-center gap-1 rounded-full border-2 border-dotted border-[color:var(--bd)] px-2 py-0.5 text-xs font-semibold" dir="ltr">
-            <RiStarFill aria-hidden="true" className="h-3 w-3 text-[color:var(--pos)]" />
-            <span className="tabular-nums">{product._rating.toFixed(1)}</span>
-            {product._reviews > 0 && <span className={`font-medium tabular-nums ${MUTED}`}>({COMPACT_FORMAT.format(product._reviews)})</span>}
-          </p>
-        )}
-
-        <div className="mt-auto pt-1">
-          <Price product={product} num={num} currency={currency} t={t} />
-        </div>
-
-        {out ? (
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-[color:var(--sale)]">
-            <FiAlertCircle aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />{t('outOfStock')}
-          </p>
-        ) : low ? (
-          <p className="flex items-center gap-1.5 text-xs font-medium">
-            <span aria-hidden="true" className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-orange-500" />{t('onlyLeft', { count: num(product.stock) })}
-          </p>
-        ) : null}
-      </div>
-    </article>
-  );
-});
-
-const Rail = memo(({ title, subtitle, itemCount, isRTL, t, children }) => {
-  const { ref, edge, scroll } = useHScroll(itemCount, isRTL);
-  const BackIcon = isRTL ? FiChevronRight : FiChevronLeft;
-  const ForwardIcon = isRTL ? FiChevronLeft : FiChevronRight;
-  return (
-    <div>
-      <SectionTitle title={title} subtitle={subtitle}>
-        <div className="flex gap-2">
-          <button type="button" className={`${BTN} !min-h-10 !w-10 !px-0`} onClick={() => scroll('back')} disabled={!edge.l} aria-label={t('scrollBack')}><BackIcon aria-hidden="true" className="h-5 w-5" /></button>
-          <button type="button" className={`${BTN} !min-h-10 !w-10 !px-0`} onClick={() => scroll('forward')} disabled={!edge.r} aria-label={t('scrollForward')}><ForwardIcon aria-hidden="true" className="h-5 w-5" /></button>
-        </div>
-      </SectionTitle>
-      <div ref={ref} data-lenis-prevent-wheel className="pg-nosb -mx-2 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-2 pb-6 pt-2 motion-reduce:scroll-auto">
-        {children}
-      </div>
-    </div>
-  );
-});
-
-const ProductSlider = memo(({ title, subtitle, products, darkMode, isRTL, saved, onSave, onAddToCart, onOpen, t, num, currency, catKey }) => {
-  if (!products.length) return null;
-  return (
-    <Rail title={title} subtitle={subtitle} itemCount={products.length} isRTL={isRTL} t={t}>
-      {products.map((p) => (
-        <div key={p.id} className="w-[210px] flex-shrink-0 snap-start sm:w-[250px]">
-          <ProductCard product={p} darkMode={darkMode} isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart} onOpen={onOpen} t={t} num={num} currency={currency} catKey={catKey} />
-        </div>
-      ))}
-    </Rail>
-  );
-});
-
-const OfferCard = memo(({ offer, language, currency, num, t }) => {
-  const days = offer.endTs == null ? null : Math.ceil((offer.endTs - Date.now()) / 86400000);
-  const isPct = offer.discountType === 'PERCENTAGE';
-  const when = days == null ? '' : getRtf(language).format(days, 'day');
-  const urgent = days != null && days <= 3;
-  return (
-    <article className={`flex h-full flex-col gap-3 p-4 [box-shadow:var(--sh)] ${CARD}`}>
-      <div className="flex items-start justify-between gap-3">
-        <p dir="ltr" className="flex items-baseline gap-1 rounded-xl border-2 border-dotted border-black bg-[#39ff88] px-3 py-1.5 text-emerald-950">
-          {!isPct && <span className="text-xs font-bold">{currency}</span>}
-          <span className="text-3xl font-bold leading-none tabular-nums">{isPct ? `${offer.discountValue}%` : num(offer.discountValue)}</span>
-          <span className="text-[11px] font-bold uppercase">{t('off')}</span>
-        </p>
-        <p className={`flex items-center gap-1 pt-1 text-xs font-bold ${urgent ? 'text-[color:var(--sale)]' : MUTED}`}>
-          <FiClock aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />
-          <span>{days == null ? t('offerNoEnd') : t('offerEnds', { when })}</span>
-        </p>
-      </div>
-      <h3 className="line-clamp-2 text-sm font-bold leading-snug">{offer.name}</h3>
-      {offer.description && <p className={`line-clamp-2 text-xs leading-relaxed ${MUTED}`}>{offer.description}</p>}
-      {offer.shopId && ID_RE.test(offer.shopId) && (
-        <Link
-          to={`/shops/${encodeURIComponent(offer.shopId)}`}
-          className={`mt-auto inline-flex min-h-10 items-center justify-between gap-2 rounded-xl border-2 border-dotted border-[color:var(--bd)] px-3 text-xs font-bold transition-colors duration-200 hover:bg-[color:var(--btn)] hover:text-[color:var(--btn-ink)] ${FOCUS}`}
-        >
-          <span className="flex min-w-0 items-center gap-2"><FiShoppingBag aria-hidden="true" className="h-4 w-4 flex-shrink-0" /><span className="truncate">{offer.shopName || t('viewShop')}</span></span>
-          <FiChevronRight aria-hidden="true" className="h-4 w-4 flex-shrink-0 rtl:rotate-180" />
-        </Link>
-      )}
-    </article>
-  );
-});
-
-const OffersRail = memo(({ offers, language, currency, num, isRTL, t }) => {
-  const ref = useStagger(offers.length);
-  const { ref: scrollRef, edge, scroll } = useHScroll(offers.length, isRTL);
-  const BackIcon = isRTL ? FiChevronRight : FiChevronLeft;
-  const ForwardIcon = isRTL ? FiChevronLeft : FiChevronRight;
-  const setRefs = useCallback((el) => { ref.current = el; scrollRef.current = el; }, [ref, scrollRef]);
-  return (
-    <div>
-      <SectionTitle title={t('offersTitle')} subtitle={t('offersSub')}>
-        <div className="flex gap-2">
-          <button type="button" className={`${BTN} !min-h-10 !w-10 !px-0`} onClick={() => scroll('back')} disabled={!edge.l} aria-label={t('scrollBack')}><BackIcon aria-hidden="true" className="h-5 w-5" /></button>
-          <button type="button" className={`${BTN} !min-h-10 !w-10 !px-0`} onClick={() => scroll('forward')} disabled={!edge.r} aria-label={t('scrollForward')}><ForwardIcon aria-hidden="true" className="h-5 w-5" /></button>
-        </div>
-      </SectionTitle>
-      <div ref={setRefs} data-lenis-prevent-wheel className="pg-nosb -mx-2 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-2 pb-6 pt-2 motion-reduce:scroll-auto">
-        {offers.map((o) => (
-          <div key={o.id} className="w-[17rem] flex-shrink-0 snap-start sm:w-[19rem]">
-            <OfferCard offer={o} language={language} currency={currency} num={num} t={t} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-});
-
-const Sparkle = ({ x, y, s = 1, delay = 0, fill = 'var(--btn)' }) => (
+const Sparkle = ({ x, y, s = 1, delay = 0, fill: color = '#39ff88' }) => (
   <g transform={`translate(${x} ${y}) scale(${s})`}>
     <path
-      className="pg-twinkle" style={{ animationDelay: `${delay}s` }}
+      className="cg-twinkle" style={{ animationDelay: `${delay}s` }}
       d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z"
-      fill={fill} stroke="var(--bd)" strokeWidth="1.6" strokeLinejoin="round"
+      fill={color} stroke="var(--tx)" strokeWidth="1.6" strokeLinejoin="round"
     />
   </g>
 );
 
 const StateArt = memo(({ variant }) => (
-  <svg viewBox="0 0 240 200" aria-hidden="true" focusable="false" className="mx-auto mb-4 h-40 w-auto max-w-full sm:h-48">
+  <svg viewBox="0 0 240 200" className="h-40 w-auto max-w-full sm:h-48" aria-hidden="true" focusable="false" fill="none">
     <circle cx="120" cy="96" r="80" fill="var(--soft)" />
-    <circle cx="120" cy="96" r="58" fill="none" stroke="var(--bd)" strokeOpacity=".14" strokeWidth="2" strokeDasharray="4 7" />
-    <ellipse cx="120" cy="178" rx="58" ry="7" fill="var(--bd)" opacity=".16" />
-    <Sparkle x={46} y={60} s={1} />
-    <Sparkle x={196} y={50} s={0.7} delay={0.8} fill="var(--card)" />
-    <Sparkle x={202} y={132} s={0.9} delay={1.4} />
-    <circle cx="40" cy="128" r="5" fill="var(--card)" stroke="var(--bd)" strokeWidth="2" />
-
+    <circle className="cg-orbit" cx="120" cy="96" r="58" stroke="var(--acc)" strokeOpacity=".5" strokeWidth="2" strokeDasharray="4 7" />
+    <ellipse cx="120" cy="178" rx="58" ry="7" fill="var(--txt)" opacity=".12" />
+    <Sparkle x={44} y={62} />
+    <Sparkle x={198} y={48} s={0.7} delay={0.8} fill="var(--card)" />
+    <Sparkle x={204} y={134} s={0.9} delay={1.4} />
+    <circle cx="38" cy="130" r="5" fill="var(--card)" stroke="var(--txt)" strokeWidth="2" />
     {variant === 'empty' && (
-      <g className="pg-float">
-        <path d="M76 104 L56 84 L106 76 L114 104 Z" fill="var(--btn)" stroke="var(--bd)" strokeWidth="3" strokeLinejoin="round" />
-        <path d="M164 104 L184 84 L134 76 L126 104 Z" fill="var(--card)" stroke="var(--bd)" strokeWidth="3" strokeLinejoin="round" />
-        <rect x="76" y="100" width="88" height="64" rx="8" fill="var(--card)" stroke="var(--bd)" strokeWidth="3" />
-        <rect x="106" y="100" width="28" height="24" fill="var(--btn)" stroke="var(--bd)" strokeWidth="3" strokeLinejoin="round" />
-        <path d="M88 140 H120 M88 150 H108" stroke="var(--bd)" strokeOpacity=".35" strokeWidth="3" strokeLinecap="round" />
-        <path d="M100 64 V50 M120 60 V42 M140 64 V50" stroke="var(--bd)" strokeWidth="3" strokeLinecap="round" strokeDasharray="1 8" />
+      <g className="cg-float" stroke="var(--txt)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M72 88 L120 66 L168 88 V138 L120 160 L72 138 Z" fill="var(--card)" />
+        <path d="M72 88 L120 110 L168 88" fill="var(--soft)" />
+        <path d="M120 110 V160" />
+        <path d="M96 77 L144 99" stroke="#39ff88" strokeWidth="8" strokeLinecap="butt" />
       </g>
     )}
-
     {variant === 'search' && (
-      <g className="pg-float">
-        <g transform="rotate(-9 82 84)">
-          <rect x="56" y="50" width="48" height="64" rx="9" fill="var(--card)" stroke="var(--bd)" strokeWidth="3" />
-          <rect x="63" y="57" width="34" height="26" rx="5" fill="var(--soft)" />
-          <path d="M63 92 H92 M63 101 H80" stroke="var(--bd)" strokeOpacity=".35" strokeWidth="3" strokeLinecap="round" />
-        </g>
-        <g transform="rotate(9 158 84)">
-          <rect x="136" y="50" width="48" height="64" rx="9" fill="var(--card)" stroke="var(--bd)" strokeWidth="3" />
-          <rect x="143" y="57" width="34" height="26" rx="5" fill="var(--soft)" />
-          <path d="M143 92 H172 M143 101 H160" stroke="var(--bd)" strokeOpacity=".35" strokeWidth="3" strokeLinecap="round" />
-        </g>
-        <path d="M137 120 L162 146" stroke="var(--bd)" strokeWidth="14" strokeLinecap="round" />
-        <path d="M137 120 L162 146" stroke="var(--btn)" strokeWidth="6" strokeLinecap="round" />
-        <circle cx="112" cy="96" r="32" fill="var(--card)" stroke="var(--bd)" strokeWidth="4" />
-        <circle cx="112" cy="96" r="25" fill="var(--soft)" opacity=".7" />
-        <path d="M101 85 L123 107 M123 85 L101 107" stroke="var(--sale)" strokeWidth="5" strokeLinecap="round" />
+      <g className="cg-float" stroke="var(--txt)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+        <circle cx="112" cy="90" r="38" fill="var(--card)" />
+        <circle cx="112" cy="90" r="26" fill="#39ff88" fillOpacity=".35" />
+        <path d="M140 118l26 26" strokeWidth="9" />
+        <path d="M98 90h28" />
       </g>
     )}
-
     {variant === 'error' && (
-      <g className="pg-float">
-        <path d="M120 48 L176 146 H64 Z" fill="var(--card)" stroke="var(--bd)" strokeWidth="4" strokeLinejoin="round" />
-        <path d="M120 66 L162 140 H78 Z" fill="var(--btn)" opacity=".5" />
-        <path d="M120 86 V112" stroke="var(--bd)" strokeWidth="7" strokeLinecap="round" />
-        <circle cx="120" cy="127" r="4.5" fill="var(--bd)" />
-        <path d="M48 98 a14 14 0 0 1 14 -14 M42 108 a24 24 0 0 1 20 -24" fill="none" stroke="var(--sale)" strokeWidth="3" strokeLinecap="round" opacity=".7" />
-        <path d="M192 98 a14 14 0 0 0 -14 -14 M198 108 a24 24 0 0 0 -20 -24" fill="none" stroke="var(--sale)" strokeWidth="3" strokeLinecap="round" opacity=".7" />
+      <g className="cg-float">
+        <path d="M120 48 L176 146 H64 Z" fill="var(--card)" stroke="var(--txt)" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M120 68 L162 140 H78 Z" fill="#39ff88" opacity=".45" />
+        <path d="M120 88 V114" stroke="var(--txt)" strokeWidth="7" strokeLinecap="round" />
+        <circle cx="120" cy="128" r="4.5" fill="var(--txt)" />
+        <path d="M48 100 a14 14 0 0 1 14 -14 M42 110 a24 24 0 0 1 20 -24" stroke="#fb7185" strokeWidth="3" strokeLinecap="round" opacity=".85" />
+        <path d="M192 100 a14 14 0 0 0 -14 -14 M198 110 a24 24 0 0 0 -20 -24" stroke="#fb7185" strokeWidth="3" strokeLinecap="round" opacity=".85" />
       </g>
     )}
   </svg>
 ));
 
-const StateCard = memo(({ variant, title, subtitle, children }) => (
-  <div className={`pg-fade px-4 py-12 text-center sm:py-16 ${PANEL}`}>
-    <StateArt variant={variant} />
-    <p className="mb-2 text-lg font-bold sm:text-2xl">{title}</p>
-    <p className={`mx-auto mb-6 max-w-md text-sm font-medium sm:text-base ${MUTED}`}>{subtitle}</p>
-    {children}
+const EmptyCategoryArt = memo(() => {
+  const uid = useId().replace(/:/g, '');
+  const glow = `${uid}-glow`;
+  const dots = `${uid}-dots`;
+  return (
+    <svg viewBox="0 0 360 260" className="h-52 w-auto max-w-full sm:h-64" aria-hidden="true" focusable="false" fill="none">
+      <defs>
+        <radialGradient id={glow} cx="50%" cy="50%" r="50%">
+          <stop offset="0" stopColor="#39ff88" stopOpacity=".42" />
+          <stop offset="1" stopColor="#39ff88" stopOpacity="0" />
+        </radialGradient>
+        <pattern id={dots} width="14" height="14" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1.4" fill="var(--tx)" opacity=".16" />
+        </pattern>
+      </defs>
+      <circle cx="180" cy="118" r="112" fill={`url(#${glow})`} />
+      <rect x="40" y="40" width="280" height="150" rx="22" fill={`url(#${dots})`} />
+      <circle className="cg-orbit" cx="180" cy="116" r="86" stroke="var(--acc)" strokeOpacity=".45" strokeWidth="2" strokeDasharray="4 8" />
+      <ellipse cx="180" cy="222" rx="118" ry="9" fill="var(--tx)" opacity=".1" />
+      <g stroke="var(--tx)" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round">
+        <rect x="52" y="186" width="256" height="16" rx="8" fill="var(--card)" />
+        <path d="M70 202v14M290 202v14" />
+      </g>
+      <g strokeWidth="2.5" strokeLinecap="round" strokeDasharray="6 7" stroke="var(--bd)">
+        <rect className="cg-pulse" x="66" y="118" width="64" height="62" rx="12" fill="var(--soft)" />
+        <rect className="cg-pulse" x="230" y="118" width="64" height="62" rx="12" fill="var(--soft)" style={{ animationDelay: '1.2s' }} />
+      </g>
+      <g stroke="var(--mu)" strokeWidth="3" strokeLinecap="round">
+        <path d="M98 142v14M91 149h14" />
+        <path d="M262 142v14M255 149h14" />
+      </g>
+      <g className="cg-float" stroke="var(--tx)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M138 104 L124 82 L152 74 L160 104Z" fill="var(--soft)" />
+        <path d="M222 104 L236 82 L208 74 L200 104Z" fill="var(--soft)" />
+        <rect x="132" y="102" width="96" height="82" rx="10" fill="var(--card)" />
+        <rect x="132" y="102" width="96" height="22" rx="10" fill="#39ff88" />
+        <path d="M132 118h96" />
+        <path d="M164 140h32" />
+        <path d="M156 160h48" strokeWidth="3" opacity=".35" />
+      </g>
+      <g className="cg-drift" stroke="var(--tx)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
+        <rect x="256" y="52" width="34" height="24" rx="6" fill="#fbbf24" />
+        <circle cx="267" cy="64" r="3" fill="var(--card)" />
+      </g>
+      <g className="cg-drift" style={{ animationDelay: '1.4s' }} stroke="var(--tx)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
+        <circle cx="84" cy="70" r="14" fill="var(--card)" />
+        <path d="M84 63v7l5 3" />
+      </g>
+      <Sparkle x={52} y={110} s={0.8} />
+      <Sparkle x={314} y={118} s={0.7} delay={0.7} fill="var(--card)" />
+      <Sparkle x={180} y={44} s={0.9} delay={1.3} />
+    </svg>
+  );
+});
+
+const EmptyCategory = memo(({ t, onRetry, fetching }) => (
+  <div className={`relative mx-auto flex w-full max-w-2xl flex-col items-center overflow-hidden px-6 py-10 text-center sm:py-14 ${CARD}`}>
+    <EmptyCategoryArt />
+    <h2 className="mt-2 text-lg font-bold tracking-[-0.01em] rtl:tracking-normal sm:text-2xl">{t('emptyCategoryTitle')}</h2>
+    <p className="mt-3 max-w-md text-sm font-medium leading-6 text-[color:var(--mu)]">{t('emptyCategoryText')}</p>
+    <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+      <Link to="/" className={BTN_PRIMARY}>
+        <RiStoreLine aria-hidden="true" className="h-4 w-4" />{t('browseAll')}
+      </Link>
+      <button type="button" onClick={() => onRetry()} className={BTN_SECONDARY}>
+        <FiRefreshCw aria-hidden="true" className={`h-4 w-4 ${fetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{t('tryAgain')}
+      </button>
+    </div>
   </div>
 ));
 
-const SearchBar = memo(({ value, onChange, onClear, placeholder, ariaLabel, clearLabel, className = '' }) => {
-  const handleKey = (e) => {
-    if (e.key === 'Escape' && value) { e.preventDefault(); onClear(); }
-  };
+const Overlay = ({ darkMode, language, children }) => {
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div dir={languageDirection(language)} lang={language} className={`cg cg-portal ${darkMode ? 'cg-dark' : ''}`}>
+      {children}
+    </div>,
+    document.body,
+  );
+};
+
+const OfferCard = memo(({ offer, language, num, t }) => {
+  const days = offer.endTs == null ? null : Math.max(0, Math.ceil((offer.endTs - Date.now()) / 86400000));
+  const isPct = offer.discountType === 'PERCENTAGE';
+  const when = days == null ? '' : getRtf(language).format(days, 'day');
+  const urgent = days != null && days <= SOON_DAYS;
+  const shopHref = `/shops/${encodeURIComponent(offer.shopId)}`;
   return (
-    <div role="search" className={`relative flex h-11 min-w-0 items-center gap-2.5 ps-1.5 pe-3 transition-transform duration-200 focus-within:-translate-y-px motion-reduce:transition-none ${FIELD} ${className}`}>
-      <span aria-hidden="true" className="flex h-8 w-8 flex-none items-center justify-center rounded-lg border-2 border-dotted border-[color:var(--bd)] bg-[color:var(--btn)] text-[color:var(--btn-ink)]">
-        <FiSearch className="h-4 w-4" strokeWidth={3} />
-      </span>
-      <input
-        type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
-        value={value} maxLength={SEARCH_MAX} onChange={onChange} onKeyDown={handleKey} placeholder={placeholder} aria-label={ariaLabel}
-        className="min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-medium placeholder:opacity-60 sm:text-sm [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-      />
-      {value && (
-        <button type="button" onClick={onClear} aria-label={clearLabel} className={`flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded-full bg-[color:var(--soft)] transition-colors duration-200 hover:bg-[color:var(--btn)] hover:text-[color:var(--btn-ink)] motion-reduce:transition-none ${FOCUS}`}>
-          <FiX aria-hidden="true" className="h-4 w-4" />
-        </button>
-      )}
-    </div>
+    <article aria-label={offer.name} className={`flex h-full flex-col overflow-hidden ${CARD}`}>
+      <div className="flex items-center justify-between gap-3 border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3">
+        <div dir="ltr" className="flex items-baseline gap-1 leading-none">
+          {!isPct && <span className="text-xs font-semibold">EGP</span>}
+          <span className="text-3xl font-bold tabular-nums tracking-tight">{num(offer.discountValue)}</span>
+          {isPct && <FiPercent aria-hidden="true" className="h-5 w-5 self-center" strokeWidth={3} />}
+          <span className="ms-1 text-[11px] font-bold text-[color:var(--good)]">{ctr(language, 'off')}</span>
+        </div>
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${offer.status === 'ACTIVE' ? CHIP : CHIP_BAD}`}>
+          <FiClock aria-hidden="true" className="h-3 w-3" />
+          <span>{days == null ? t('offerNoEnd') : t('offerEnds', { when })}</span>
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
+        <h3 className="line-clamp-2 text-base font-bold leading-snug">{offer.name}</h3>
+        {offer.description && <p className="line-clamp-2 text-xs leading-5 text-[color:var(--mu)]">{offer.description}</p>}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-solid border-[color:var(--ln)] pt-3 text-xs">
+          <Link to={shopHref} className={`flex min-w-0 items-center gap-1.5 font-bold ${TEXT_LINK}`}>
+            <RiStoreLine aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-[color:var(--acc)]" />
+            <span className="truncate">{offer.shopName || t('viewShop')}</span>
+          </Link>
+          {urgent && <span className="flex items-center gap-1 font-semibold text-[color:var(--warn)]"><FiClock aria-hidden="true" className="h-3 w-3" />{when}</span>}
+        </div>
+      </div>
+    </article>
   );
 });
+
+const CardCell = memo(({ product, t, isRTL, isSaved, onSave, onAddToCart, priority, reveal }) => (
+  <li {...(reveal ? { 'data-reveal': '' } : { 'data-card': '' })} className="h-full min-w-0">
+    <ProductCard
+      product={product} t={t} isRTL={isRTL} isSaved={isSaved} onSave={onSave} onAddToCart={onAddToCart} priority={priority}
+    />
+  </li>
+));
+
+const GridSkeleton = memo(({ count, label, grid = GRID }) => (
+  <div className={grid} role="status" aria-busy="true" aria-label={label}>
+    {Array.from({ length: count }, (_, i) => <ProductCardSkeleton key={i} />)}
+  </div>
+));
+
+const OfferSkeleton = memo(() => (
+  <div aria-hidden="true" className={`flex h-[220px] flex-col overflow-hidden ${CARD}`}>
+    <div className="flex items-center justify-between border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3">
+      <Sk className="h-8 w-24" />
+      <Sk className="h-7 w-20 !rounded-full" />
+    </div>
+    <div className="flex flex-1 flex-col gap-2.5 p-4">
+      <Sk className="h-5 w-4/5" />
+      <Sk className="h-3 w-full" />
+      <Sk className="mt-auto h-8 w-full" />
+    </div>
+  </div>
+));
+
+const ToolbarSkeleton = memo(() => (
+  <div aria-hidden="true" className="mb-5 space-y-4 border-b border-solid border-[color:var(--ln)] pb-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Sk className="h-7 w-72 max-w-full" />
+    </div>
+    <div className="flex flex-wrap gap-3">
+      <Sk className="h-14 min-w-0 flex-1 basis-full lg:basis-0" />
+      <Sk className="h-14 w-56" />
+      <Sk className="h-14 w-32" />
+    </div>
+  </div>
+));
+
+const FilterSkeleton = memo(() => (
+  <div aria-hidden="true" className="space-y-6 self-start">
+    {SK_FILTERS.map((g) => (
+      <div key={g} className="space-y-2">
+        <Sk className="h-5 w-24" />
+        {SK_ROWS.map((r) => <Sk key={r} className="h-9 w-full" />)}
+      </div>
+    ))}
+  </div>
+));
+
+const LowerSkeleton = memo(() => (
+  <div aria-hidden="true" className="mt-16 space-y-10">
+    <div className="flex items-center gap-3">
+      <Sk className="h-11 w-11 !rounded-full" />
+      <div className="space-y-2"><Sk className="h-5 w-48" /><Sk className="h-3 w-64 max-w-full" /></div>
+    </div>
+    <div className={OFFER_GRID}>{[0, 1, 2].map((i) => <OfferSkeleton key={i} />)}</div>
+    <div className={GRID}>{SK_DEALS.map((i) => <ProductCardSkeleton key={i} />)}</div>
+  </div>
+));
+
+const SectionHead = memo(({ art, title, subtitle }) => (
+  <header className="mb-5 flex items-center gap-3">
+    <Illo name={art} className="h-11 w-11 flex-none sm:h-12 sm:w-12" />
+    <div className="min-w-0">
+      <h2 className="text-lg font-bold leading-7 tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{title}</h2>
+      {subtitle && <p className="mt-0.5 text-sm font-medium text-[color:var(--mu)]">{subtitle}</p>}
+    </div>
+  </header>
+));
+
+const StateBox = memo(({ label, hint, onRetry, fetching, retryLabel, variant = 'empty' }) => (
+  <div role={variant === 'error' ? 'alert' : undefined} className={`mx-auto flex max-w-md flex-col items-center px-6 py-10 text-center ${CARD}`}>
+    <StateArt variant={variant} />
+    <h2 className="text-lg font-bold tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{label}</h2>
+    {hint && <p className="mt-3 text-sm font-medium text-[color:var(--mu)]">{hint}</p>}
+    {onRetry && (
+      <button type="button" onClick={() => onRetry()} className={`${BTN_PRIMARY} mt-6`}>
+        <FiRefreshCw aria-hidden="true" className={`h-4 w-4 ${fetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{retryLabel}
+      </button>
+    )}
+  </div>
+));
+
+const ART_BOX = <Illo name="box" className="h-6 w-6 flex-none" />;
+const ART_TAG = <Illo name="tag" className="h-6 w-6 flex-none" />;
+const ART_STAR = <Illo name="star" className="h-6 w-6 flex-none" />;
+const ART_SHIELD = <Illo name="shield" className="h-6 w-6 flex-none" />;
+const ART_FILTER = <Illo name="filter" className="h-7 w-7 flex-shrink-0" />;
+const ICON_SORT = <FiList aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--mu)]" />;
+const ICON_SLIDERS = <FiSliders aria-hidden="true" className="h-4 w-4" />;
+const ICON_PERCENT = <FiPercent aria-hidden="true" className="h-4 w-4" />;
+const ICON_HEART = <FiHeart aria-hidden="true" className="h-4 w-4" />;
 
 const FilterPanel = memo((p) => {
-  const { t, condLabel, countsByCondition, conditions, toggleCondition, onSaleOnly, setOnSaleOnly, onSaleCount,
-    inStockOnly, setInStockOnly, savedOnly, setSavedOnly,
-    priceRange, setPriceRange, maxPrice, open, setOpen, clearFilters, activeFiltersCount, darkMode } = p;
-  const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  const {
+    t, condLabel, countsByCondition, conditions, toggleCondition, clearConditions, onSaleOnly, toggleOnSale, onSaleCount,
+    inStockOnly, toggleInStock, savedOnly, toggleSaved, priceRange, setPriceRange, clearPrice, maxPrice, darkMode,
+    clearAvailability, clearOffers,
+  } = p;
   const step = priceStep(maxPrice);
+  const clearLabel = t('clearGroup');
   return (
-    <div className="w-full min-w-0 max-w-full overflow-x-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-2">
-        <h3 className="flex min-w-0 items-center gap-2 text-lg font-bold">
-          <FiSliders aria-hidden="true" className="h-4 w-4 flex-shrink-0" /> <span className="truncate">{t('filters')}</span>
-        </h3>
-        {activeFiltersCount > 0 && <button type="button" onClick={clearFilters} className={`flex-shrink-0 cursor-pointer rounded-md text-xs font-bold text-[color:var(--acc)] transition-opacity hover:opacity-80 ${FOCUS}`}>{t('resetAll')}</button>}
-      </div>
-
-      <FilterBlock title={t('condition')} isOpen={open.cond} onToggle={() => toggle('cond')}>
-        {CONDITIONS.map((c) => <OptionRow key={c} label={condLabel(c)} count={countsByCondition[c] || 0} selected={conditions.includes(c)} onClick={() => toggleCondition(c)} />)}
-      </FilterBlock>
-
+    <div className="w-full min-w-0 max-w-full">
+      <FilterGroup art={ART_BOX} title={t('condition')} showClear={conditions.length > 0} onClear={clearConditions} clearLabel={clearLabel}>
+        {CONDITIONS.map((c) => (
+          <FilterOption key={c} active={conditions.includes(c)} label={condLabel(c)} count={countsByCondition[c] || 0} onClick={() => toggleCondition(c)} />
+        ))}
+      </FilterGroup>
       {maxPrice > 0 && (
-        <FilterBlock title={t('priceRange')} isOpen={open.price} onToggle={() => toggle('price')}>
-          <PriceRangeSlider range={priceRange || [0, maxPrice]} max={maxPrice} step={step} onChange={setPriceRange} darkMode={darkMode} />
-        </FilterBlock>
+        <FilterGroup art={ART_TAG} title={t('priceRange')} showClear={!!priceRange} onClear={clearPrice} clearLabel={clearLabel}>
+          <div className="px-3 pb-2 pt-1">
+            <PriceRangeSlider range={priceRange || [0, maxPrice]} max={maxPrice} step={step} onChange={setPriceRange} darkMode={darkMode} />
+          </div>
+        </FilterGroup>
       )}
-
-      <FilterBlock title={t('offersFilter')} isOpen={open.offers} onToggle={() => toggle('offers')}>
-        <OptionRow label={t('onSaleOnly')} count={onSaleCount} selected={onSaleOnly} onClick={() => setOnSaleOnly((v) => !v)} />
-      </FilterBlock>
-
-      <FilterBlock title={t('moreFilters')} isOpen={open.more} onToggle={() => toggle('more')}>
-        <OptionRow label={t('inStockOnly')} selected={inStockOnly} onClick={() => setInStockOnly((v) => !v)} />
-        <OptionRow label={t('savedOnly')} selected={savedOnly} onClick={() => setSavedOnly((v) => !v)} />
-      </FilterBlock>
+      <FilterGroup art={ART_STAR} title={t('offersFilter')} showClear={onSaleOnly} onClear={clearOffers} clearLabel={clearLabel}>
+        <FilterOption active={onSaleOnly} label={t('onSaleOnly')} count={onSaleCount} onClick={toggleOnSale} />
+      </FilterGroup>
+      <FilterGroup art={ART_SHIELD} title={t('availability')} showClear={inStockOnly || savedOnly} onClear={clearAvailability} clearLabel={clearLabel}>
+        <FilterOption active={inStockOnly} label={t('inStockOnly')} onClick={toggleInStock} />
+        <FilterOption active={savedOnly} label={t('savedOnly')} onClick={toggleSaved} />
+      </FilterGroup>
     </div>
   );
 });
 
-function CategoryProductsContent({ darkMode, toggleDarkMode }) {
+const CategoryProductsContent = memo(({ darkMode, toggleDarkMode }) => {
   const language = useAppLanguage();
-  const t = useCallback((k, vars) => tr(language, k, vars), [language]);
-  const currency = t('currency');
-  const num = useMemo(() => getNumber(language), [language]);
-  const numLocale = LOCALES[language] || LOCALES.en;
   const dir = languageDirection(language);
   const isRTL = dir === 'rtl';
-  const isAr = language === 'ar';
+  const t = useCallback((k, vars) => tr(language, k, vars), [language]);
+  const ct = useCallback((k, vars) => ctr(language, k, vars), [language]);
+  const num = useMemo(() => getNumber(language), [language]);
+  const currency = t('currency');
+  const navigate = useNavigate();
   const { categoryId: rawCategoryId } = useParams();
   const categoryId = ID_RE.test(rawCategoryId || '') ? rawCategoryId : '';
-  const navigate = useNavigate();
-  const isMobile = useIsMobile();
+  const isDesktop = useIsDesktop();
+  const showTop = useBackToTop();
   useScrollTopOnEnter(categoryId);
   useLenis();
 
-  useEffect(() => { if (isAr) ensureCairo(); }, [isAr]);
-
-  const condLabel = useCallback((c) => {
-    const k = `condition${c}`;
-    const s = t(k);
-    return s === k ? c : s;
-  }, [t]);
-  const sortOptions = useMemo(() => SORT_KEYS.map(([value, k]) => ({ value, label: t(k) })), [t]);
-
   const [saved, toggleSaved] = useSavedProducts();
-  const [hasToken] = useState(() => !!getToken());
-  const [searchTerm, setSearchTerm] = useState('');
+  const [query, setQuery] = useState('');
+  const debounced = useDebounced(query, SEARCH_DEBOUNCE);
   const [priceRange, setPriceRangeState] = useState(null);
   const [conditions, setConditions] = useState([]);
   const [onSaleOnly, setOnSaleOnly] = useState(false);
@@ -1257,103 +1153,149 @@ function CategoryProductsContent({ darkMode, toggleDarkMode }) {
   const [sortBy, setSortBy] = useState('relevance');
   const [pageSize, setPageSizeState] = useState(readPageSize);
   const [currentPage, setCurrentPage] = useState(1);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [open, setOpen] = useState({ cond: true, price: true, offers: true, more: true });
-  const sectionRef = useRef(null);
-  const showTop = useBackToTop();
-  const closeSidebar = useCallback(() => setIsSidebarOpen(false), []);
-  const openSidebar = useCallback(() => setIsSidebarOpen(true), []);
-  useModalLock(isSidebarOpen, closeSidebar);
-  useLenisLock(isSidebarOpen);
-  useEffect(() => { if (!isMobile) setIsSidebarOpen(false); }, [isMobile]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
 
-  const setPageSize = useCallback((n) => {
-    const safe = PAGE_SIZES.includes(Number(n)) ? Number(n) : DEFAULT_PAGE_SIZE;
-    setPageSizeState(safe);
-    setCurrentPage(1);
-    try { localStorage.setItem(PAGE_SIZE_KEY, String(safe)); } catch { }
+  const rootRef = useRef(null);
+  const navRef = useRef(null);
+  const listRef = useRef(null);
+  const gridRef = useRef(null);
+  const lowerRef = useRef(null);
+  const barRef = useRef(null);
+  const navOffset = useNavOffset(navRef);
+
+  useScrollProgress(barRef);
+  useEffect(() => { if (language === 'ar') ensureCairo(); }, [language]);
+  useEffect(() => { if (isDesktop) setDrawerOpen(false); }, [isDesktop]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.from('[data-hero]', { opacity: 0, y: 12, duration: DS.dur, ease: DS.ease, stagger: 0.06, clearProps: 'opacity,transform' });
+    }, root);
+    return () => ctx.revert();
   }, []);
 
-  const onSearchChange = useCallback((e) => {
-    setSearchTerm(sanitizeText(e.target.value, SEARCH_MAX).replace(/^\s+/, ''));
-  }, []);
-  const clearSearch = useCallback(() => setSearchTerm(''), []);
+  const condLabel = useCallback((c) => {
+    const k = `condition${c}`;
+    const s = t(k);
+    return s === k ? c : s;
+  }, [t]);
+  const sortOptions = useMemo(() => SORT_KEYS.map(([value, k]) => ({ value, label: t(k) })), [t]);
 
-  const filters = useMemo(
-    () => ({ searchTerm, priceRange, conditions, onSaleOnly, inStockOnly, savedOnly, sortBy }),
-    [searchTerm, priceRange, conditions, onSaleOnly, inStockOnly, savedOnly, sortBy]
-  );
-  const deferred = useDeferredValue(filters);
-  const isStale = deferred !== filters;
+  const term = useMemo(() => fold(debounced).trim(), [debounced]);
+  const isStale = query !== debounced;
+
+  const storeToken = useAuthStore((s) => s.accessToken);
+  const hasToken = useMemo(() => !!readToken(), [storeToken]);
 
   const { data: category, isLoading: categoryLoading } = useQuery({
     queryKey: ['category', categoryId],
     queryFn: async ({ signal }) => {
       const token = getToken();
-      const res = await api.get(
-        `/api/categories/${encodeURIComponent(categoryId)}`,
-        token ? { signal, headers: { Authorization: `Bearer ${token}` } } : { signal }
-      );
-      const body = res.data?.content ?? res.data?.data ?? res.data ?? {};
-      const c = Array.isArray(body) ? body.find((x) => String(x?.id) === String(categoryId)) || {} : body;
-      return { id: c.id ?? categoryId, name: c.name ?? c.categoryName ?? c.title ?? null };
+      const cfg = token ? { signal, headers: { Authorization: `Bearer ${token}` } } : { signal };
+      const fieldOf = (c) => (c && typeof c === 'object' ? c.name ?? c.categoryName ?? c.title ?? c.label ?? null : null);
+      const pick = (body) => {
+        if (Array.isArray(body)) return body.find((x) => String(x?.id) === String(categoryId)) || null;
+        if (body && typeof body === 'object') return body.category && typeof body.category === 'object' ? body.category : body;
+        return null;
+      };
+      let found = null;
+      try {
+        const res = await api.get(`/api/categories/${encodeURIComponent(categoryId)}`, cfg);
+        found = pick(res.data?.content ?? res.data?.data ?? res.data);
+      } catch (e) {
+        if (signal?.aborted) throw e;
+      }
+      if (!nameOf(fieldOf(found), 'en')) {
+        try {
+          const res = await api.get('/api/categories', cfg);
+          const body = res.data?.content ?? res.data?.data ?? res.data;
+          const hit = Array.isArray(body) ? body.find((x) => String(x?.id) === String(categoryId)) : null;
+          if (hit) found = hit;
+        } catch (e) {
+          if (signal?.aborted) throw e;
+        }
+      }
+      return { id: categoryId, name: fieldOf(found) };
     },
     enabled: !!categoryId,
     staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
     retry: shouldRetry,
+    refetchOnWindowFocus: false,
   });
 
-  const { data: enriched = EMPTY_LIST, isLoading, isError, isFetching, refetch } = useQuery({
+  const seed = useMemo(() => readCache(categoryId), [categoryId]);
+
+  const { data: products = EMPTY_LIST, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['products', 'category', categoryId],
     queryFn: async ({ signal }) => {
       const res = await api.get(`/api/products/category/${encodeURIComponent(categoryId)}`, { signal });
       const list = res.data?.content || res.data || [];
-      if (!Array.isArray(list)) return [];
+      if (!Array.isArray(list)) return EMPTY_LIST;
       const out = [];
-      for (const p of list.slice(0, PRODUCTS_MAX)) if (p && typeof p === 'object' && ID_RE.test(String(p.id ?? ''))) out.push(normalizeProduct(p));
-      return out;
+      const slim = [];
+      const max = Math.min(list.length, PRODUCTS_MAX);
+      for (let i = 0; i < max; i += 1) {
+        const p = normalizeProduct(list[i]);
+        if (!p) continue;
+        out.push(p);
+        slim.push(slimOf(list[i]));
+      }
+      idleRun(() => writeCache(categoryId, slim));
+      return out.length ? out : EMPTY_LIST;
     },
+    initialData: seed ? seed.products : undefined,
+    initialDataUpdatedAt: seed ? seed.ts : undefined,
     enabled: !!categoryId,
     staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
     retry: shouldRetry,
+    refetchOnWindowFocus: false,
   });
+
+  const idle = useIdleFlag(!isLoading);
 
   const { data: purchasedIds = EMPTY_LIST } = useQuery({
     queryKey: ['orders', 'purchased-ids'],
     queryFn: async ({ signal }) => {
-      const token = getToken();
-      const res = await api.get(ORDERS_ENDPOINT, { signal, headers: { Authorization: `Bearer ${token}` } });
+      const res = await api.get(ORDERS_ENDPOINT, { signal, headers: { Authorization: `Bearer ${getToken()}` } });
       return extractPurchasedIds(res.data);
     },
-    enabled: hasToken,
+    enabled: hasToken && idle,
     staleTime: 5 * 60 * 1000,
     retry: false,
+    refetchOnWindowFocus: false,
   });
 
   const { data: allOffers = EMPTY_LIST } = useQuery({
     queryKey: ['categoryOffers'],
     queryFn: async ({ signal }) => {
-      const token = getToken();
-      const res = await api.get(OFFERS_ENDPOINT, { signal, headers: { Authorization: `Bearer ${token}` } });
+      const res = await api.get(OFFERS_ENDPOINT, { signal, headers: { Authorization: `Bearer ${getToken()}` } });
       const raw = res.data?.content || res.data || [];
-      return (Array.isArray(raw) ? raw : [])
-        .filter((o) => o && o.id != null && o.shopId != null)
-        .map(normalizeOffer);
+      const out = [];
+      for (const item of Array.isArray(raw) ? raw.slice(0, 500) : []) {
+        const o = normalizeOffer(item);
+        if (o) out.push(o);
+      }
+      return out;
     },
-    enabled: hasToken,
+    enabled: hasToken && idle,
     staleTime: 2 * 60 * 1000,
     retry: false,
+    refetchOnWindowFocus: false,
   });
 
   const categoryName = useMemo(() => {
     const direct = nameOf(category?.name, language);
     if (direct) return direct;
-    for (const p of enriched) {
-      const n = nameOf(p.category ?? p.categoryName, language);
-      if (n) return n;
+    for (const p of products) {
+      if (p.categoryName) return p.categoryName;
     }
     return '';
-  }, [category, enriched, language]);
+  }, [category, products, language]);
   const nameLoading = !categoryName && (categoryLoading || isLoading);
   const heading = categoryName || t('categoryTitle');
 
@@ -1362,44 +1304,51 @@ function CategoryProductsContent({ darkMode, toggleDarkMode }) {
   }, [categoryName, t]);
 
   const clearFilters = useCallback(() => {
-    setSearchTerm(''); setPriceRangeState(null); setConditions([]); setOnSaleOnly(false); setInStockOnly(false); setSavedOnly(false); setSortBy('relevance'); setCurrentPage(1);
+    setQuery('');
+    setPriceRangeState(null);
+    setConditions([]);
+    setOnSaleOnly(false);
+    setInStockOnly(false);
+    setSavedOnly(false);
+    setSortBy('relevance');
+    setCurrentPage(1);
   }, []);
   useEffect(() => { clearFilters(); }, [categoryId, clearFilters]);
 
   const maxPrice = useMemo(() => {
-    const top = enriched.reduce((mx, p) => Math.max(mx, p.finalPrice), 0);
+    const top = products.reduce((mx, p) => Math.max(mx, p.finalPrice), 0);
     const step = priceStep(top);
     return top ? Math.ceil(top / step) * step : 0;
-  }, [enriched]);
+  }, [products]);
   const setPriceRange = useCallback((r) => setPriceRangeState(r[0] <= 0 && r[1] >= maxPrice ? null : r), [maxPrice]);
 
   const { countsByCondition, onSaleCount, deals } = useMemo(() => {
     const c = {};
     let sale = 0;
     const discounted = [];
-    for (const p of enriched) {
+    for (const p of products) {
       if (p.condition) c[p.condition] = (c[p.condition] || 0) + 1;
-      if (p.saving > 0) { sale++; discounted.push(p); }
+      if (p.saving > 0) { sale += 1; if (p.stock !== 0) discounted.push(p); }
     }
     discounted.sort((a, b) => b.discount - a.discount);
     return { countsByCondition: c, onSaleCount: sale, deals: discounted.slice(0, DEALS_LIMIT) };
-  }, [enriched]);
+  }, [products]);
 
   const categoryOffers = useMemo(() => {
-    if (!allOffers.length || !enriched.length) return EMPTY_LIST;
+    if (!allOffers.length || !products.length) return EMPTY_LIST;
     const ids = new Set();
-    for (const p of enriched) if (p.shopId != null) ids.add(String(p.shopId));
+    for (const p of products) if (p.shopId) ids.add(p.shopId);
     const now = Date.now();
     return allOffers
       .filter((o) => o.status === 'ACTIVE' && ids.has(o.shopId) && (o.endTs == null || o.endTs >= now))
       .sort((a, b) => (a.endTs ?? Infinity) - (b.endTs ?? Infinity))
       .slice(0, OFFERS_LIMIT);
-  }, [allOffers, enriched]);
+  }, [allOffers, products]);
 
   const purchased = useMemo(() => {
-    if (!purchasedIds.length || !enriched.length) return EMPTY_LIST;
+    if (!purchasedIds.length || !products.length) return EMPTY_LIST;
     const map = new Map();
-    for (const p of enriched) map.set(String(p.id), p);
+    for (const p of products) map.set(String(p.id), p);
     const out = [];
     for (const id of purchasedIds) {
       const p = map.get(id);
@@ -1407,68 +1356,133 @@ function CategoryProductsContent({ darkMode, toggleDarkMode }) {
       if (out.length >= BUY_AGAIN_LIMIT) break;
     }
     return out;
-  }, [purchasedIds, enriched]);
+  }, [purchasedIds, products]);
 
-  const filteredProducts = useMemo(() => {
-    const { searchTerm: s, priceRange: pr, conditions: cs, onSaleOnly: os, inStockOnly: st, savedOnly: sv, sortBy: sb } = deferred;
-    const term = s.trim().toLowerCase();
-    const lo = pr ? pr[0] : 0;
-    const hi = pr ? pr[1] : Infinity;
-    const list = enriched.filter((p) => {
+  const filtered = useMemo(() => {
+    if (!products.length) return EMPTY_LIST;
+    const lo = priceRange ? priceRange[0] : 0;
+    const hi = priceRange ? priceRange[1] : Infinity;
+    const list = products.filter((p) => {
       if (p.finalPrice < lo || p.finalPrice > hi) return false;
-      if (cs.length && !cs.includes(p.condition)) return false;
-      if (os && !(p.saving > 0)) return false;
-      if (st && p.stock === 0) return false;
-      if (sv && !saved.has(p.id)) return false;
+      if (conditions.length && !conditions.includes(p.condition)) return false;
+      if (onSaleOnly && !(p.saving > 0)) return false;
+      if (inStockOnly && p.stock === 0) return false;
+      if (savedOnly && !saved.has(p.id)) return false;
       if (term && !p._name.includes(term)) return false;
       return true;
     });
-    if (sb === 'priceLowToHigh') list.sort((a, b) => a.finalPrice - b.finalPrice);
-    else if (sb === 'priceHighToLow') list.sort((a, b) => b.finalPrice - a.finalPrice);
-    else if (sb === 'newest') list.sort((a, b) => b._ts - a._ts);
-    else if (sb === 'discount') list.sort((a, b) => b.discount - a.discount);
+    if (sortBy === 'priceLowToHigh') list.sort((a, b) => a.finalPrice - b.finalPrice);
+    else if (sortBy === 'priceHighToLow') list.sort((a, b) => b.finalPrice - a.finalPrice);
+    else if (sortBy === 'newest') list.sort((a, b) => b._ts - a._ts);
+    else if (sortBy === 'discount') list.sort((a, b) => b.discount - a.discount);
     return list;
-  }, [enriched, deferred, saved]);
+  }, [products, saved, term, priceRange, conditions, onSaleOnly, inStockOnly, savedOnly, sortBy]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
-  useEffect(() => { setCurrentPage(1); }, [deferred]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  useEffect(() => { setCurrentPage(1); }, [term, priceRange, conditions, onSaleOnly, inStockOnly, savedOnly, sortBy]);
   useEffect(() => { setCurrentPage((p) => Math.min(p, totalPages)); }, [totalPages]);
-
-  const paginated = useMemo(() => filteredProducts.slice((currentPage - 1) * pageSize, currentPage * pageSize), [filteredProducts, currentPage, pageSize]);
-  const startItem = filteredProducts.length ? (currentPage - 1) * pageSize + 1 : 0;
-  const endItem = Math.min(currentPage * pageSize, filteredProducts.length);
-  const activeFiltersCount = (searchTerm ? 1 : 0) + conditions.length + (priceRange ? 1 : 0) + (onSaleOnly ? 1 : 0) + (inStockOnly ? 1 : 0) + (savedOnly ? 1 : 0);
-
-  const gridRef = useStagger(`${currentPage}:${pageSize}:${paginated.length}:${paginated[0]?.id ?? ''}:${paginated[paginated.length - 1]?.id ?? ''}:${isLoading}`);
+  const safePage = Math.min(currentPage, totalPages);
+  const paged = useMemo(() => filtered.slice((safePage - 1) * pageSize, safePage * pageSize), [filtered, safePage, pageSize]);
+  const nextPaged = useMemo(
+    () => (safePage < totalPages ? filtered.slice(safePage * pageSize, (safePage + 1) * pageSize) : EMPTY_LIST),
+    [filtered, safePage, pageSize, totalPages],
+  );
+  const pageKey = useMemo(() => `${safePage}:${pageSize}:${paged.map((p) => p.id).join(',')}`, [safePage, pageSize, paged]);
 
   useEffect(() => {
-    const urls = [];
-    for (const p of paginated) {
-      const u = toDirect(p._img);
-      if (u) urls.push(u);
-    }
-    return warmImages(urls);
-  }, [paginated]);
+    const grid = gridRef.current;
+    if (!grid || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo('[data-card]', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.04, clearProps: 'opacity,transform' });
+    }, grid);
+    return () => ctx.revert();
+  }, [pageKey]);
+
+  const showOffers = categoryOffers.length > 0;
+  const showDeals = deals.length > 0;
+  const showBuyAgain = purchased.length > 0;
+  const lowerKey = `${categoryOffers.length}:${deals.length}:${purchased.length}`;
+
+  useEffect(() => {
+    const el = lowerRef.current;
+    if (!el || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      const targets = gsap.utils.toArray('[data-reveal]');
+      if (!targets.length) return;
+      gsap.set(targets, { opacity: 0, y: 14 });
+      ScrollTrigger.batch(targets, {
+        start: 'top 94%',
+        once: true,
+        onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.06, overwrite: true, clearProps: 'opacity,transform' }),
+      });
+    }, el);
+    return () => ctx.revert();
+  }, [lowerKey]);
 
   useEffect(() => {
     if (isLoading) return undefined;
     const id = requestAnimationFrame(() => ScrollTrigger.refresh());
     return () => cancelAnimationFrame(id);
-  }, [isLoading, enriched.length, currentPage, pageSize, filteredProducts.length]);
+  }, [isLoading, products.length, lowerKey]);
 
-  const scrollToGrid = useCallback(() => scrollToEl(sectionRef.current), []);
-  const scrollToTop = useCallback(() => scrollToTopSmooth(), []);
-  const goToPage = useCallback((pg) => { setCurrentPage(pg); scrollToGrid(); }, [scrollToGrid]);
+  useEffect(() => {
+    const list = firstImageUrls(paged);
+    if (!list.length) return undefined;
+    preconnectTo(list[0]);
+    list.slice(0, PRIORITY_CARDS).forEach(preloadImage);
+    return warmImages(list);
+  }, [paged]);
+
+  useEffect(() => {
+    if (!nextPaged.length) return undefined;
+    const list = firstImageUrls(nextPaged);
+    if (!list.length) return undefined;
+    let stop;
+    const h = window.setTimeout(() => { stop = warmImages(list); }, 700);
+    return () => {
+      clearTimeout(h);
+      if (typeof stop === 'function') stop();
+    };
+  }, [nextPaged]);
+
+  const activeCount = (query ? 1 : 0) + conditions.length + (priceRange ? 1 : 0) + (onSaleOnly ? 1 : 0) + (inStockOnly ? 1 : 0) + (savedOnly ? 1 : 0);
+  const hasFilters = activeCount > 0;
+  const hasProducts = products.length > 0;
+  const showTools = !isLoading && (!isError || hasProducts);
+  const showSidebar = isDesktop && (isLoading || showTools);
+  const showFilterButton = !isDesktop && showTools;
+
+  const chipCondList = useMemo(
+    () => CONDITIONS.filter((c) => (countsByCondition[c] || 0) > 0 || conditions.includes(c)),
+    [countsByCondition, conditions],
+  );
+  const chipKey = `${chipCondList.length}:${showFilterButton}:${priceRange ? 1 : 0}`;
+
+  const setPageSize = useCallback((n) => {
+    const safe = PAGE_SIZES.includes(Number(n)) ? Number(n) : DEFAULT_PAGE_SIZE;
+    setPageSizeState(safe);
+    setCurrentPage(1);
+    try { window.localStorage.setItem(PAGE_SIZE_KEY, String(safe)); } catch { }
+  }, []);
+  const changePage = useCallback((p) => {
+    startTransition(() => setCurrentPage(Math.min(Math.max(1, p), totalPages)));
+    scrollToEl(listRef.current);
+  }, [totalPages]);
   const toggleCondition = useCallback((c) => setConditions((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])), []);
-  const openProduct = useCallback((id) => {
-    const safe = String(id ?? '');
-    if (ID_RE.test(safe)) navigate(`/device/${encodeURIComponent(safe)}`);
-  }, [navigate]);
+  const clearConditions = useCallback(() => setConditions([]), []);
+  const clearPrice = useCallback(() => setPriceRangeState(null), []);
+  const clearOffers = useCallback(() => setOnSaleOnly(false), []);
+  const clearAvailability = useCallback(() => { setInStockOnly(false); setSavedOnly(false); }, []);
+  const toggleOnSale = useCallback(() => setOnSaleOnly((v) => !v), []);
+  const toggleInStock = useCallback(() => setInStockOnly((v) => !v), []);
+  const toggleSavedOnly = useCallback(() => setSavedOnly((v) => !v), []);
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const handleCartClick = useCallback(() => navigate('/cart'), [navigate]);
 
   const lastCartTs = useRef(0);
   const handleAddToCart = useCallback(async (product) => {
-    if (product?.id == null || !ID_RE.test(String(product.id))) return false;
+    if (product?.id == null || !validId(product.id)) return false;
     const nowTs = Date.now();
     if (nowTs - lastCartTs.current < 400) return false;
     lastCartTs.current = nowTs;
@@ -1486,217 +1500,216 @@ function CategoryProductsContent({ darkMode, toggleDarkMode }) {
       const res = await api.post('/api/cart/items', { productId: product.id, quantity: 1 }, { headers: { Authorization: `Bearer ${token}` } });
       if (res.status < 200 || res.status >= 300) throw new Error('Unexpected response');
       window.dispatchEvent(new Event('cart:updated'));
-      toast({ icon: 'success', title: t('addedToCartTitle'), text: t('addedToCartText', { name: String(product.name || '').slice(0, 60) }), timer: 2500 });
+      toast({ icon: 'success', title: t('addedToCartTitle'), text: t('addedToCartText', { name: clean(product.name, 60) }), timer: 2800 });
       return true;
-    } catch {
-      toast({ icon: 'error', title: t('errorTitle'), text: t('addToCartFailedTitle'), timer: 3000 });
+    } catch (err) {
+      const serverMsg = clean(err?.response?.data?.message, 120);
+      toast({ icon: 'error', title: t('errorTitle'), text: serverMsg || t('addToCartFailedTitle'), timer: 3500 });
       return false;
     }
   }, [navigate, t]);
 
-  const categoryKind = useMemo(() => kindOfCategory(categoryName), [categoryName]);
-  const catKey = useMemo(() => isoCatKey(categoryKind), [categoryKind]);
+  const panelProps = {
+    t, condLabel, countsByCondition, conditions, toggleCondition, clearConditions, onSaleOnly, toggleOnSale, onSaleCount,
+    inStockOnly, toggleInStock, savedOnly, toggleSaved: toggleSavedOnly, priceRange, setPriceRange, clearPrice, maxPrice, darkMode,
+    clearAvailability, clearOffers,
+  };
 
-  const filterPanelProps = useMemo(() => ({
-    darkMode, t, condLabel, countsByCondition, conditions, toggleCondition, onSaleOnly, setOnSaleOnly, onSaleCount,
-    inStockOnly, setInStockOnly, savedOnly, setSavedOnly,
-    priceRange, setPriceRange, maxPrice, open, setOpen, clearFilters, activeFiltersCount,
-  }), [darkMode, t, condLabel, countsByCondition, conditions, toggleCondition, onSaleOnly, onSaleCount,
-    inStockOnly, savedOnly, priceRange, setPriceRange, maxPrice, open, clearFilters, activeFiltersCount]);
-
-  const railCount = CONDITIONS.length + 6;
-  const { ref: railRef, edge: railEdge, scroll: railScroll } = useHScroll(railCount, isRTL);
-  const RailIcon = isRTL ? FiChevronLeft : FiChevronRight;
-
-  const hasDeals = deals.length > 0 || categoryOffers.length > 0;
   const dealsTitle = categoryName ? t('dealsTitle', { name: categoryName }) : t('dealsGeneric');
+  const priceChipLabel = priceRange ? `${currency} ${num(priceRange[0])} – ${num(priceRange[1])}` : '';
+
+  const cell = (p, i, reveal, priority) => (
+    <CardCell
+      key={p.id} product={p} t={ct} isRTL={isRTL} isSaved={saved.has(p.id)} onSave={toggleSaved}
+      onAddToCart={handleAddToCart} priority={priority && i < PRIORITY_CARDS} reveal={reveal}
+    />
+  );
 
   return (
     <div
-      dir={dir} lang={language}
-      className={`pg-root cp-page ${darkMode ? 'pg-dark' : ''} min-h-screen [overflow-x:clip]`}
+      ref={rootRef}
+      dir={dir}
+      lang={language}
+      className={`cg cp-page ${darkMode ? 'cg-dark' : ''} min-h-screen [overflow-x:clip]`}
     >
-      <Defs3D />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[1200] h-1">
+        <div ref={barRef} className="h-full origin-left bg-[#39ff88] rtl:origin-right" style={{ transform: 'scaleX(0)' }} />
+      </div>
       <Toaster darkMode={darkMode} />
-      <Navbar darkMode={darkMode} toggleDarkMode={toggleDarkMode} onCartClick={handleCartClick} />
 
-      <main key={categoryId} className="pg-enter">
-        <div className={`${WRAP} pb-12 pt-28 sm:pt-32`}>
-          <Crumbs name={heading} nameLoading={nameLoading} t={t} />
+      <div ref={navRef} className="contents">
+        <Navbar darkMode={darkMode} toggleDarkMode={toggleDarkMode} onCartClick={handleCartClick} />
+      </div>
 
-          <div ref={sectionRef} id="category-products" className="mt-6 flex scroll-mt-24 items-start gap-6 lg:gap-8 xl:gap-10">
-            <aside aria-label={t('filters')} data-lenis-prevent className="pg-sb sticky top-28 hidden max-h-[calc(100vh-8rem)] w-60 flex-shrink-0 overflow-y-auto overscroll-contain pe-2 lg:block xl:w-72">
-              {isLoading ? <FilterSkeleton /> : <FilterPanel {...filterPanelProps} />}
+      <main
+        style={{ paddingTop: navOffset || undefined }}
+        className="mx-auto max-w-[1680px] px-4 pb-28 sm:px-6 md:pb-16 lg:px-10"
+        aria-busy={isLoading || isPending}
+      >
+        <div data-hero className={`grid gap-x-8 gap-y-4 pt-4 sm:pt-6 ${showSidebar ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
+          {showSidebar && (isLoading ? (
+            <aside className="self-start lg:sticky lg:ps-2" style={{ top: navOffset + 16 }} aria-label={t('filters')}>
+              <FilterSkeleton />
             </aside>
+          ) : (
+            <FilterSidebar label={t('filters')} top={navOffset + 16}>
+              <FilterPanel {...panelProps} />
+            </FilterSidebar>
+          ))}
 
-            <div className="min-w-0 flex-1">
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                <div className="min-w-0">
-                  {nameLoading
-                    ? <Skel className="h-8 w-56 !rounded" />
-                    : <h1 className="pg-fade min-w-0 text-xl font-bold leading-tight tracking-tight [text-wrap:balance] rtl:leading-[1.4] rtl:tracking-normal sm:text-2xl">
-                      {isLoading ? heading : <><b dir="ltr" className="tabular-nums">{num(filteredProducts.length)}</b> {t('productsLabel')} <span className={`font-medium ${MUTED}`}>· {heading}</span></>}
-                    </h1>}
+          <section ref={listRef} className="min-w-0 scroll-mt-6" aria-label={heading}>
+            <h1 className="sr-only">{heading}</h1>
+            {isLoading && <ToolbarSkeleton />}
+
+            {showTools && (
+              <FilterToolbar
+                count={num(filtered.length)}
+                countLabel={(
+                  <>
+                    {t('resultsLabel')}{' '}
+                    {nameLoading
+                      ? <span aria-hidden="true" className="cg-sk inline-block h-5 w-32 align-middle" />
+                      : <span className="font-bold">{heading}</span>}
+                  </>
+                )}
+                hasFilters={hasFilters}
+                onClearAll={clearFilters}
+                clearAllLabel={t('clearAll')}
+              >
+                <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
+                  <SearchField
+                    tall value={query} onChange={setQuery} placeholder={t('search')} ariaLabel={t('searchAria')}
+                    clearLabel={t('clearSearch')} max={SEARCH_MAX}
+                  />
+                  <Dropdown
+                    tall value={sortBy} onChange={setSortBy} options={sortOptions} label={t('sortBy')} icon={ICON_SORT}
+                    className="min-w-0 flex-1 lg:w-64 lg:flex-none"
+                  />
+                  <Dropdown tall value={pageSize} onChange={setPageSize} options={PAGE_SIZE_OPTIONS} label={t('perPage')} className="w-36 flex-none" />
                 </div>
-              </div>
 
-              {isLoading ? <ToolbarSkeleton /> : (
-                <>
-                  <div className="relative z-[80] mb-4 flex flex-wrap items-center gap-3">
-                    <NbDropdown ariaLabel={t('sortBy')} prefix={t('sortBy')} value={sortBy} onChange={setSortBy} options={sortOptions} className="min-w-0 flex-1 sm:w-64 sm:flex-none" />
-                    <NbDropdown ariaLabel={t('perPage')} prefix={t('perPage')} value={pageSize} onChange={setPageSize} options={PAGE_SIZE_OPTIONS} className="w-36 flex-none sm:w-44" />
-                    <SearchBar value={searchTerm} onChange={onSearchChange} onClear={clearSearch} placeholder={t('search')} ariaLabel={t('searchAria')} clearLabel={t('clearSearch')} className="w-full flex-1 basis-full sm:basis-60 lg:max-w-sm" />
-                    {isStale && <span aria-hidden="true" className="h-4 w-4 flex-shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
-                  </div>
-
-                  <div className="relative mb-6 flex items-center gap-3">
-                    <div ref={railRef} data-lenis-prevent-wheel className="pg-nosb -mx-1 flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto px-1 py-2">
-                      <button type="button" onClick={openSidebar} aria-haspopup="dialog" aria-expanded={isSidebarOpen} className={`${CHIP} ${CHIP_ON} lg:hidden`}>
-                        <FiSliders aria-hidden="true" className="h-4 w-4" />{t('filters')}
-                        {activeFiltersCount > 0 && <span dir="ltr" className="tabular-nums">({num(activeFiltersCount)})</span>}
-                      </button>
-                      {CONDITIONS.map((c) => (
-                        <button key={c} type="button" aria-pressed={conditions.includes(c)} onClick={() => toggleCondition(c)} className={`${CHIP} ${conditions.includes(c) ? CHIP_ON : ''}`}>{condLabel(c)}</button>
-                      ))}
-                      <button type="button" aria-pressed={onSaleOnly} onClick={() => setOnSaleOnly((v) => !v)} className={`${CHIP} ${onSaleOnly ? CHIP_ON : ''}`}>{t('onSale')}</button>
-                      <button type="button" aria-pressed={inStockOnly} onClick={() => setInStockOnly((v) => !v)} className={`${CHIP} ${inStockOnly ? CHIP_ON : ''}`}>{t('inStock')}</button>
-                      <button type="button" aria-pressed={savedOnly} onClick={() => setSavedOnly((v) => !v)} className={`${CHIP} ${savedOnly ? CHIP_ON : ''}`}>{t('savedOnly')}</button>
-                      {priceRange && (
-                        <button type="button" onClick={() => setPriceRangeState(null)} className={`${CHIP} ${CHIP_ON}`}>
-                          {currency} {priceRange[0].toLocaleString(numLocale)} – {priceRange[1].toLocaleString(numLocale)}<FiX aria-hidden="true" className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      {activeFiltersCount > 0 && (
-                        <button type="button" onClick={clearFilters} className={`flex-none cursor-pointer whitespace-nowrap rounded-md px-2 text-sm font-bold text-[color:var(--acc)] transition-opacity hover:opacity-80 ${FOCUS}`}>{t('clearAll')}</button>
-                      )}
-                    </div>
-                    {railEdge.r && (
-                      <button type="button" onClick={() => railScroll('forward')} aria-label={t('scrollForward')} className={`${FAB} hidden h-10 w-10 sm:flex`}>
-                        <RailIcon aria-hidden="true" className="h-5 w-5" />
-                      </button>
+                {!isDesktop && (
+                  <ChipRail isRTL={isRTL} prevLabel={t('scrollPrev')} nextLabel={t('scrollNext')} depKey={chipKey}>
+                    {showFilterButton && (
+                      <Chip onClick={openDrawer} ariaHaspopup="dialog" icon={ICON_SLIDERS}>
+                        {t('filters')}
+                        {activeCount > 0 && <> <CountBadge count={activeCount} /></>}
+                      </Chip>
                     )}
-                  </div>
+                    <Chip active={onSaleOnly} onClick={toggleOnSale} icon={ICON_PERCENT}>{t('dealsChip')}</Chip>
+                    <Chip active={inStockOnly} onClick={toggleInStock}>{t('inStock')}</Chip>
+                    <Chip active={savedOnly} onClick={toggleSavedOnly} icon={ICON_HEART}>{t('savedChip')}</Chip>
+                    {chipCondList.map((c) => (
+                      <Chip key={c} active={conditions.includes(c)} onClick={() => toggleCondition(c)}>{condLabel(c)}</Chip>
+                    ))}
+                    {priceRange && (
+                      <Chip active onClick={clearPrice}><span dir="ltr" className="tabular-nums">{priceChipLabel}</span></Chip>
+                    )}
+                  </ChipRail>
+                )}
+              </FilterToolbar>
+            )}
+
+            <div aria-busy={isStale} className={`transition-opacity duration-200 motion-reduce:transition-none ${isPending || isStale ? 'opacity-60' : ''}`}>
+              {isLoading ? (
+                <GridSkeleton count={pageSize} label={t('loading')} />
+              ) : isError && !hasProducts ? (
+                <StateBox variant="error" label={t('loadErrorTitle')} hint={t('loadErrorText')} onRetry={refetch} fetching={isFetching} retryLabel={t('tryAgain')} />
+              ) : !hasProducts ? (
+                <EmptyCategory t={t} onRetry={refetch} fetching={isFetching} />
+              ) : paged.length === 0 ? (
+                <StateBox variant="search" label={t('noProducts')} hint={t('removeFilter')} onRetry={clearFilters} retryLabel={t('clearFilters')} />
+              ) : (
+                <>
+                  <ul ref={gridRef} className={`${GRID} cg-grid`}>
+                    {paged.map((p, i) => cell(p, i, false, true))}
+                  </ul>
+                  <Pager
+                    page={safePage} totalPages={totalPages} onChange={changePage} pending={isPending}
+                    navLabel={t('paginationLabel')} prevLabel={t('prevPage')} nextLabel={t('nextPage')}
+                  />
                 </>
               )}
-
-              <div aria-busy={isStale} className={`relative z-0 transition-opacity duration-200 motion-reduce:transition-none ${isStale ? 'opacity-70' : 'opacity-100'}`}>
-                {isLoading ? (
-                  <GridSkeleton count={pageSize} label={t('loading')} />
-                ) : isError ? (
-                  <StateCard variant="error" title={t('loadErrorTitle')} subtitle={t('loadErrorText')}>
-                    <button type="button" onClick={() => refetch()} className={`${BTN} ${BTN_ON}`}><FiRefreshCw aria-hidden="true" className={`h-4 w-4 ${isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{t('tryAgain')}</button>
-                  </StateCard>
-                ) : filteredProducts.length === 0 ? (
-                  <StateCard variant={enriched.length ? 'search' : 'empty'} title={enriched.length ? t('noProducts') : t('nothingHere')} subtitle={enriched.length ? t('removeFilter') : t('checkBackSoon')}>
-                    {enriched.length > 0 && <button type="button" onClick={clearFilters} className={`${BTN} ${BTN_ON}`}>{t('clearFilters')}</button>}
-                  </StateCard>
-                ) : (
-                  <div ref={gridRef} className={`grid gap-4 sm:gap-5 ${GRID_COLS}`}>
-                    {paginated.map((p, i) => (
-                      <div key={p.id} className="min-w-0">
-                        <ProductCard product={p} darkMode={darkMode} isSaved={saved.has(p.id)} priority={i < PRIORITY_CARDS} onSave={toggleSaved} onAddToCart={handleAddToCart} onOpen={openProduct} t={t} num={num} currency={currency} catKey={catKey} />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {!isLoading && !isError && filteredProducts.length > 0 && (
-                <div className="flex flex-col items-center gap-3 pt-10">
-                  <Pagination page={currentPage} total={totalPages} onChange={goToPage} t={t} />
-                  <p className={`text-xs font-medium ${MUTED}`}><span dir="ltr">{num(startItem)}–{num(endItem)}</span> / <span dir="ltr">{num(filteredProducts.length)}</span> {t('productsLabel')}</p>
-                </div>
-              )}
             </div>
-          </div>
+          </section>
         </div>
 
-        {isLoading && (
-          <section aria-hidden="true" className="border-t-[3px] border-solid border-[color:var(--bd)] bg-[color:var(--bg)] py-10 sm:py-14">
-            <div className={WRAP}><DealsSkeleton /></div>
-          </section>
-        )}
+        {isLoading && <LowerSkeleton />}
 
-        {!isLoading && hasDeals && (
-          <section id="category-deals" aria-label={dealsTitle} className="pg-defer border-t-[3px] border-solid border-[color:var(--bd)] bg-[color:var(--bg)] py-10 sm:py-14">
-            <div className={`${WRAP} space-y-12`}>
-              <Deferred fallback={<DealsSkeleton />}>
-                <div className="space-y-12">
-                  <div>
-                    <h2 className="mb-8 text-2xl font-bold leading-tight tracking-tight [text-wrap:balance] rtl:leading-[1.4] rtl:tracking-normal sm:text-3xl">{dealsTitle}</h2>
-                    {categoryOffers.length > 0 && (
-                      <OffersRail offers={categoryOffers} language={language} currency={currency} num={num} isRTL={isRTL} t={t} />
-                    )}
-                  </div>
-                  {deals.length > 0 && (
-                    <ProductSlider
-                      title={t('biggestDiscounts')} subtitle={categoryName ? t('bestSavings', { name: categoryName }) : t('dealsSub')}
-                      products={deals} darkMode={darkMode} isRTL={isRTL} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart} onOpen={openProduct}
-                      t={t} num={num} currency={currency} catKey={catKey}
-                    />
-                  )}
-                </div>
-              </Deferred>
-            </div>
-          </section>
-        )}
+        {!isLoading && (showOffers || showDeals || showBuyAgain) && (
+          <div ref={lowerRef} className="cg-defer mt-16 space-y-16">
+            {showOffers && (
+              <section aria-label={t('offersTitle')}>
+                <SectionHead art="store" title={t('offersTitle')} subtitle={t('offersSub')} />
+                <ul className={OFFER_GRID}>
+                  {categoryOffers.map((o) => (
+                    <li key={o.id} data-reveal className="h-full min-w-0">
+                      <OfferCard offer={o} language={language} num={num} t={t} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
-        {purchased.length > 0 && (
-          <section aria-label={t('buyAgainTitle')} className="pg-defer py-10 sm:py-14">
-            <div className={WRAP}>
-              <Deferred fallback={<SliderSkeleton />}>
-                <ProductSlider
-                  title={t('buyAgainTitle')} subtitle={t('buyAgainSub')}
-                  products={purchased} darkMode={darkMode} isRTL={isRTL} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart} onOpen={openProduct}
-                  t={t} num={num} currency={currency} catKey={catKey}
-                />
-              </Deferred>
-            </div>
-          </section>
+            {showDeals && (
+              <section aria-label={dealsTitle}>
+                <SectionHead art="tag" title={dealsTitle} subtitle={t('dealsSub')} />
+                <ul className={GRID}>
+                  {deals.map((p, i) => cell(p, i, true, false))}
+                </ul>
+              </section>
+            )}
+
+            {showBuyAgain && (
+              <section aria-label={t('buyAgainTitle')}>
+                <SectionHead art="star" title={t('buyAgainTitle')} subtitle={t('buyAgainSub')} />
+                <ul className={GRID}>
+                  {purchased.map((p, i) => cell(p, i, true, false))}
+                </ul>
+              </section>
+            )}
+          </div>
         )}
       </main>
 
-      {showTop && (
-        <div className="pg-fade fixed bottom-5 end-5 z-40">
-          <button type="button" onClick={scrollToTop} aria-label={t('backToTop')} className={`${BTN} ${BTN_ON} !min-h-0 h-12 w-12 !px-0`}><FiArrowUp aria-hidden="true" className="h-5 w-5" /></button>
-        </div>
-      )}
+      <div
+        className={`fixed bottom-5 end-5 z-40 transition-[opacity,transform,visibility] duration-300 motion-reduce:transition-none ${
+          showTop ? 'visible translate-y-0 opacity-100' : 'invisible translate-y-4 opacity-0'
+        }`}
+      >
+        <button type="button" onClick={scrollToTop} aria-label={t('backToTop')} className={`${BTN_PRIMARY} !h-12 !w-12 !rounded-full !p-0 shadow-md`}>
+          <FiArrowUp aria-hidden="true" className="h-5 w-5" strokeWidth={3} />
+        </button>
+      </div>
 
-      <LazyMotion features={domAnimation}>
-        <MotionConfig reducedMotion="user">
-          <AnimatePresence>
-            {isSidebarOpen && (
-              <div className="fixed inset-0 z-[1050]" role="dialog" aria-modal="true" aria-label={t('filters')}>
-                <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-black/60" onClick={closeSidebar} aria-hidden="true" />
-                <m.div {...drawerMotion(isRTL)} style={GPU}
-                  className="absolute inset-y-0 start-0 flex w-[22rem] min-w-0 max-w-[90vw] transform-gpu flex-col border-e-[3px] border-solid border-[color:var(--bd)] bg-[color:var(--bg)] text-[color:var(--tx)] md:w-96">
-                  <div className="flex items-center justify-between px-4 pb-2 pt-4">
-                    <h3 className="text-lg font-bold">{t('filters')}</h3>
-                    <button type="button" onClick={closeSidebar} aria-label={t('closeFilters')} className={`${BTN} !min-h-10 !w-10 !px-0`}><FiX aria-hidden="true" className="h-5 w-5" /></button>
-                  </div>
-                  <div data-lenis-prevent className="pg-sb min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
-                    {isLoading ? <FilterSkeleton /> : <FilterPanel {...filterPanelProps} />}
-                  </div>
-                  <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                    <button type="button" onClick={() => { closeSidebar(); scrollToGrid(); }} className={`${BTN} ${BTN_ON} w-full`}>{t('showItems', { count: num(filteredProducts.length) })}</button>
-                  </div>
-                </m.div>
-              </div>
-            )}
-          </AnimatePresence>
-        </MotionConfig>
-      </LazyMotion>
+      {drawerOpen && !isDesktop && (
+        <Overlay darkMode={darkMode} language={language}>
+          <FilterDrawer
+            onClose={closeDrawer}
+            title={t('filters')}
+            icon={ART_FILTER}
+            closeLabel={t('closeFilters')}
+            clearLabel={t('clearAll')}
+            applyLabel={t('showItems', { count: num(filtered.length) })}
+            hasFilters={hasFilters}
+            onClear={clearFilters}
+            isRTL={isRTL}
+          >
+            <FilterPanel {...panelProps} />
+          </FilterDrawer>
+        </Overlay>
+      )}
 
       <Suspense fallback={null}><Footer darkMode={darkMode} /></Suspense>
     </div>
   );
-}
+});
 
 export { queryClient };
 export default function CategoryProducts(props) {
   return (
     <QueryClientProvider client={queryClient}>
-      <CategoryProductsContent {...props} />
+      <CategoryProductsContent darkMode={!!props.darkMode} toggleDarkMode={props.toggleDarkMode} />
     </QueryClientProvider>
   );
 }

@@ -1,17 +1,14 @@
 import React, {
   useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, memo, Suspense, lazy,
-  useDeferredValue, useTransition, useSyncExternalStore, createContext, useContext,
+  useTransition, useSyncExternalStore,
 } from 'react';
 import { Link, useNavigate, useNavigationType } from 'react-router-dom';
-import { useQuery, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiMapPin, FiX, FiSliders, FiArrowRight, FiArrowUp, FiCheck, FiShield, FiTool, FiRefreshCw,
-  FiShoppingBag, FiExternalLink, FiInfo, FiNavigation, FiMessageSquare, FiPackage, FiChevronDown,
-  FiChevronLeft, FiChevronRight, FiSearch, FiHeart, FiPhone,
+  FiX, FiSliders, FiArrowRight, FiArrowUp, FiCheck, FiRefreshCw, FiExternalLink, FiNavigation,
+  FiChevronDown, FiChevronLeft, FiChevronRight, FiSearch, FiHeart, FiList, FiTool, FiShoppingBag,
 } from 'react-icons/fi';
-import {
-  RiStarFill, RiVerifiedBadgeLine, RiStoreLine, RiShoppingBag3Fill, RiToolsFill,
-} from 'react-icons/ri';
+import { RiStarFill, RiVerifiedBadgeLine, RiStoreLine } from 'react-icons/ri';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -22,17 +19,19 @@ import poppins400 from '@fontsource/poppins/files/poppins-latin-400-normal.woff2
 import poppins600 from '@fontsource/poppins/files/poppins-latin-600-normal.woff2';
 import poppins700 from '@fontsource/poppins/files/poppins-latin-700-normal.woff2';
 import api from '../common/api/api';
-import { resolveLogoSources, rawLogoOf, rememberLogoSource } from '../common/utils/productutils';
-import { readLogoEntry, writeLogo, LOGO_STALE_MS } from '../common/utils/imageCache';
+import queryClient from '../common/utils/queryClient';
+import ShopCard, {
+  ShopCardSkeleton, Illo, IconTile, Sk, ShopImage, ShopStats, useShopLogo, safeId, phoneHref, shopFallback,
+  FOCUS, PRESS, HOVER_OK, CARD, CHIP, BTN_PRIMARY, BTN_SECONDARY, BTN_ICON, FIELD, TEXT_LINK,
+} from '../components/user/ShopCard';
+import { useBackToTop, useModalLock } from '../components/user/ListingKit';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
 import {
-  roleStyle, getShopRole, serviceLabel, addressLine, directionsUrl,
+  getShopRole, serviceLabel, addressLine, directionsUrl,
 } from '../common/utils/shopsutils';
-import { useBackToTop, useModalLock } from '../components/user/ListingKit';
-import { IsoIllustration, isoRoleKey } from '../components/user/IsoIllustrations';
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger);
@@ -53,81 +52,39 @@ if (typeof document !== 'undefined') {
 
 const DeliveryMap = lazy(() => import('../Delivery/DeliveryMap'));
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false, gcTime: 10 * 60 * 1000 } },
-});
-
-const PAGE_SIZE = 12;
+const LENIS_KEY = '__trLenis';
 const SAVED_KEY = 'nb_saved_shops';
 const SAVED_MAX = 500;
 const SHOPS_MAX = 2000;
-const CAROUSEL_LIMIT = 10;
-const CATEGORY_LIMIT = 14;
+const PAGE_SIZE = 12;
+const LOWER_LIMIT = 4;
+const TYPE_CHIPS = 6;
+const QUERY_MAX = 100;
+const SEARCH_DEBOUNCE = 300;
 const LEAVE_MS = 180;
 const STATS_STALE = 5 * 60 * 1000;
-const QUERY_MAX = 100;
-const SCROLL_OFFSET = 112;
-const ID_RE = /^[\w-]{1,64}$/;
 const DESKTOP_Q = '(min-width: 1024px)';
 const MOBILE_Q = '(max-width: 639.98px)';
 const REDUCED_Q = '(prefers-reduced-motion: reduce)';
+const CAIRO_URL = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap';
 const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const GRID = 'grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3';
+const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4';
+const LOWER_GRID = 'grid grid-cols-2 gap-3 md:grid-cols-4 lg:gap-4';
 const RATING_STEPS = [4, 4.5, 4.8];
 const EMPTY_LIST = [];
-const LOGO_RETRIES = 3;
-const LOADED_MAX = 600;
+const SK_FILTERS = [0, 1, 2];
+const SK_ROWS = [0, 1, 2];
 const ACTIVITY_SOURCES = { orders: '/api/users/orders', repairs: '/api/users/repair-request' };
 const ACTIVITY_DONE = { orders: 'DELIVERED', repairs: 'DEVICE_DELIVERED' };
 const ACTIVITY_PAGE_SIZE = 1000;
 const ACTIVITY_LIST_MAX = 5000;
 const ACTIVITY_KEY_MAX = 128;
 const ACTIVITY_ITEMS_MAX = 50;
+const DS = { dur: 0.28, ease: 'power3.out' };
+const CTRL_RE = /[\p{Cc}\p{Cf}<>`\\]/gu;
+const CLEAN_RE = /[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu;
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]';
-const PRESS = 'transition-[transform,box-shadow,background-color,color,border-color] duration-150 active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none';
-const SHADOW = (n) => `[box-shadow:calc(var(--dx)*${n}px)_${n}px_0_0_var(--shd)]`;
-const CARD = `rounded-2xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(4)}`;
-const CHIP = 'border-2 border-black bg-[#39ff88] text-emerald-950';
-const BTN_BASE = `inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border-[3px] font-extrabold ${PRESS} ${FOCUS} disabled:cursor-not-allowed disabled:opacity-50`;
-const BTN_PRIMARY = `${BTN_BASE} border-black bg-[#39ff88] text-emerald-950 ${SHADOW(3)} hover:bg-[#7dffb0]`;
-const BTN_SECONDARY = `${BTN_BASE} border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(3)} hover:bg-[color:var(--sf2)]`;
-const BTN_ON = `${BTN_BASE} border-black bg-[#39ff88] text-emerald-950 ${SHADOW(3)}`;
-const FIELD = `rounded-xl border-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] ${SHADOW(3)}`;
-const TEXT_LINK = `rounded-md hover:underline hover:decoration-2 hover:underline-offset-4 ${FOCUS}`;
-const LIFT = '[@media(hover:hover)]:hover:-translate-y-0.5';
-
-const safeImgSrc = (value) => {
-  if (typeof value !== 'string') return '';
-  const s = value.trim();
-  if (!s || s.startsWith('//')) return '';
-  if (s.startsWith('blob:')) return s;
-  if (/^data:image\/(png|jpe?g|webp);base64,/i.test(s)) return s;
-  try {
-    const u = new URL(s, window.location.origin);
-    if (u.protocol === 'https:') return s;
-    if (u.protocol !== 'http:') return '';
-    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
-    if (window.location.protocol === 'https:' && !local) return u.href.replace(/^http:/, 'https:');
-    return s;
-  } catch {
-    return '';
-  }
-};
-
-const withVersion = (src, v) => {
-  if (!src || !v || src.startsWith('blob:') || src.startsWith('data:')) return src;
-  const hash = src.indexOf('#');
-  const base = hash === -1 ? src : src.slice(0, hash);
-  return base.includes('?') ? `${base}#v=${v}` : `${base}?v=${v}`;
-};
-
-const loadedSrcs = new Set();
-const markLoaded = (src) => {
-  if (!src) return;
-  if (loadedSrcs.size >= LOADED_MAX) loadedSrcs.clear();
-  loadedSrcs.add(src);
-};
+const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
 
 const SHOPS_TRANSLATIONS = {
   en: enTranslations.shops,
@@ -144,10 +101,10 @@ const EXTRA = {
     locating: 'Finding your location', locationDenied: 'We could not get your location. The shop is shown on the map.',
     openInMaps: 'Open in Maps', retryLocation: 'Try again',
     moreFilters: 'More filters', ratedOnly: 'Has ratings', hasPhone: 'Has phone number', hasAddress: 'Has address',
-    repairAndSell: 'Repair & sell', sortVerified: 'Verified first', scrollPrev: 'Scroll back', scrollNext: 'Scroll forward',
+    repairAndSell: 'Repair & sell', sortVerified: 'Verified first', scrollPrev: 'Show previous filters', scrollNext: 'Show more filters',
     crumbHome: 'Home', crumbShops: 'Shops', breadcrumb: 'Breadcrumb',
-    pagination: 'Pagination', prevPage: 'Previous page', nextPage: 'Next page', goToPage: 'Go to page', pageOf: 'Page {{page}} of {{total}}',
-    prev: 'Previous', next: 'Next', showingRange: 'Showing {{from}}–{{to}} of {{total}}',
+    pagination: 'Pagination', prevPage: 'Previous page', nextPage: 'Next page',
+    clearGroup: 'Clear', availability: 'Availability',
   },
   ar: {
     reviewOne: 'تقييم', reviewMany: 'تقييمات', productOne: 'منتج', productMany: 'منتجات',
@@ -157,10 +114,10 @@ const EXTRA = {
     locating: 'جارٍ تحديد موقعك', locationDenied: 'تعذر تحديد موقعك. يظهر المتجر على الخريطة.',
     openInMaps: 'فتح في الخرائط', retryLocation: 'إعادة المحاولة',
     moreFilters: 'فلاتر إضافية', ratedOnly: 'لديه تقييمات', hasPhone: 'لديه رقم هاتف', hasAddress: 'لديه عنوان',
-    repairAndSell: 'صيانة وبيع', sortVerified: 'الموثقة أولاً', scrollPrev: 'السابق', scrollNext: 'التالي',
+    repairAndSell: 'صيانة وبيع', sortVerified: 'الموثقة أولاً', scrollPrev: 'عرض الفلاتر السابقة', scrollNext: 'عرض المزيد من الفلاتر',
     crumbHome: 'الرئيسية', crumbShops: 'المتاجر', breadcrumb: 'مسار التنقل',
-    pagination: 'ترقيم الصفحات', prevPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية', goToPage: 'الانتقال إلى الصفحة', pageOf: 'الصفحة {{page}} من {{total}}',
-    prev: 'السابق', next: 'التالي', showingRange: 'عرض {{from}}–{{to}} من {{total}}',
+    pagination: 'ترقيم الصفحات', prevPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية',
+    clearGroup: 'مسح', availability: 'التوفر',
   },
   fr: {
     reviewOne: 'avis', reviewMany: 'avis', productOne: 'produit', productMany: 'produits',
@@ -170,10 +127,10 @@ const EXTRA = {
     locating: 'Localisation en cours', locationDenied: 'Position introuvable. La boutique est affichée sur la carte.',
     openInMaps: 'Ouvrir dans Maps', retryLocation: 'Réessayer',
     moreFilters: 'Plus de filtres', ratedOnly: 'Avec des notes', hasPhone: 'Avec téléphone', hasAddress: 'Avec adresse',
-    repairAndSell: 'Réparation & vente', sortVerified: 'Vérifiées d’abord', scrollPrev: 'Précédent', scrollNext: 'Suivant',
+    repairAndSell: 'Réparation & vente', sortVerified: 'Vérifiées d’abord', scrollPrev: 'Afficher les filtres précédents', scrollNext: 'Afficher plus de filtres',
     crumbHome: 'Accueil', crumbShops: 'Boutiques', breadcrumb: "Fil d'Ariane",
-    pagination: 'Pagination', prevPage: 'Page précédente', nextPage: 'Page suivante', goToPage: 'Aller à la page', pageOf: 'Page {{page}} sur {{total}}',
-    prev: 'Précédent', next: 'Suivant', showingRange: 'Affichage {{from}}–{{to}} sur {{total}}',
+    pagination: 'Pagination', prevPage: 'Page précédente', nextPage: 'Page suivante',
+    clearGroup: 'Effacer', availability: 'Disponibilité',
   },
 };
 
@@ -183,27 +140,22 @@ const tr = (lang, key, params) => {
   return params ? text.replace(/\{\{(\w+)\}\}/g, (_, k) => (params[k] !== undefined ? params[k] : '')) : text;
 };
 
-const clean = (v, max = 200) => (typeof v === 'string'
-  ? v.replace(/[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
-  : '');
+const NUM_LOCALE = { en: 'en-US', ar: 'ar-EG', fr: 'fr-FR' };
+const numCache = {};
+const getNumber = (language) => {
+  const loc = NUM_LOCALE[language] || NUM_LOCALE.en;
+  numCache[loc] ||= new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
+  return (n) => numCache[loc].format(Number(n || 0));
+};
 
-const stripControl = (v) => v.replace(/[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu, '');
+const clean = (v, max = 200) => (typeof v === 'string' ? v.replace(CLEAN_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
+const sanitizeQuery = (v) => String(v ?? '').normalize('NFKC').replace(CTRL_RE, '').replace(/\s+/g, ' ').replace(/^\s+/, '').slice(0, QUERY_MAX);
 
 const fold = (s) => String(s ?? '')
   .normalize('NFKD')
   .replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '')
   .toLowerCase();
-
-const telHref = (phone) => {
-  const digits = String(phone || '').replace(/[^\d+]/g, '').slice(0, 20);
-  return digits ? `tel:${digits}` : undefined;
-};
-
-const safeId = (id) => {
-  if (typeof id !== 'string' && typeof id !== 'number') return '';
-  const s = String(id);
-  return ID_RE.test(s) ? s : '';
-};
 
 const safeHref = (raw) => {
   if (typeof raw !== 'string' || raw.length > 2048) return undefined;
@@ -245,29 +197,124 @@ const normalizeShop = (s) => {
 };
 
 const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_Q).matches;
+const getLenis = () => (typeof window === 'undefined' ? null : window[LENIS_KEY] || null);
 
-let lenisInstance = null;
-
-const scrollToEl = (el) => {
+const scrollToEl = (el, offset = -24) => {
   if (!el) return;
-  if (lenisInstance) {
-    lenisInstance.scrollTo(el, { offset: -SCROLL_OFFSET, duration: 1.1 });
+  const lenis = getLenis();
+  if (lenis) lenis.scrollTo(el, { offset, duration: 1 });
+  else el.scrollIntoView({ block: 'start', behavior: prefersReduced() ? 'auto' : 'smooth' });
+};
+
+const scrollToTop = () => {
+  const lenis = getLenis();
+  if (lenis) {
+    lenis.scrollTo(0, { duration: 1.2 });
     return;
   }
-  el.scrollIntoView({ block: 'start', behavior: prefersReduced() ? 'auto' : 'smooth' });
+  window.scrollTo({ top: 0, behavior: prefersReduced() ? 'auto' : 'smooth' });
+};
+
+const PAGE_CSS = `
+@font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
+.lenis.lenis-stopped{overflow:clip}
+.lenis.lenis-smooth iframe{pointer-events:none}
+.sp{--dx:1;--nb:#e5e7eb;--nbh:#c4c9d0;--pg:#f1f3f5;--sk:#e6e9ed;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.72);--ln:#dde1e6;--bd:#cbd0d6;--acc:#059669;--ring:#047857;--good:#047857;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--warn:#c2410c;--bone-a:#eceef1;--bone-b:#f8f9fb;--card:var(--sf);--soft:var(--sf2);--txt:var(--tx);--mut:var(--mu);--line:var(--ln);background:var(--pg);color:var(--tx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;font-kerning:normal;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent}
+.sp[dir=rtl]{--dx:-1}
+.sp-dark{--nb:#2a3b32;--nbh:#35493e;--pg:#0a120e;--sk:#1a2b22;--sf:#111d17;--sf2:#1a2b22;--tx:#f2fbf6;--mu:rgba(242,251,246,.72);--ln:#26372e;--bd:#3a4d42;--acc:#39ff88;--ring:#39ff88;--good:#39ff88;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);--warn:#fdba74;--bone-a:#16251d;--bone-b:#21352a;color-scheme:dark}
+.sp[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
+.sp[lang=ar] *{letter-spacing:0!important}
+.sp[lang=ar] :is(h1,h2,h3){line-height:1.45}
+.sp :is(h1,h2,h3){text-wrap:balance}
+.sp :is(p,dd){text-wrap:pretty}
+.sp button,.sp input{font-family:inherit}
+.sp-solid{background-color:var(--sf)!important;opacity:1}
+@keyframes spShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.sp-sk{position:relative;overflow:hidden;border-radius:8px;background:var(--sk)}
+.sp-sk.absolute{position:absolute}
+.sp-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--hi),transparent);animation:spShimmer 1.3s ease-in-out infinite}
+.sp[dir=rtl] .sp-sk::after{animation-direction:reverse}
+@keyframes spFade{from{opacity:0}to{opacity:1}}
+@keyframes spFadeOut{from{opacity:1}to{opacity:0}}
+@keyframes spModal{from{opacity:0;transform:translate3d(0,24px,0)}to{opacity:1;transform:none}}
+@keyframes spModalOut{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,24px,0)}}
+@keyframes spDrawer{from{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}to{transform:none}}
+@keyframes spDrawerOut{from{transform:none}to{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}}
+@keyframes spPop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes spHeart{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+@keyframes spFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes spTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes spOrbit{to{stroke-dashoffset:-44}}
+.sp-fade{animation:spFade .18s ease-out both}
+.sp-fade-out{animation:spFadeOut .18s ease-in both}
+.sp-modal{animation:spModal .24s cubic-bezier(.2,.8,.2,1) both}
+.sp-modal-out{animation:spModalOut .18s ease-in both}
+.sp-drawer{animation:spDrawer .26s cubic-bezier(.2,.8,.2,1) both}
+.sp-drawer-out{animation:spDrawerOut .18s ease-in both}
+.sp-pop{animation:spPop .14s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
+.sp-heart{animation:spHeart .3s ease-out}
+.sp-float{animation:spFloat 3.2s ease-in-out infinite}
+.sp-twinkle{animation:spTwinkle 2s ease-in-out infinite}
+.sp-orbit{animation:spOrbit 6s linear infinite}
+.sp-grid{padding:10px;margin:-10px}
+.sp-defer{content-visibility:auto;contain-intrinsic-size:auto 520px}
+.sp-scroll{scrollbar-width:thin;scrollbar-color:var(--bd) transparent;overscroll-behavior:contain}
+.sp-scroll-x{scrollbar-width:none;-ms-overflow-style:none}
+.sp-scroll-x::-webkit-scrollbar{display:none}
+.sp-layer{will-change:opacity;contain:layout paint style}
+@media (prefers-reduced-motion:reduce){.sp-float,.sp-twinkle,.sp-orbit,.sp-heart,.sp-sk::after,.sp-fade,.sp-fade-out,.sp-modal,.sp-modal-out,.sp-drawer,.sp-drawer-out,.sp-pop{animation:none!important}}
+`;
+
+if (typeof document !== 'undefined') {
+  const existing = document.querySelector('style[data-shops-styles]');
+  if (!existing) {
+    const tag = document.createElement('style');
+    tag.setAttribute('data-shops-styles', 'true');
+    tag.textContent = PAGE_CSS;
+    document.head.appendChild(tag);
+  } else if (existing.textContent !== PAGE_CSS) {
+    existing.textContent = PAGE_CSS;
+  }
+}
+
+let cairoRequested = false;
+const ensureCairo = () => {
+  if (typeof document === 'undefined' || cairoRequested) return;
+  cairoRequested = true;
+  const pre1 = document.createElement('link');
+  pre1.rel = 'preconnect';
+  pre1.href = 'https://fonts.googleapis.com';
+  const pre2 = document.createElement('link');
+  pre2.rel = 'preconnect';
+  pre2.href = 'https://fonts.gstatic.com';
+  pre2.crossOrigin = 'anonymous';
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = CAIRO_URL;
+  css.referrerPolicy = 'no-referrer';
+  document.head.append(pre1, pre2, css);
 };
 
 const useLenis = () => {
   useEffect(() => {
-    if (prefersReduced()) return undefined;
-    const lenis = new Lenis({
-      duration: 1.1,
-      easing: (t) => Math.min(1, 1.001 - 2 ** (-10 * t)),
-      smoothWheel: true,
-      wheelMultiplier: 1,
-      touchMultiplier: 1.4,
-    });
-    lenisInstance = lenis;
+    if (prefersReduced() || getLenis()) return undefined;
+    let lenis;
+    try {
+      lenis = new Lenis({
+        duration: 1.1,
+        easing: (x) => Math.min(1, 1.001 - 2 ** (-10 * x)),
+        smoothWheel: true,
+        wheelMultiplier: 1,
+        touchMultiplier: 1.4,
+        autoRaf: false,
+      });
+    } catch {
+      return undefined;
+    }
+    window[LENIS_KEY] = lenis;
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (time) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
@@ -276,114 +323,17 @@ const useLenis = () => {
       gsap.ticker.remove(tick);
       gsap.ticker.lagSmoothing(500, 33);
       lenis.destroy();
-      if (lenisInstance === lenis) lenisInstance = null;
+      if (window[LENIS_KEY] === lenis) delete window[LENIS_KEY];
     };
   }, []);
 };
 
 const useLenisPause = () => {
   useEffect(() => {
-    lenisInstance?.stop();
-    return () => { lenisInstance?.start(); };
+    getLenis()?.stop();
+    return () => { getLenis()?.start(); };
   }, []);
 };
-
-const useStagger = (key) => {
-  const ref = useRef(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || prefersReduced()) return undefined;
-    const items = Array.from(el.children);
-    if (!items.length) return undefined;
-    const ctx = gsap.context(() => {
-      gsap.set(items, { autoAlpha: 0, y: 28 });
-      ScrollTrigger.batch(items, {
-        start: 'top 94%',
-        once: true,
-        onEnter: (batch) => gsap.to(batch, {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.6,
-          stagger: 0.07,
-          ease: 'power3.out',
-          overwrite: true,
-          clearProps: 'opacity,visibility,transform',
-        }),
-      });
-    }, el);
-    return () => ctx.revert();
-  }, [key]);
-  return ref;
-};
-
-const buildPages = (cur, total) => {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const set = new Set([1, total, cur, cur - 1, cur + 1]);
-  if (cur <= 3) { set.add(2); set.add(3); set.add(4); }
-  if (cur >= total - 2) { set.add(total - 1); set.add(total - 2); set.add(total - 3); }
-  const arr = [...set].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
-  const out = [];
-  arr.forEach((n, i) => {
-    if (i && n - arr[i - 1] > 1) out.push(`gap-${n}`);
-    out.push(n);
-  });
-  return out;
-};
-
-const PAGE_CSS = `
-@font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
-html.lenis,html.lenis body{height:auto}
-.lenis.lenis-smooth{scroll-behavior:auto!important}
-.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
-.lenis.lenis-stopped{overflow:hidden}
-.lenis.lenis-smooth iframe{pointer-events:none}
-.sh{--bd:#e5e7eb;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.68);--acc:#059669;--ln:#000000;--shd:#000000;--pg:#ffffff;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--dx:1;background:var(--pg);color:var(--tx);color-scheme:light;line-height:1.55;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-.sh[dir=rtl]{--dx:-1}
-.sh-dark{--bd:rgba(255,255,255,.16);--sf:#1c1c1e;--sf2:#2a2a2e;--tx:#ffffff;--mu:rgba(255,255,255,.66);--acc:#39ff88;--ln:rgba(255,255,255,.16);--shd:#0b4a35;--pg:#141414;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);color-scheme:dark}
-.sh[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
-.sh[lang=ar] *{letter-spacing:0!important}
-.sh button,.sh input{font-family:inherit}
-.sh-field input::placeholder{color:var(--mu)}
-.sh-field input::-webkit-search-cancel-button,.sh-field input::-webkit-search-decoration{display:none;-webkit-appearance:none}
-.sh-field:focus-within{outline:2px solid var(--acc);outline-offset:2px}
-@keyframes shShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-.sh-sk{position:relative;overflow:hidden}
-.sh-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--hi),transparent);animation:shShimmer 1.3s ease-in-out infinite}
-.sh[dir=rtl] .sh-sk::after{animation-direction:reverse}
-@keyframes shIn{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:none}}
-.sh-in{animation:shIn .3s cubic-bezier(.2,.8,.2,1) both}
-@keyframes shFade{from{opacity:0}to{opacity:1}}
-@keyframes shFadeOut{from{opacity:1}to{opacity:0}}
-@keyframes shModal{from{opacity:0;transform:translate3d(0,24px,0)}to{opacity:1;transform:none}}
-@keyframes shModalOut{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,24px,0)}}
-@keyframes shDrawer{from{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}to{transform:none}}
-@keyframes shDrawerOut{from{transform:none}to{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}}
-@keyframes shPop{from{opacity:0;transform:translate3d(0,-6px,0)}to{opacity:1;transform:none}}
-@keyframes shHeart{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
-.sh-fade{animation:shFade .18s ease-out both}
-.sh-fade-out{animation:shFadeOut .18s ease-in both}
-.sh-modal{animation:shModal .24s cubic-bezier(.2,.8,.2,1) both}
-.sh-modal-out{animation:shModalOut .18s ease-in both}
-.sh-drawer{animation:shDrawer .26s cubic-bezier(.2,.8,.2,1) both}
-.sh-drawer-out{animation:shDrawerOut .18s ease-in both}
-.sh-pop{animation:shPop .14s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
-.sh-heart{animation:shHeart .3s ease-out}
-.sh-noscroll{scrollbar-width:none;-ms-overflow-style:none}
-.sh-noscroll::-webkit-scrollbar{display:none}
-.sh-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) transparent;overscroll-behavior:contain}
-.sh-defer{content-visibility:auto;contain-intrinsic-size:auto 420px}
-@media (prefers-reduced-motion:reduce){.sh-sk::after,.sh-in,.sh-fade,.sh-fade-out,.sh-modal,.sh-modal-out,.sh-drawer,.sh-drawer-out,.sh-pop,.sh-heart{animation:none!important}}
-`;
-
-if (typeof document !== 'undefined' && !document.querySelector('style[data-shops-styles]')) {
-  const tag = document.createElement('style');
-  tag.setAttribute('data-shops-styles', 'true');
-  tag.textContent = PAGE_CSS;
-  document.head.appendChild(tag);
-}
-
-const DarkCtx = createContext(false);
-const ThemedIso = (props) => <IsoIllustration {...props} darkMode={useContext(DarkCtx)} />;
 
 const useScrollProgress = (barRef) => {
   useEffect(() => {
@@ -417,10 +367,19 @@ const subscribeDesktop = subscribeMq(DESKTOP_Q);
 const getDesktop = () => window.matchMedia(DESKTOP_Q).matches;
 const getFalse = () => false;
 const useIsDesktop = () => useSyncExternalStore(subscribeDesktop, getDesktop, getFalse);
-
 const subscribeMobile = subscribeMq(MOBILE_Q);
 const getMobile = () => window.matchMedia(MOBILE_Q).matches;
 const useIsMobile = () => useSyncExternalStore(subscribeMobile, getMobile, getFalse);
+
+const useDebounced = (value, delay) => {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    if (!value) { setDebounced(value); return undefined; }
+    const h = window.setTimeout(() => setDebounced(value), delay);
+    return () => window.clearTimeout(h);
+  }, [value, delay]);
+  return debounced;
+};
 
 const useLeave = (onClose) => {
   const [leaving, setLeaving] = useState(false);
@@ -439,8 +398,70 @@ const useScrollTopOnEnter = () => {
   const navType = useNavigationType();
   useLayoutEffect(() => {
     if (navType === 'POP') return;
+    getLenis()?.scrollTo(0, { immediate: true, force: true });
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [navType]);
+};
+
+const findNavBottom = (root) => {
+  let bottom = 0;
+  for (const el of document.querySelectorAll('header, nav, [role="banner"]')) {
+    if (root && root.contains(el)) continue;
+    if (window.getComputedStyle(el).position !== 'fixed') continue;
+    const r = el.getBoundingClientRect();
+    if (r.top <= 1 && r.height > 0 && r.height < window.innerHeight * 0.4) bottom = Math.max(bottom, Math.round(r.bottom));
+  }
+  return bottom;
+};
+
+const useNavOffset = (rootRef) => {
+  const [offset, setOffset] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const next = findNavBottom(rootRef.current);
+      setOffset((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const late = window.setTimeout(measure, 300);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro) {
+      document.querySelectorAll('header, nav, [role="banner"]').forEach((el) => {
+        if (!rootRef.current?.contains(el)) ro.observe(el);
+      });
+    }
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      clearTimeout(late);
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [rootRef]);
+  return offset;
+};
+
+const useScrollEdges = (ref, dep) => {
+  const [edges, setEdges] = useState({ prev: false, next: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const pos = Math.abs(el.scrollLeft);
+      const next = { prev: pos > 4, next: pos < max - 4 };
+      setEdges((p) => (p.prev === next.prev && p.next === next.next ? p : next));
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', measure);
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [ref, dep]);
+  return edges;
 };
 
 const readSaved = () => {
@@ -476,45 +497,6 @@ const useSavedShops = () => {
   return [set, toggle];
 };
 
-const observeOnce = (() => {
-  let io;
-  const callbacks = new WeakMap();
-  return (el, cb) => {
-    if (typeof IntersectionObserver === 'undefined') { cb(); return undefined; }
-    io ||= new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const fn = callbacks.get(e.target);
-        io.unobserve(e.target);
-        callbacks.delete(e.target);
-        fn?.();
-      }
-    }, { rootMargin: '200px' });
-    callbacks.set(el, cb);
-    io.observe(el);
-    return () => { io.unobserve(el); callbacks.delete(el); };
-  };
-})();
-
-const useSeen = () => {
-  const ref = useRef(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    if (seen || !ref.current) return undefined;
-    return observeOnce(ref.current, () => setSeen(true));
-  }, [seen]);
-  return [ref, seen];
-};
-
-const toCount = (...vals) => {
-  for (const v of vals) {
-    if (v === undefined || v === null || v === '') continue;
-    const n = Number(v);
-    if (Number.isFinite(n) && n >= 0) return n;
-  }
-  return 0;
-};
-
 const optCount = (...vals) => {
   for (const v of vals) {
     if (v === undefined || v === null || v === '') continue;
@@ -523,11 +505,6 @@ const optCount = (...vals) => {
   }
   return null;
 };
-
-const shopFallback = (s) => ({
-  reviews: toCount(s.reviewCount, s.reviewsCount, s.totalReviews, s.numReviews, s.ratingCount, s.reviews?.length),
-  products: toCount(s.productCount, s.productsCount, s.totalProducts, s.numProducts, s.products?.length),
-});
 
 const shopActivityDirect = (s) => ({
   orders: optCount(s.completedOrders, s.completedOrdersCount, s.ordersCompleted),
@@ -601,12 +578,22 @@ const activityOf = (direct, map, shop, key) => {
   return m.get(`i:${shop.id}`) ?? m.get(activityNameKey(shop.name)) ?? 0;
 };
 
-const NUMBER_LOCALE = { en: 'en', fr: 'fr', ar: 'ar-EG' };
-const numFormats = {};
-const formatStat = (language, value) => {
-  const locale = NUMBER_LOCALE[language] || 'en';
-  const fmt = (numFormats[locale] ||= new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }));
-  return value > 0 ? `${fmt.format(value)}+` : fmt.format(0);
+const useShopActivity = (shop) => {
+  const direct = useMemo(() => shopActivityDirect(shop), [shop]);
+  const needsFetch = direct.orders == null || direct.repairs == null;
+  const q = useQuery({
+    queryKey: ['shopsActivityStats'],
+    queryFn: ({ signal }) => fetchActivityStats(signal),
+    enabled: needsFetch,
+    staleTime: STATS_STALE,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  return useMemo(() => ({
+    orders: activityOf(direct, q.data, shop, 'orders'),
+    repairs: activityOf(direct, q.data, shop, 'repairs'),
+    loading: needsFetch && q.isLoading,
+  }), [direct, q.data, q.isLoading, needsFetch, shop]);
 };
 
 const countOf = (data) => {
@@ -637,222 +624,60 @@ const useShopCounts = (shop) => {
   };
 };
 
-const useShopActivity = (shop) => {
-  const direct = useMemo(() => shopActivityDirect(shop), [shop]);
-  const needsFetch = direct.orders == null || direct.repairs == null;
-  const q = useQuery({
-    queryKey: ['shopsActivityStats'],
-    queryFn: ({ signal }) => fetchActivityStats(signal),
-    enabled: needsFetch,
-    staleTime: STATS_STALE,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  return useMemo(() => ({
-    orders: activityOf(direct, q.data, shop, 'orders'),
-    repairs: activityOf(direct, q.data, shop, 'repairs'),
-    loading: needsFetch && q.isLoading,
-  }), [direct, q.data, q.isLoading, needsFetch, shop]);
-};
-
-const useShopLogo = (shop, eager = false) => {
-  const [ref, seen] = useSeen();
-  const id = shop.id;
-  const listRaw = rawLogoOf(shop) || '';
-  const entry = useMemo(() => (listRaw ? undefined : readLogoEntry(id)), [id, listRaw]);
-  const q = useQuery({
-    queryKey: ['shopLogoRaw', String(id)],
-    queryFn: async ({ signal }) => {
-      const res = await api.get(`/api/shops/${encodeURIComponent(id)}`, { signal });
-      const found = rawLogoOf(res.data) || '';
-      writeLogo(id, found || null);
-      return found;
-    },
-    initialData: entry ? (entry.u || '') : undefined,
-    initialDataUpdatedAt: entry ? entry.t : undefined,
-    enabled: (eager || seen) && !listRaw && id != null,
-    staleTime: LOGO_STALE_MS,
-    retry: false,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-  });
-  const raw = listRaw || q.data || '';
-  const sources = useMemo(() => resolveLogoSources(raw), [raw]);
-  const [idx, setIdx] = useState(0);
-  const [ver, setVer] = useState(0);
-  const [broken, setBroken] = useState(false);
-  const retries = useRef(0);
-  const timer = useRef(null);
-  const lastFailed = useRef('');
-
-  useEffect(() => {
-    clearTimeout(timer.current);
-    timer.current = null;
-    retries.current = 0;
-    lastFailed.current = '';
-    setIdx(0);
-    setBroken(false);
-  }, [raw]);
-
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const src = useMemo(
-    () => (broken ? '' : withVersion(safeImgSrc(sources[idx] || ''), ver)),
-    [broken, sources, idx, ver],
-  );
-
-  const onError = useCallback((e) => {
-    const failed = e?.currentTarget?.getAttribute('src') || '';
-    if (!failed || failed !== src || lastFailed.current === failed) return;
-    lastFailed.current = failed;
-    if (idx < sources.length - 1) { setIdx(idx + 1); return; }
-    if (timer.current) return;
-    if (retries.current >= LOGO_RETRIES) { setBroken(true); return; }
-    retries.current += 1;
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      setIdx(0);
-      setVer(Date.now());
-    }, 700 * retries.current);
-  }, [src, idx, sources.length]);
-
-  const onLoad = useCallback((e) => {
-    const loaded = e?.currentTarget?.getAttribute('src') || '';
-    if (!loaded || loaded !== src) return;
-    retries.current = 0;
-    markLoaded(src);
-    rememberLogoSource(raw, sources[idx]);
-  }, [src, raw, sources, idx]);
-
-  return [ref, src, onError, onLoad];
-};
-
 const REPAIR_CAPS = [
-  { icon: FiTool, titleKey: 'capRepairTitle', textKey: 'capRepairText' },
-  { icon: FiShield, titleKey: 'capCertifiedTitle', textKey: 'capCertifiedText' },
+  { art: 'wrench', titleKey: 'capRepairTitle', textKey: 'capRepairText' },
+  { art: 'shield', titleKey: 'capCertifiedTitle', textKey: 'capCertifiedText' },
 ];
 const SELL_CAPS = [
-  { icon: FiShoppingBag, titleKey: 'capBuySellTitle', textKey: 'capBuySellText' },
-  { icon: FiRefreshCw, titleKey: 'capTradeInTitle', textKey: 'capTradeInText' },
+  { art: 'package', titleKey: 'capBuySellTitle', textKey: 'capBuySellText' },
+  { art: 'tag', titleKey: 'capTradeInTitle', textKey: 'capTradeInText' },
 ];
 const BOTH_CAPS = [...REPAIR_CAPS, ...SELL_CAPS];
 const capabilitiesFor = (role) => (role === 'REPAIRER' ? REPAIR_CAPS : role === 'SELLER' ? SELL_CAPS : BOTH_CAPS);
 
 const ROLE_SECTIONS = [
-  { role: 'REPAIRER', title: 'repairSectionTitle', sub: 'repairSectionSub' },
-  { role: 'SELLER', title: 'sellSectionTitle', sub: 'sellSectionSub' },
+  { role: 'REPAIRER', title: 'repairSectionTitle', sub: 'repairSectionSub', art: 'wrench' },
+  { role: 'SELLER', title: 'sellSectionTitle', sub: 'sellSectionSub', art: 'package' },
 ];
 
-const ACTIVITY_ITEMS = Object.freeze([
-  { key: 'statOrders', field: 'orders', Icon: RiShoppingBag3Fill, bg: 'bg-[#39ff88]' },
-  { key: 'statRepairs', field: 'repairs', Icon: RiToolsFill, bg: 'bg-[#fbbf24]' },
-]);
+const Sparkle = ({ x, y, s = 1, delay = 0, fill = '#39ff88' }) => (
+  <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <path
+      className="sp-twinkle" style={{ animationDelay: `${delay}s` }}
+      d="M0 -9 C1 -3 3 -1 9 0 C3 1 1 3 0 9 C-1 3 -3 1 -9 0 C-3 -1 -1 -3 0 -9 Z"
+      fill={fill} stroke="var(--tx)" strokeWidth="1.6" strokeLinejoin="round"
+    />
+  </g>
+);
 
-const SK = 'sh-sk rounded-lg bg-[color:var(--bd)]';
-const Sk = ({ className = '' }) => <div aria-hidden="true" className={`${SK} ${className}`} />;
-
-const IconTile = memo(({ Icon, className = 'h-9 w-9', iconClassName = 'h-4 w-4' }) => (
-  <span aria-hidden="true" className={`flex flex-shrink-0 items-center justify-center rounded-lg ${CHIP} ${className}`}>
-    <Icon className={iconClassName} />
-  </span>
-));
-
-const Crumbs = memo(({ t }) => (
-  <nav aria-label={t('breadcrumb')} className="flex flex-wrap items-center gap-1.5 text-xs font-bold sm:text-sm">
-    <Link to="/" className={TEXT_LINK}>{t('crumbHome')}</Link>
-    <FiChevronRight aria-hidden="true" className="h-3 w-3 flex-shrink-0 text-[color:var(--mu)] rtl:rotate-180" />
-    <span aria-current="page" className="text-[color:var(--mu)]">{t('crumbShops')}</span>
-  </nav>
-));
-
-const CardSkeleton = memo(({ carousel = false }) => (
-  <div className={`overflow-hidden ${CARD} ${carousel ? 'w-[46%] flex-shrink-0 sm:w-64' : ''}`} aria-hidden="true">
-    <div className={`${SK} aspect-[4/3] w-full !rounded-none sm:aspect-[16/10]`} />
-    <div className="space-y-2.5 p-3 sm:p-3.5">
-      <Sk className="h-4 w-3/4" />
-      <Sk className="h-3 w-1/2" />
-      <Sk className="h-3 w-2/3" />
-      <div className="flex items-center justify-between pt-2">
-        <Sk className="h-9 w-16 sm:w-20" />
-        <Sk className="h-9 w-9" />
-      </div>
-    </div>
-  </div>
-));
-
-const RailSkeleton = memo(() => (
-  <div aria-hidden="true" className="mb-6 flex gap-3 overflow-hidden py-2">
-    {[0, 1, 2, 3, 4, 5].map((i) => <Sk key={i} className="h-10 w-28 flex-shrink-0 !rounded-xl" />)}
-  </div>
-));
-
-const CarouselSkeleton = memo(() => (
-  <div aria-hidden="true" className="mb-8">
-    <div className="mb-4 space-y-2">
-      <Sk className="h-6 w-48" />
-      <Sk className="h-3 w-64 max-w-full" />
-    </div>
-    <div className="flex gap-3 overflow-hidden pb-4 pt-1 sm:gap-5">
-      {[0, 1, 2, 3].map((i) => <CardSkeleton key={i} carousel />)}
-    </div>
-  </div>
-));
-
-const PageSkeleton = memo(({ label }) => (
-  <div role="status" aria-busy="true" aria-label={label}>
-    <RailSkeleton />
-    <CarouselSkeleton />
-    <div className="mb-5 space-y-2">
-      <Sk className="h-6 w-40" />
-      <Sk className="h-3 w-56 max-w-full" />
-    </div>
-    <div className={GRID}>
-      {[0, 1, 2, 3, 4, 5].map((i) => <CardSkeleton key={i} />)}
-    </div>
-  </div>
-));
-
-const ToolbarSkeleton = memo(() => (
-  <div aria-hidden="true" className={`mb-5 space-y-3 p-3 sm:p-4 ${CARD}`}>
-    <div className="flex gap-2"><Sk className="h-8 w-28 !rounded-full" /><Sk className="h-8 w-24 !rounded-full" /></div>
-    <Sk className="h-11 w-full" />
-    <div className="flex gap-3"><Sk className="h-11 flex-1" /><Sk className="h-11 w-28" /></div>
-    <div className="flex gap-3 overflow-hidden">
-      {[0, 1, 2, 3].map((i) => <Sk key={i} className="h-10 w-28 flex-shrink-0 !rounded-xl" />)}
-    </div>
-  </div>
-));
-
-const FilterSkeleton = memo(() => (
-  <div aria-hidden="true" className={`self-start overflow-hidden ${CARD}`}>
-    <div className="flex items-center justify-between border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3">
-      <Sk className="h-5 w-24" />
-      <Sk className="h-4 w-14" />
-    </div>
-    <div className="space-y-6 p-4">
-      <div className="flex gap-2"><Sk className="h-8 w-28 !rounded-full" /><Sk className="h-8 w-24 !rounded-full" /></div>
-      <Sk className="h-11 w-full" />
-      {[0, 1, 2].map((g) => (
-        <div key={g} className="space-y-2">
-          <Sk className="h-4 w-24" />
-          {[0, 1, 2, 3].map((r) => <Sk key={r} className="h-10 w-full" />)}
-        </div>
-      ))}
-    </div>
-  </div>
-));
-
-const StateBox = memo(({ label, hint, onAction, actionLabel, fetching }) => (
-  <div className={`sh-in mx-auto flex max-w-lg flex-col items-center px-6 py-10 text-center ${CARD}`}>
-    <ThemedIso type="shopsEmpty" tone="emerald" onGreen={false} className="mb-3 h-28 w-28" />
-    <h2 className="text-xl font-extrabold tracking-tight rtl:tracking-normal">{label}</h2>
-    {hint && <p className="mt-3 max-w-md text-sm font-medium text-[color:var(--mu)]">{hint}</p>}
-    {onAction && actionLabel && (
-      <button type="button" onClick={() => onAction()} className={`${BTN_PRIMARY} mt-6 min-h-11 px-5 py-2.5 text-sm`}>
-        <FiRefreshCw aria-hidden="true" className={`h-4 w-4 ${fetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{actionLabel}
-      </button>
+const StateArt = memo(({ variant }) => (
+  <svg viewBox="0 0 240 200" className="h-40 w-auto max-w-full sm:h-48" aria-hidden="true" focusable="false" fill="none">
+    <circle cx="120" cy="96" r="80" fill="var(--soft)" />
+    <circle className="sp-orbit" cx="120" cy="96" r="58" stroke="var(--acc)" strokeOpacity=".5" strokeWidth="2" strokeDasharray="4 7" />
+    <ellipse cx="120" cy="178" rx="58" ry="7" fill="var(--tx)" opacity=".12" />
+    <Sparkle x={44} y={62} />
+    <Sparkle x={198} y={48} s={0.7} delay={0.8} fill="var(--card)" />
+    <Sparkle x={204} y={134} s={0.9} delay={1.4} />
+    <circle cx="38" cy="130" r="5" fill="var(--card)" stroke="var(--tx)" strokeWidth="2" />
+    {variant === 'search' && (
+      <g className="sp-float" stroke="var(--tx)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+        <circle cx="112" cy="90" r="38" fill="var(--card)" />
+        <circle cx="112" cy="90" r="26" fill="#39ff88" fillOpacity=".35" />
+        <path d="M140 118l26 26" strokeWidth="9" />
+        <path d="M98 90h28" />
+      </g>
     )}
-  </div>
+    {variant === 'error' && (
+      <g className="sp-float">
+        <path d="M120 48 L176 146 H64 Z" fill="var(--card)" stroke="var(--tx)" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M120 68 L162 140 H78 Z" fill="#39ff88" opacity=".45" />
+        <path d="M120 88 V114" stroke="var(--tx)" strokeWidth="7" strokeLinecap="round" />
+        <circle cx="120" cy="128" r="4.5" fill="var(--tx)" />
+        <path d="M48 100 a14 14 0 0 1 14 -14 M42 110 a24 24 0 0 1 20 -24" stroke="#fb7185" strokeWidth="3" strokeLinecap="round" opacity=".85" />
+        <path d="M192 100 a14 14 0 0 0 -14 -14 M198 110 a24 24 0 0 0 -20 -24" stroke="#fb7185" strokeWidth="3" strokeLinecap="round" opacity=".85" />
+      </g>
+    )}
+  </svg>
 ));
 
 const SCALLOPS = [0, 1, 2, 3, 4, 5];
@@ -987,12 +812,8 @@ const ShopsArt = memo(() => {
         </g>
       </g>
 
-      <g data-float>
-        <path d={SPARKLE} transform="translate(326 44) scale(1.3)" fill="#39ff88" />
-      </g>
-      <g data-float>
-        <path d={SPARKLE} transform="translate(130 60)" fill="#6ee7b7" />
-      </g>
+      <g data-float><path d={SPARKLE} transform="translate(326 44) scale(1.3)" fill="#39ff88" /></g>
+      <g data-float><path d={SPARKLE} transform="translate(130 60)" fill="#6ee7b7" /></g>
       <circle cx="96" cy="198" r="4" fill="#39ff88" opacity=".7" />
       <circle cx="414" cy="172" r="5" fill="#6ee7b7" opacity=".8" />
       <circle cx="318" cy="332" r="3.5" fill="#39ff88" opacity=".6" />
@@ -1001,10 +822,23 @@ const ShopsArt = memo(() => {
   );
 });
 
+const StateBox = memo(({ label, hint, onRetry, fetching, retryLabel, variant = 'search' }) => (
+  <div role={variant === 'error' ? 'alert' : undefined} className={`mx-auto flex max-w-md flex-col items-center rounded-xl px-6 py-10 text-center ${CARD}`}>
+    <StateArt variant={variant} />
+    <h2 className="text-lg font-bold tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{label}</h2>
+    {hint && <p className="mt-3 text-sm font-medium text-[color:var(--mu)]">{hint}</p>}
+    {onRetry && (
+      <button type="button" onClick={() => onRetry()} className={`${BTN_PRIMARY} mt-6`}>
+        <FiRefreshCw aria-hidden="true" className={`h-4 w-4 ${fetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{retryLabel}
+      </button>
+    )}
+  </div>
+));
+
 const EMPTY_FEATURES = [
-  { key: 'repairServices', Icon: FiTool },
-  { key: 'sellTradeIn', Icon: FiShoppingBag },
-  { key: 'verified', Icon: RiVerifiedBadgeLine },
+  { key: 'repairServices', art: 'wrench' },
+  { key: 'sellTradeIn', art: 'package' },
+  { key: 'verified', art: 'star' },
 ];
 
 const EmptyShops = memo(({ t, onRetry, fetching }) => {
@@ -1013,7 +847,7 @@ const EmptyShops = memo(({ t, onRetry, fetching }) => {
     const el = rootRef.current;
     if (!el || prefersReduced()) return undefined;
     const ctx = gsap.context(() => {
-      gsap.from('[data-item]', { opacity: 0, y: 18, duration: 0.5, ease: 'power3.out', stagger: 0.08, clearProps: 'opacity,transform' });
+      gsap.from('[data-item]', { opacity: 0, y: 14, duration: DS.dur, ease: DS.ease, stagger: 0.06, clearProps: 'opacity,transform' });
       gsap.utils.toArray('[data-float]').forEach((node, i) => {
         gsap.to(node, { y: i % 2 ? 8 : -8, duration: 2.2 + i * 0.35, ease: 'sine.inOut', yoyo: true, repeat: -1 });
       });
@@ -1021,35 +855,31 @@ const EmptyShops = memo(({ t, onRetry, fetching }) => {
     return () => ctx.revert();
   }, []);
   return (
-    <section ref={rootRef} aria-label={t('noShops')} className={`sh-in grid w-full overflow-hidden md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] ${CARD}`}>
-      <div className="relative flex items-center justify-center overflow-hidden border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-8 md:border-b-0 md:border-e-[3px] md:py-12">
-        <div data-item className="flex w-full justify-center">
-          <ShopsArt />
-        </div>
+    <section ref={rootRef} aria-label={t('noShops')} className={`grid w-full overflow-hidden rounded-xl md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] ${CARD}`}>
+      <div className="relative flex items-center justify-center overflow-hidden border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-8 md:border-b-0 md:border-e md:py-12">
+        <div data-item className="flex w-full justify-center"><ShopsArt /></div>
       </div>
       <div className="flex min-w-0 flex-col justify-center gap-6 p-6 sm:p-10">
         <div className="space-y-4">
-          <span data-item className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-extrabold ${CHIP}`}>
+          <span data-item className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${CHIP}`}>
             <RiStoreLine aria-hidden="true" className="h-4 w-4" />{t('crumbShops')}
           </span>
-          <h2 data-item className="text-2xl font-extrabold leading-tight tracking-tight rtl:tracking-normal sm:text-3xl">{t('noShops')}</h2>
+          <h2 data-item className="text-2xl font-bold leading-tight tracking-[-0.01em] rtl:tracking-normal sm:text-3xl">{t('noShops')}</h2>
           <p data-item className="max-w-md text-sm font-medium leading-relaxed text-[color:var(--mu)] sm:text-base">{t('newShopsSoon')}</p>
         </div>
         <ul className="grid gap-3 sm:grid-cols-3 md:grid-cols-1 xl:grid-cols-3">
-          {EMPTY_FEATURES.map(({ key, Icon }) => (
-            <li key={key} data-item className="flex items-center gap-3 rounded-xl border-2 border-[color:var(--bd)] bg-[color:var(--sf2)] p-3">
-              <span aria-hidden="true" className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${CHIP}`}>
-                <Icon className="h-4 w-4" />
-              </span>
-              <span className="min-w-0 text-xs font-extrabold leading-snug">{t(key)}</span>
+          {EMPTY_FEATURES.map(({ key, art }) => (
+            <li key={key} data-item className="flex items-center gap-3 rounded-lg border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
+              <Illo name={art} className="h-9 w-9 flex-none" />
+              <span className="min-w-0 text-xs font-bold leading-snug">{t(key)}</span>
             </li>
           ))}
         </ul>
         <div data-item className="flex flex-wrap gap-3">
-          <button type="button" onClick={() => onRetry()} className={`${BTN_PRIMARY} min-h-11 px-5 py-2.5 text-sm`}>
+          <button type="button" onClick={() => onRetry()} className={BTN_PRIMARY}>
             <FiRefreshCw aria-hidden="true" className={`h-4 w-4 ${fetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{t('tryAgain')}
           </button>
-          <Link to="/" className={`${BTN_SECONDARY} min-h-11 px-5 py-2.5 text-sm`}>
+          <Link to="/" className={BTN_SECONDARY}>
             {t('crumbHome')}<FiArrowRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
           </Link>
         </div>
@@ -1058,317 +888,161 @@ const EmptyShops = memo(({ t, onRetry, fetching }) => {
   );
 });
 
-const Chip = memo(({ active, onClick, children, icon: Icon, onRemove }) => (
-  <button
-    type="button" onClick={onClick} aria-pressed={active}
-    className={`${active ? BTN_ON : BTN_SECONDARY} h-10 flex-shrink-0 whitespace-nowrap px-3 text-xs`}
-  >
-    {Icon && <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0" />}
-    <span className="max-w-[10rem] truncate">{children}</span>
-    {onRemove && <FiX aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />}
-  </button>
+const GridSkeleton = memo(({ count, label, grid = GRID }) => (
+  <div className={grid} role="status" aria-busy="true" aria-label={label}>
+    {Array.from({ length: count }, (_, i) => <ShopCardSkeleton key={i} />)}
+  </div>
 ));
 
-const ShopImage = memo(({ src, name, role, eager = false, onError, onLoad }) => {
-  const [loaded, setLoaded] = useState(() => loadedSrcs.has(src));
-  const imgRef = useRef(null);
+const ToolbarSkeleton = memo(() => (
+  <div aria-hidden="true" className="mb-5 space-y-4 border-b border-solid border-[color:var(--ln)] pb-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Sk className="h-7 w-72 max-w-full" />
+      <Sk className="h-11 w-56" />
+    </div>
+    <div className="flex gap-2">
+      <Sk className="h-10 w-56" /><Sk className="h-10 w-28" /><Sk className="h-10 w-28" /><Sk className="h-10 w-28" />
+    </div>
+  </div>
+));
 
-  useEffect(() => {
-    setLoaded(loadedSrcs.has(src));
-    const el = imgRef.current;
-    if (el && el.complete && el.naturalWidth > 0) {
-      markLoaded(src);
-      setLoaded(true);
-    }
-  }, [src]);
-
-  const handleLoad = useCallback((e) => {
-    setLoaded(true);
-    onLoad?.(e);
-  }, [onLoad]);
-
-  if (!src) {
-    return (
-      <div className="absolute inset-0 flex items-end justify-center bg-[color:var(--sf2)] px-6 pt-5">
-        <ThemedIso type={isoRoleKey(role)} tone="emerald" onGreen={false} className="pointer-events-none h-full w-auto max-w-full" />
+const FilterSkeleton = memo(() => (
+  <div aria-hidden="true" className="space-y-6 self-start">
+    {SK_FILTERS.map((g) => (
+      <div key={g} className="space-y-2">
+        <Sk className="h-5 w-24" />
+        {SK_ROWS.map((r) => <Sk key={r} className="h-9 w-full" />)}
       </div>
-    );
-  }
-  return (
-    <>
-      {!loaded && <div aria-hidden="true" className={`${SK} absolute inset-0 !rounded-none`} />}
-      <img
-        key={src} ref={imgRef} src={src} alt={name || ''} width={400} height={250}
-        loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'low'} decoding="async" referrerPolicy="no-referrer"
-        onLoad={handleLoad} onError={onError}
-        className={`absolute inset-0 h-full w-full object-contain p-3 transition-opacity duration-300 motion-reduce:transition-none sm:p-4 ${loaded ? 'opacity-100' : 'opacity-0'}`}
-      />
-    </>
-  );
-});
+    ))}
+  </div>
+));
 
-const RatingLine = ({ rating, reviews, className = '' }) => (
-  <p className={`flex items-center gap-1 text-xs font-extrabold ${className}`}>
-    <RiStarFill className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-    <span dir="ltr" className="tabular-nums">{rating.toFixed(1)}</span>
-    {reviews > 0 && <span dir="ltr" className="font-semibold tabular-nums text-[color:var(--mu)]">({reviews})</span>}
-  </p>
-);
+const LowerSkeleton = memo(() => (
+  <div aria-hidden="true" className="mt-16 space-y-10">
+    <div className="flex items-center gap-3">
+      <Sk className="h-11 w-11 !rounded-full" />
+      <div className="space-y-2"><Sk className="h-5 w-48" /><Sk className="h-3 w-64 max-w-full" /></div>
+    </div>
+    <div className={LOWER_GRID}>{[0, 1, 2, 3].map((i) => <ShopCardSkeleton key={i} />)}</div>
+  </div>
+));
 
-const SaveButton = ({ isSaved, onClick, t, className = '' }) => (
-  <button
-    type="button" onClick={onClick} aria-pressed={isSaved} aria-label={isSaved ? t('saved') : t('save')} title={isSaved ? t('saved') : t('save')}
-    className={`${BTN_SECONDARY} h-8 w-8 flex-shrink-0 !rounded-full sm:h-9 sm:w-9 ${className}`}
-  >
-    <FiHeart key={String(isSaved)} className={`h-4 w-4 ${isSaved ? 'sh-heart text-rose-500' : ''}`} fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
-  </button>
-);
+const SectionHead = memo(({ art, title, subtitle }) => (
+  <header className="mb-5 flex items-center gap-3">
+    <div className="flex min-w-0 items-center gap-3">
+      <Illo name={art} className="h-11 w-11 flex-none sm:h-12 sm:w-12" />
+      <div className="min-w-0">
+        <h2 className="text-lg font-bold leading-7 tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{title}</h2>
+        {subtitle && <p className="mt-0.5 line-clamp-1 text-sm font-medium text-[color:var(--mu)]">{subtitle}</p>}
+      </div>
+    </div>
+  </header>
+));
 
-const VerifiedMark = ({ t }) => (
-  <span className="inline-flex flex-shrink-0 text-[color:var(--acc)]">
-    <RiVerifiedBadgeLine aria-hidden="true" className="h-4 w-4" />
-    <span className="sr-only">{t('verified')}</span>
-  </span>
-);
-
-const useShopHandlers = (shop, actions) => {
-  const { onDetails, onOpen, onDirections, onSave } = actions;
-  const open = useCallback(() => onOpen(shop.id), [onOpen, shop.id]);
-  const showDetails = useCallback((e) => { e.stopPropagation(); onDetails(shop); }, [onDetails, shop]);
-  const directions = useCallback((e) => { e.stopPropagation(); onDirections(shop); }, [onDirections, shop]);
-  const save = useCallback((e) => { e.stopPropagation(); onSave(shop.id); }, [onSave, shop.id]);
-  const onKey = useCallback((e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(shop.id); }, [onOpen, shop.id]);
-  return { open, showDetails, directions, save, onKey };
+const pageWindow = (cur, total) => {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const set = new Set([1, total, cur - 1, cur, cur + 1]);
+  if (cur <= 3) [2, 3, 4].forEach((x) => set.add(x));
+  if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach((x) => set.add(x));
+  const nums = [...set].filter((x) => x >= 1 && x <= total).sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((x, i) => { if (i && x - nums[i - 1] > 1) out.push(`gap-${x}`); out.push(x); });
+  return out;
 };
 
-const CardActions = ({ showDetails, directions, t }) => (
-  <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-    <button type="button" onClick={showDetails} aria-label={t('details')} className={`${BTN_SECONDARY} h-9 flex-1 px-2 text-xs sm:flex-none sm:px-3`}>
-      <FiInfo className="h-4 w-4" aria-hidden="true" /><span className="hidden min-[400px]:inline">{t('details')}</span>
-    </button>
-    <button type="button" onClick={directions} aria-label={t('getDirections')} title={t('getDirections')} className={`${BTN_PRIMARY} h-9 w-9 flex-shrink-0`}>
-      <FiNavigation className="h-4 w-4" aria-hidden="true" />
-    </button>
-  </div>
-);
-
-const ShopCard = memo(({ shop, isSaved, actions, t, eager = false }) => {
-  const role = getShopRole(shop);
-  const RoleIcon = roleStyle(role).icon;
-  const address = addressLine(shop);
-  const hasRating = shop.rating > 0;
-  const [mediaRef, logo, onLogoError, onLogoLoad] = useShopLogo(shop, eager);
-  const reviews = useMemo(() => shopFallback(shop).reviews, [shop]);
-  const { open, showDetails, directions, save, onKey } = useShopHandlers(shop, actions);
-
+const Pager = memo(({ page, totalPages, onChange, pending, t }) => {
+  if (totalPages <= 1) return null;
   return (
-    <article
-      onClick={open} onKeyDown={onKey} tabIndex={0} aria-label={shop.name || t('unnamedShop')}
-      className={`${CARD} ${PRESS} ${LIFT} ${FOCUS} flex h-full cursor-pointer flex-col overflow-hidden`}
-    >
-      <div ref={mediaRef} className="relative aspect-[4/3] w-full flex-shrink-0 overflow-hidden border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] [contain:layout_paint] sm:aspect-[16/10]">
-        <ShopImage src={logo} name={shop.name} role={role} eager={eager} onError={onLogoError} onLoad={onLogoLoad} />
-        <span className={`absolute start-2 top-2 inline-flex max-w-[62%] items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold sm:start-3 sm:top-3 sm:max-w-[65%] sm:gap-1.5 sm:px-2.5 sm:text-[11px] ${CHIP}`}>
-          <RoleIcon aria-hidden="true" className="h-3 w-3 flex-shrink-0 sm:h-3.5 sm:w-3.5" />
-          <span className="truncate">{serviceLabel(role, t)}</span>
-        </span>
-        <SaveButton isSaved={isSaved} onClick={save} t={t} className="absolute end-2 top-2 sm:end-3 sm:top-3" />
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2.5 sm:gap-2 sm:p-3.5">
-        <h3 className="flex min-w-0 items-center gap-1.5 text-[13px] font-extrabold leading-snug sm:text-sm">
-          <span className="min-w-0 truncate">{shop.name || t('unnamedShop')}</span>
-          {shop.verified && <VerifiedMark t={t} />}
-        </h3>
-        {hasRating && <RatingLine rating={shop.rating} reviews={reviews} />}
-        <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-[color:var(--mu)]">
-          <FiMapPin aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-[color:var(--acc)]" />
-          <span className="truncate">{address || t('noAddress')}</span>
-        </p>
-        {shop.shopType && (
-          <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-[color:var(--acc)]">
-            <FiShoppingBag aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />
-            <span className="truncate">{shop.shopType}</span>
-          </p>
-        )}
-        <CardActions showDetails={showDetails} directions={directions} t={t} />
-      </div>
-    </article>
-  );
-});
-
-const ShopCell = memo(({ className = '', children }) => (
-  <div className={`min-w-0 ${className}`}>{children}</div>
-));
-
-const Carousel = memo(({ title, subtitle, count, onViewAll, viewAllLabel, shops, saved, actions, t }) => {
-  const ref = useStagger(shops.length);
-  const scroll = useCallback((d) => {
-    const el = ref.current;
-    if (!el) return;
-    const sign = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
-    el.scrollBy({ left: d * sign * el.clientWidth * 0.8, behavior: prefersReduced() ? 'auto' : 'smooth' });
-  }, [ref]);
-  return (
-    <section aria-label={title} className="sh-defer mb-8">
-      <div className="mb-4 flex items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-xl font-extrabold leading-tight tracking-tight rtl:tracking-normal sm:text-2xl">
-            {title}
-            {count != null && <span dir="ltr" className="ms-2 text-sm font-semibold tabular-nums text-[color:var(--mu)]">({count})</span>}
-          </h2>
-          {subtitle && <p className="mt-1.5 line-clamp-1 text-sm font-medium text-[color:var(--mu)]">{subtitle}</p>}
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-2">
-          {onViewAll && (
-            <button type="button" onClick={onViewAll} className={`${BTN_SECONDARY} h-10 px-3 text-xs`}>
-              {viewAllLabel}<FiArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-            </button>
-          )}
-          <button type="button" onClick={() => scroll(-1)} aria-label={t('scrollPrev')} className={`${BTN_SECONDARY} hidden h-10 w-10 sm:inline-flex`}><FiChevronLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" /></button>
-          <button type="button" onClick={() => scroll(1)} aria-label={t('scrollNext')} className={`${BTN_SECONDARY} hidden h-10 w-10 sm:inline-flex`}><FiChevronRight className="h-5 w-5 rtl:rotate-180" aria-hidden="true" /></button>
-        </div>
-      </div>
-      <div ref={ref} data-lenis-prevent-wheel className="sh-noscroll -mx-2 flex snap-x snap-mandatory gap-3 overflow-x-auto px-2 pb-4 pt-1 sm:gap-5">
-        {shops.map((s, i) => (
-          <ShopCell key={s.id} className="w-[46%] flex-shrink-0 snap-start sm:w-64">
-            <ShopCard shop={s} isSaved={saved.has(s.id)} actions={actions} t={t} eager={i < 2} />
-          </ShopCell>
-        ))}
-      </div>
-    </section>
-  );
-});
-
-const CategoryRail = memo(({ types, countsByType, selected, onToggle, onAll, allLabel, total, ariaLabel }) => (
-  <nav aria-label={ariaLabel} className="sh-noscroll -mx-2 mb-6 flex gap-3 overflow-x-auto px-2 py-2">
-    <Chip active={!selected.length} onClick={onAll} icon={FiShoppingBag}>
-      {allLabel} <span dir="ltr" className="tabular-nums">({total})</span>
-    </Chip>
-    {types.map((ty) => (
-      <Chip key={ty} active={selected.includes(ty)} onClick={() => onToggle(ty)}>
-        {ty} <span dir="ltr" className="tabular-nums">({countsByType[ty] || 0})</span>
-      </Chip>
-    ))}
-  </nav>
-));
-
-const Pagination = memo(({ page, total, from, to, count, onChange, t }) => {
-  const pages = useMemo(() => buildPages(page, total), [page, total]);
-  if (total <= 1) return null;
-  return (
-    <nav aria-label={t('pagination')} className="mt-8 flex flex-col items-center gap-3">
-      <ul className="flex flex-wrap items-center justify-center gap-2">
-        <li>
-          <button
-            type="button" onClick={() => onChange(page - 1)} disabled={page <= 1}
-            aria-label={t('prevPage')} title={t('prevPage')} className={`${BTN_SECONDARY} h-10 min-w-10 px-3 text-xs`}
-          >
-            <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-            <span className="hidden sm:inline">{t('prev')}</span>
-          </button>
-        </li>
-        {pages.map((p) => (typeof p === 'number' ? (
-          <li key={p}>
-            <button
-              type="button" onClick={() => onChange(p)} aria-label={`${t('goToPage')} ${p}`} aria-current={p === page ? 'page' : undefined}
-              className={`${p === page ? BTN_ON : BTN_SECONDARY} h-10 min-w-10 px-3 text-xs tabular-nums`}
-            >
-              <span dir="ltr">{p}</span>
-            </button>
-          </li>
-        ) : (
-          <li key={p} aria-hidden="true" className="px-1 text-sm font-extrabold text-[color:var(--mu)]">…</li>
-        )))}
-        <li>
-          <button
-            type="button" onClick={() => onChange(page + 1)} disabled={page >= total}
-            aria-label={t('nextPage')} title={t('nextPage')} className={`${BTN_SECONDARY} h-10 min-w-10 px-3 text-xs`}
-          >
-            <span className="hidden sm:inline">{t('next')}</span>
-            <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-          </button>
-        </li>
-      </ul>
-      <p role="status" aria-live="polite" className="flex flex-wrap items-center justify-center gap-x-3 text-xs font-semibold text-[color:var(--mu)]">
-        <span dir="ltr">{t('pageOf', { page, total })}</span>
-        <span dir="ltr">{t('showingRange', { from, to, total: count })}</span>
-      </p>
+    <nav aria-label={t('pagination')} aria-busy={pending} className="flex flex-wrap items-center justify-center gap-2 pt-10">
+      <button type="button" className={`${BTN_ICON} h-10 w-10`} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t('prevPage')}>
+        <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+      </button>
+      {pageWindow(page, totalPages).map((x) => (typeof x === 'number' ? (
+        <button
+          key={x} type="button" onClick={() => onChange(x)}
+          aria-label={String(x)} aria-current={x === page ? 'page' : undefined}
+          className={`${x === page ? `${BTN_ICON} !border-[#39ff88] !bg-[#39ff88] !text-[#052e1e]` : BTN_ICON} h-10 min-w-[2.5rem] px-2 text-sm font-bold tabular-nums`}
+        >
+          <span dir="ltr">{x}</span>
+        </button>
+      ) : <span key={x} aria-hidden="true" className="px-1 font-bold text-[color:var(--mu)]">…</span>))}
+      <button type="button" className={`${BTN_ICON} h-10 w-10`} disabled={page >= totalPages} onClick={() => onChange(page + 1)} aria-label={t('nextPage')}>
+        <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+      </button>
     </nav>
   );
 });
 
-const SearchField = memo(({ value, onChange, onClear, placeholder, ariaLabel, clearLabel }) => (
-  <div className={`${FIELD} sh-field relative flex h-11 min-w-0 items-center gap-2 px-4`} role="search">
-    <FiSearch aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" />
-    <input
-      type="search" value={value} onChange={onChange} placeholder={placeholder} aria-label={ariaLabel}
-      maxLength={QUERY_MAX} autoComplete="off" spellCheck={false} enterKeyHint="search"
-      className="min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-normal sm:text-sm"
-    />
-    {value && (
-      <button type="button" onClick={onClear} aria-label={clearLabel} className={`flex h-7 w-7 flex-shrink-0 cursor-pointer items-center justify-center rounded-full ${FOCUS}`}>
-        <FiX aria-hidden="true" className="h-4 w-4" />
-      </button>
-    )}
-  </div>
-));
-
-const StatChips = memo(({ total, verified, t }) => (
-  <div className="flex flex-wrap gap-2 text-xs font-extrabold">
-    <span className={`rounded-full px-3 py-1.5 ${CHIP}`}><span dir="ltr" className="tabular-nums">{total}</span>&nbsp;{t('allShops')}</span>
-    {verified > 0 && (
-      <span className="rounded-full border-2 border-black bg-amber-300 px-3 py-1.5 text-black"><span dir="ltr" className="tabular-nums">{verified}</span>&nbsp;{t('verified')}</span>
-    )}
-  </div>
-));
-
-const FilterGroup = memo(({ title, children }) => (
-  <fieldset className="min-w-0 border-b-2 border-[color:var(--bd)] py-4 first:pt-0 last:border-b-0 last:pb-0">
-    <legend className="mb-3 text-sm font-extrabold">{title}</legend>
-    <div className="flex flex-col gap-1.5">{children}</div>
-  </fieldset>
-));
+const FilterGroup = memo(({ title, art, children, showClear, onClear, clearLabel, defaultOpen = true }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  const bodyId = useId();
+  return (
+    <section className="border-b border-solid border-[color:var(--ln)] py-4 first:pt-0 last:border-b-0 last:pb-0">
+      <div className="flex items-center gap-2">
+        <button
+          type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}
+          className={`flex min-h-9 min-w-0 flex-1 cursor-pointer items-center rounded-md text-start text-base font-bold ${FOCUS}`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            {art && <Illo name={art} className="h-6 w-6 flex-none" />}
+            <span className="truncate">{title}</span>
+          </span>
+        </button>
+        {showClear && (
+          <button
+            type="button" onClick={onClear}
+            className={`flex-none cursor-pointer rounded border border-solid border-[color:var(--good)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--good)] ${PRESS} ${FOCUS}`}
+          >
+            {clearLabel}
+          </button>
+        )}
+        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => setOpen((v) => !v)} className="flex h-9 w-7 flex-none cursor-pointer items-center justify-center">
+          <FiChevronDown className={`h-4 w-4 transition-transform duration-300 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      <div
+        id={bodyId}
+        {...(open ? {} : { inert: '' })}
+        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-col gap-0.5 p-1 pt-2">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+});
 
 const FilterOption = memo(({ active, label, count, onClick, radio = false }) => {
   const disabled = count === 0 && !active;
   return (
     <button
       type="button" role={radio ? 'radio' : 'checkbox'} aria-checked={active} disabled={disabled} onClick={onClick}
-      className={`flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border-2 px-3 text-start text-sm font-semibold transition-colors motion-reduce:transition-none ${FOCUS} disabled:cursor-not-allowed disabled:opacity-40 ${
-        active ? 'border-black bg-[#39ff88] font-extrabold text-emerald-950' : 'border-transparent hover:bg-[color:var(--sf2)]'
-      }`}
+      className={`flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-2 text-start text-sm transition-colors duration-150 motion-reduce:transition-none ${FOCUS} ${HOVER_OK}:hover:bg-[color:var(--sf2)] disabled:cursor-not-allowed disabled:opacity-40 ${active ? 'font-semibold' : 'font-medium'}`}
     >
-      <span aria-hidden="true" className={`inline-flex h-4 w-4 flex-shrink-0 items-center justify-center border-2 border-current ${radio ? 'rounded-full' : 'rounded-md'}`}>
+      <span
+        aria-hidden="true"
+        className={`inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center border border-solid transition-colors duration-150 motion-reduce:transition-none ${radio ? 'rounded-full' : 'rounded'} ${active ? 'border-[#39ff88] bg-[#39ff88] text-[#052e1e]' : 'border-[color:var(--bd)] bg-[color:var(--sf)]'}`}
+      >
         {active && <FiCheck className="h-3 w-3" strokeWidth={4} />}
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count !== undefined && <span dir="ltr" className={`text-xs tabular-nums ${active ? 'opacity-80' : 'text-[color:var(--mu)]'}`}>{count}</span>}
+      {count !== undefined && <span dir="ltr" className="text-xs tabular-nums text-[color:var(--mu)]">{count}</span>}
     </button>
   );
 });
 
 const FilterPanel = memo((p) => {
   const {
-    t, shopTypes, countsByType, selectedShopTypes, toggleShopType, cities, selectedCities, toggleCity,
-    roleFilter, setRoleFilter, roleCounts, minRating, setMinRating, showVerifiedOnly, setShowVerifiedOnly,
-    savedOnly, setSavedOnly, ratedOnly, setRatedOnly, hasPhoneOnly, setHasPhoneOnly, hasAddressOnly, setHasAddressOnly,
-    showSort, sortBy, setSortBy, sortOptions,
+    t, shopTypes, countsByType, selectedShopTypes, toggleShopType, clearTypes, cities, selectedCities, toggleCity, clearCities,
+    roleFilter, setRoleFilter, roleCounts, minRating, setMinRating, showVerifiedOnly, toggleVerified,
+    savedOnly, toggleSavedOnly, ratedOnly, toggleRated, hasPhoneOnly, togglePhone, hasAddressOnly, toggleAddress, clearAvailability,
   } = p;
+  const clearLabel = t('clearGroup');
   return (
-    <div className="w-full min-w-0">
-      {showSort && (
-        <FilterGroup title={t('sortBy')}>
-          <div role="radiogroup" aria-label={t('sortBy')} className="flex flex-col gap-1.5">
-            {sortOptions.map(([k, text]) => (
-              <FilterOption key={k} radio label={text} active={sortBy === k} onClick={() => setSortBy(k)} />
-            ))}
-          </div>
-        </FilterGroup>
-      )}
-
-      <FilterGroup title={t('serviceType')}>
-        <div role="radiogroup" aria-label={t('serviceType')} className="flex flex-col gap-1.5">
+    <div className="w-full min-w-0 max-w-full">
+      <FilterGroup art="wrench" title={t('serviceType')} showClear={roleFilter !== 'ALL'} onClear={() => setRoleFilter('ALL')} clearLabel={clearLabel}>
+        <div role="radiogroup" aria-label={t('serviceType')} className="flex flex-col gap-0.5">
           <FilterOption radio label={t('allShops')} count={roleCounts.ALL} active={roleFilter === 'ALL'} onClick={() => setRoleFilter('ALL')} />
           <FilterOption radio label={t('repairServices')} count={roleCounts.REPAIRER} active={roleFilter === 'REPAIRER'} onClick={() => setRoleFilter('REPAIRER')} />
           <FilterOption radio label={t('sellTradeIn')} count={roleCounts.SELLER} active={roleFilter === 'SELLER'} onClick={() => setRoleFilter('SELLER')} />
@@ -1376,26 +1050,26 @@ const FilterPanel = memo((p) => {
         </div>
       </FilterGroup>
 
-      <FilterGroup title={t('shopType')}>
+      <FilterGroup art="store" title={t('shopType')} showClear={selectedShopTypes.length > 0} onClear={clearTypes} clearLabel={clearLabel}>
         {shopTypes.length === 0
-          ? <p className="text-sm text-[color:var(--mu)]">{t('noTypes')}</p>
+          ? <p className="px-2 text-sm text-[color:var(--mu)]">{t('noTypes')}</p>
           : (
-            <div data-lenis-prevent className="sh-scroll flex max-h-52 min-w-0 flex-col gap-1.5 overflow-y-auto">
+            <div data-lenis-prevent className="sp-scroll flex max-h-52 min-w-0 flex-col gap-0.5 overflow-y-auto">
               {shopTypes.map((ty) => <FilterOption key={ty} label={ty} count={countsByType[ty] || 0} active={selectedShopTypes.includes(ty)} onClick={() => toggleShopType(ty)} />)}
             </div>
           )}
       </FilterGroup>
 
       {cities.length > 0 && (
-        <FilterGroup title={t('city')}>
-          <div data-lenis-prevent className="sh-scroll flex max-h-40 min-w-0 flex-col gap-1.5 overflow-y-auto">
+        <FilterGroup art="pin" title={t('city')} showClear={selectedCities.length > 0} onClear={clearCities} clearLabel={clearLabel} defaultOpen={false}>
+          <div data-lenis-prevent className="sp-scroll flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto">
             {cities.map((c) => <FilterOption key={c} label={c} active={selectedCities.includes(c)} onClick={() => toggleCity(c)} />)}
           </div>
         </FilterGroup>
       )}
 
-      <FilterGroup title={t('minimumRating')}>
-        <div role="radiogroup" aria-label={t('minimumRating')} className="flex flex-col gap-1.5">
+      <FilterGroup art="star" title={t('minimumRating')} showClear={minRating > 0} onClear={() => setMinRating(0)} clearLabel={clearLabel}>
+        <div role="radiogroup" aria-label={t('minimumRating')} className="flex flex-col gap-0.5">
           <FilterOption radio label={t('anyRating')} active={minRating === 0} onClick={() => setMinRating(0)} />
           {RATING_STEPS.map((v) => (
             <FilterOption
@@ -1404,118 +1078,124 @@ const FilterPanel = memo((p) => {
             />
           ))}
         </div>
-        <FilterOption label={t('verifiedOnly')} active={showVerifiedOnly} onClick={() => setShowVerifiedOnly((v) => !v)} />
-        <FilterOption label={t('savedOnly')} active={savedOnly} onClick={() => setSavedOnly((v) => !v)} />
       </FilterGroup>
 
-      <FilterGroup title={t('moreFilters')}>
-        <FilterOption label={t('ratedOnly')} active={ratedOnly} onClick={() => setRatedOnly((v) => !v)} />
-        <FilterOption label={t('hasPhone')} active={hasPhoneOnly} onClick={() => setHasPhoneOnly((v) => !v)} />
-        <FilterOption label={t('hasAddress')} active={hasAddressOnly} onClick={() => setHasAddressOnly((v) => !v)} />
+      <FilterGroup art="shield" title={t('availability')} showClear={showVerifiedOnly || savedOnly} onClear={clearAvailability} clearLabel={clearLabel}>
+        <FilterOption label={t('verifiedOnly')} active={showVerifiedOnly} onClick={toggleVerified} />
+        <FilterOption label={t('savedOnly')} active={savedOnly} onClick={toggleSavedOnly} />
+      </FilterGroup>
+
+      <FilterGroup art="filter" title={t('moreFilters')} defaultOpen={false}>
+        <FilterOption label={t('ratedOnly')} active={ratedOnly} onClick={toggleRated} />
+        <FilterOption label={t('hasPhone')} active={hasPhoneOnly} onClick={togglePhone} />
+        <FilterOption label={t('hasAddress')} active={hasAddressOnly} onClick={toggleAddress} />
       </FilterGroup>
     </div>
   );
 });
 
-const FilterDrawer = memo(({ onClose, onApply, t, total, onClear, hasFilters, children }) => {
+const FilterDrawer = memo(({ onClose, t, total, onClear, hasFilters, children }) => {
   const [leaving, requestClose] = useLeave(onClose);
+  const titleId = useId();
   useModalLock(true, requestClose);
   useLenisPause();
-  const apply = useCallback(() => { requestClose(); onApply(); }, [requestClose, onApply]);
   return (
-    <div className="fixed inset-0 z-[1100]" role="dialog" aria-modal="true" aria-label={t('filters')}>
-      <div className={`${leaving ? 'sh-fade-out' : 'sh-fade'} absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
-      <div className={`${CARD} ${leaving ? 'sh-drawer-out' : 'sh-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col !rounded-none`}>
-        <div className="flex items-center justify-between border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] p-4">
-          <h2 className="text-base font-extrabold">{t('filters')}</h2>
-          <button type="button" onClick={requestClose} aria-label={t('closeFilters')} className={`${BTN_SECONDARY} h-9 w-9`}>
+    <div className="fixed inset-0 z-[1100]" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className={`${leaving ? 'sp-fade-out' : 'sp-fade'} sp-layer absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
+      <div className={`sp-solid ${leaving ? 'sp-drawer-out' : 'sp-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col overflow-hidden border-e border-solid border-[color:var(--ln)] text-[color:var(--tx)]`}>
+        <div className="flex flex-none items-center justify-between gap-3 border-b border-solid border-[color:var(--ln)] px-4 py-3">
+          <h2 id={titleId} className="flex min-w-0 items-center gap-2 text-base font-bold">
+            <Illo name="filter" className="h-7 w-7 flex-shrink-0" /><span className="truncate">{t('filters')}</span>
+          </h2>
+          <button type="button" onClick={requestClose} aria-label={t('closeFilters')} className={`${BTN_ICON} h-9 w-9`}>
             <FiX aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>
-        <div data-lenis-prevent className="sh-scroll flex-1 overflow-y-auto p-4">{children}</div>
-        <div className="flex gap-3 border-t-[3px] border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {hasFilters && <button type="button" onClick={onClear} className={`${BTN_SECONDARY} min-h-11 flex-1 text-xs`}>{t('clearAll')}</button>}
-          <button type="button" onClick={apply} className={`${BTN_PRIMARY} min-h-11 flex-[2] text-xs`}>
-            {t('showShops', { count: total })}
-          </button>
+        <div data-lenis-prevent className="sp-scroll flex-1 overflow-y-auto p-4">{children}</div>
+        <div className="flex gap-3 border-t border-solid border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {hasFilters && <button type="button" onClick={onClear} className={`${BTN_SECONDARY} min-h-10 flex-1 !px-3 !py-2 text-xs`}>{t('clearAll')}</button>}
+          <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} min-h-10 flex-[2] !px-3 !py-2 text-xs`}>{t('showShops', { count: total })}</button>
         </div>
       </div>
     </div>
   );
 });
 
-const SortDropdown = memo(({ value, onChange, options, label, className = '' }) => {
+const Dropdown = memo(({ value, onChange, options, label, icon = null, className = '' }) => {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const rootRef = useRef(null);
   const btnRef = useRef(null);
   const listRef = useRef(null);
-  const id = useId().replace(/:/g, '');
-  const selected = Math.max(0, options.findIndex(([k]) => k === value));
-  const current = options[selected]?.[1] || '';
-
-  const close = useCallback((refocus) => {
-    setOpen(false);
-    if (refocus) btnRef.current?.focus();
-  }, []);
-  const openAt = useCallback((i) => { setActive(i); setOpen(true); }, []);
-  const toggle = useCallback(() => { if (open) close(false); else openAt(selected); }, [open, close, openAt, selected]);
-  const choose = useCallback((i) => { onChange(options[i][0]); close(true); }, [onChange, options, close]);
+  const uid = useId().replace(/:/g, '');
+  const listId = `${uid}-list`;
+  const selectedIdx = Math.max(0, options.findIndex((o) => o.value === value));
+  const current = options[selectedIdx];
 
   useEffect(() => {
     if (!open) return undefined;
-    listRef.current?.focus();
-    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false); };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [open]);
 
-  const onButtonKey = useCallback((e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openAt(selected); }
-  }, [openAt, selected]);
+  useEffect(() => { if (open) setActive(selectedIdx); }, [open, selectedIdx]);
+  useEffect(() => { if (open) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [open, active]);
 
-  const onListKey = useCallback((e) => {
+  const choose = useCallback((i) => {
+    const o = options[i];
+    if (o) onChange(o.value);
+    setOpen(false);
+    btnRef.current?.focus();
+  }, [options, onChange]);
+
+  const onKeyDown = (e) => {
     const last = options.length - 1;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i >= last ? 0 : i + 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i <= 0 ? last : i - 1)); }
-    else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
-    else if (e.key === 'End') { e.preventDefault(); setActive(last); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
-    else if (e.key === 'Tab') setOpen(false);
-  }, [options.length, active, choose, close]);
+    switch (e.key) {
+      case 'ArrowDown': e.preventDefault(); if (!open) setOpen(true); else setActive((i) => Math.min(i + 1, last)); break;
+      case 'ArrowUp': e.preventDefault(); if (!open) setOpen(true); else setActive((i) => Math.max(i - 1, 0)); break;
+      case 'Home': if (open) { e.preventDefault(); setActive(0); } break;
+      case 'End': if (open) { e.preventDefault(); setActive(last); } break;
+      case 'Enter':
+      case ' ': e.preventDefault(); if (open) choose(active); else setOpen(true); break;
+      case 'Escape': if (open) { e.preventDefault(); e.stopPropagation(); setOpen(false); } break;
+      case 'Tab': setOpen(false); break;
+      default:
+    }
+  };
 
   return (
     <div ref={rootRef} className={`relative ${open ? 'z-30' : ''} ${className}`}>
       <button
-        ref={btnRef} type="button" onClick={toggle} onKeyDown={onButtonKey}
-        aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-list`} aria-label={`${label}: ${current}`}
-        className={`${FIELD} ${PRESS} ${FOCUS} flex h-11 w-full min-w-[9rem] cursor-pointer items-center justify-between gap-2 px-4 text-sm font-bold hover:bg-[color:var(--sf2)]`}
+        ref={btnRef} type="button" role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
+        aria-activedescendant={open ? `${uid}-o${active}` : undefined}
+        onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}
+        className={`flex min-h-11 w-full min-w-[8rem] cursor-pointer items-center justify-between gap-2 px-4 text-start text-sm font-semibold ${FIELD} ${PRESS} ${FOCUS} ${HOVER_OK}:hover:border-[color:var(--nbh)]`}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 items-center gap-2">
+          {icon}
           <span className="hidden text-[color:var(--mu)] sm:inline">{label}:</span>
-          <span className="truncate">{current}</span>
+          <span className="truncate font-bold">{current?.label}</span>
         </span>
         <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <ul
-          ref={listRef} id={`${id}-list`} role="listbox" tabIndex={-1} aria-label={label} data-lenis-prevent
-          aria-activedescendant={`${id}-opt-${active}`} onKeyDown={onListKey}
-          className={`${CARD} sh-pop absolute start-0 z-30 mt-3 w-56 max-w-[calc(100vw-2rem)] overflow-hidden p-1 outline-none`}
+          ref={listRef} id={listId} role="listbox" aria-label={label} tabIndex={-1} data-lenis-prevent=""
+          className={`sp-pop sp-scroll sp-solid absolute end-0 top-full z-30 mt-2 max-h-64 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-1 shadow-lg ${CARD}`}
         >
-          {options.map(([k, text], i) => {
-            const isSel = k === value;
+          {options.map((o, i) => {
+            const selected = o.value === value;
             return (
               <li
-                key={k} id={`${id}-opt-${i}`} role="option" aria-selected={isSel}
-                onMouseEnter={() => setActive(i)} onClick={() => choose(i)}
-                className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm ${
-                  isSel ? 'bg-[#39ff88] font-extrabold text-emerald-950' : i === active ? 'bg-[color:var(--sf2)] font-bold' : 'font-semibold'
+                key={o.value} id={`${uid}-o${i}`} role="option" aria-selected={selected}
+                onPointerEnter={() => setActive(i)} onClick={() => choose(i)}
+                className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 text-sm ${
+                  selected ? 'bg-[#39ff88] font-bold text-[#052e1e]' : i === active ? 'bg-[color:var(--sf2)] font-bold' : 'font-medium'
                 }`}
               >
-                <span className="min-w-0 flex-1 truncate">{text}</span>
-                {isSel && <FiCheck aria-hidden="true" className="h-4 w-4 flex-shrink-0" strokeWidth={3} />}
+                <span className="truncate">{o.label}</span>
+                {selected && <FiCheck aria-hidden="true" className="h-4 w-4 flex-shrink-0" strokeWidth={3} />}
               </li>
             );
           })}
@@ -1525,57 +1205,54 @@ const SortDropdown = memo(({ value, onChange, options, label, className = '' }) 
   );
 });
 
-const InfoRow = memo(({ Icon, children }) => (
-  <div className="flex items-start gap-3 rounded-2xl border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
-    <IconTile Icon={Icon} className="h-9 w-9" iconClassName="h-4 w-4" />
-    <div className="min-w-0 flex-1 self-center break-words text-sm font-bold">{children}</div>
+const Chip = memo(({ active = false, onClick, icon = null, children, ariaHaspopup }) => (
+  <button
+    type="button" onClick={onClick} aria-pressed={ariaHaspopup ? undefined : active} aria-haspopup={ariaHaspopup}
+    className={`inline-flex h-10 flex-none cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-solid px-3 text-sm ${PRESS} ${FOCUS} ${
+      active
+        ? 'border-[color:var(--good)] bg-[color:var(--sf)] font-semibold text-[color:var(--good)]'
+        : `border-[color:var(--ln)] bg-[color:var(--sf)] font-medium ${HOVER_OK}:hover:border-[color:var(--nbh)]`
+    }`}
+  >
+    {icon}
+    <span className="max-w-[10rem] truncate">{children}</span>
+    {active && <FiX aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.5} />}
+  </button>
+));
+
+const SectionTitle = memo(({ art, children }) => (
+  <h3 className="mb-3 flex items-center gap-2 text-sm font-bold">
+    <Illo name={art} className="h-7 w-7 flex-none" />{children}
+  </h3>
+));
+
+const InfoRow = memo(({ art, children }) => (
+  <div className="flex items-center gap-3 border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] p-2.5">
+    <IconTile name={art} className="h-10 w-10" />
+    <div className="min-w-0 flex-1 break-words text-sm font-bold">{children}</div>
   </div>
 ));
 
-const ShopStats = memo(({ shop, t }) => {
+const CountStats = memo(({ shop, t }) => {
   const { reviews, products } = useShopCounts(shop);
   const plus = (n) => (n == null ? '+–' : `+${n}`);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
       <span className="inline-flex items-center gap-1.5">
-        <FiMessageSquare aria-hidden="true" className="h-3.5 w-3.5 text-[color:var(--acc)]" />
+        <Illo name="chat" className="h-6 w-6" />
         <span dir="ltr" className="tabular-nums">{plus(reviews)}</span> {reviews === 1 ? t('reviewOne') : t('reviewMany')}
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <FiPackage aria-hidden="true" className="h-3.5 w-3.5 text-[color:var(--acc)]" />
+        <Illo name="package" className="h-6 w-6" />
         <span dir="ltr" className="tabular-nums">{plus(products)}</span> {products === 1 ? t('productOne') : t('productMany')}
       </span>
     </div>
   );
 });
 
-const ShopActivity = memo(({ shop, t, language }) => {
-  const activity = useShopActivity(shop);
-  return (
-    <dl aria-label={t('shopActivity')} className="grid grid-cols-2 gap-3">
-      {ACTIVITY_ITEMS.map(({ key, field, Icon, bg }) => {
-        const value = activity[field];
-        return (
-          <div key={key} className="flex min-w-0 items-center gap-3 rounded-2xl border-2 border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
-            <span
-              aria-hidden="true"
-              className={`grid h-10 w-10 flex-none place-items-center rounded-full border-[3px] border-black text-emerald-950 ${SHADOW(2)} ${bg}`}
-            >
-              <Icon className="h-5 w-5" />
-            </span>
-            <div className="flex min-w-0 flex-col-reverse gap-1">
-              <dt className="truncate text-xs font-semibold text-[color:var(--mu)]">{t(key)}</dt>
-              <dd dir="ltr" className="text-base font-extrabold leading-none tabular-nums">
-                {value == null && activity.loading
-                  ? <span aria-hidden="true" className={`${SK} inline-block h-4 w-8 align-middle`} />
-                  : value == null ? '—' : formatStat(language, value)}
-              </dd>
-            </div>
-          </div>
-        );
-      })}
-    </dl>
-  );
+const ModalActivity = memo(({ shop, t, language }) => {
+  const a = useShopActivity(shop);
+  return <ShopStats orders={a.orders} repairs={a.repairs} loading={a.loading} language={language} t={t} />;
 });
 
 const DirectionsModal = memo(({ shop, onClose, t }) => {
@@ -1606,26 +1283,26 @@ const DirectionsModal = memo(({ shop, onClose, t }) => {
 
   return (
     <div className="fixed inset-0 z-[1100] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`${t('directionsTo')} ${name}`}>
-      <div className={`${leaving ? 'sh-fade-out' : 'sh-fade'} absolute inset-0 bg-[color:var(--scrim)]`} onClick={close} aria-hidden="true" />
-      <div className={`${CARD} ${leaving ? 'sh-modal-out' : 'sh-modal'} relative flex max-h-[94vh] w-full flex-col overflow-hidden sm:max-w-2xl`}>
-        <header className="flex flex-shrink-0 items-center gap-3 border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3.5 sm:px-5">
-          <IconTile Icon={FiNavigation} className="h-10 w-10" iconClassName="h-5 w-5" />
+      <div className={`${leaving ? 'sp-fade-out' : 'sp-fade'} sp-layer absolute inset-0 bg-[color:var(--scrim)]`} onClick={close} aria-hidden="true" />
+      <div className={`${CARD} sp-solid ${leaving ? 'sp-modal-out' : 'sp-modal'} relative flex max-h-[94vh] w-full flex-col overflow-hidden sm:max-w-2xl`}>
+        <header className="flex flex-shrink-0 items-center gap-3 border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3.5 sm:px-5">
+          <IconTile name="pin" className="h-11 w-11" />
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold text-[color:var(--mu)]">{t('directionsTo')}</p>
-            <h2 className="line-clamp-1 text-base font-extrabold">{name}</h2>
+            <h2 className="line-clamp-1 text-base font-bold">{name}</h2>
             <p className="line-clamp-1 text-xs text-[color:var(--mu)]">{address || t('noAddress')}</p>
           </div>
-          <button type="button" onClick={close} aria-label={t('close')} className={`${BTN_SECONDARY} h-9 w-9 flex-shrink-0`}>
+          <button type="button" onClick={close} aria-label={t('close')} className={`${BTN_ICON} h-9 w-9 flex-shrink-0 !rounded-none`}>
             <FiX aria-hidden="true" className="h-4 w-4" />
           </button>
         </header>
 
-        <div data-lenis-prevent className="sh-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-          <Suspense fallback={<div className={`${SK} w-full`} style={{ aspectRatio: isMobile ? '1 / 1' : '1 / 0.62' }} />}>
+        <div data-lenis-prevent className="sp-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+          <Suspense fallback={<Sk className="w-full !rounded-none" />}>
             <DeliveryMap
               items={items} selectedId={origin ? shop.id : null} onSelect={noop} aspect={isMobile ? 1 : 0.62}
               startLabel={t('yourLocation')} endLabel={name}
-              className="!rounded-2xl !border-[3px] !border-[color:var(--ln)]"
+              className="!rounded-none !border !border-[color:var(--ln)]"
             />
           </Suspense>
 
@@ -1641,12 +1318,12 @@ const DirectionsModal = memo(({ shop, onClose, t }) => {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               {status === 'denied' && (
-                <button type="button" onClick={locate} className={`${BTN_SECONDARY} min-h-10 px-4 text-xs`}>
+                <button type="button" onClick={locate} className={`${BTN_SECONDARY} min-h-10 !rounded-none !px-4 !py-2 text-xs`}>
                   <FiRefreshCw className="h-4 w-4" aria-hidden="true" />{t('retryLocation')}
                 </button>
               )}
               {mapsHref && (
-                <a href={mapsHref} target="_blank" rel="noopener noreferrer nofollow" className={`${BTN_PRIMARY} min-h-10 px-4 text-xs`}>
+                <a href={mapsHref} target="_blank" rel="noopener noreferrer nofollow" className={`${BTN_PRIMARY} min-h-10 !rounded-none !px-4 !py-2 text-xs`}>
                   <FiExternalLink className="h-4 w-4" aria-hidden="true" />{t('openInMaps')}
                 </a>
               )}
@@ -1658,65 +1335,69 @@ const DirectionsModal = memo(({ shop, onClose, t }) => {
   );
 });
 
-const ShopDetailsModal = memo(({ shop, onClose, onOpen, onDirections, t, language }) => {
+const DetailsModal = memo(({ shop, onClose, onOpen, onDirections, t, language }) => {
   const [leaving, close] = useLeave(onClose);
   const role = getShopRole(shop);
   const caps = capabilitiesFor(role);
   const address = addressLine(shop);
   const hasRating = shop.rating > 0;
   const [, logo, onLogoError, onLogoLoad] = useShopLogo(shop, true);
-  const tel = telHref(shop.phone);
+  const tel = phoneHref(shop.phone);
   useModalLock(true, close);
   useLenisPause();
 
   return (
     <div className="fixed inset-0 z-[1100] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={shop.name || t('unnamedShop')}>
-      <div className={`${leaving ? 'sh-fade-out' : 'sh-fade'} absolute inset-0 bg-[color:var(--scrim)]`} onClick={close} aria-hidden="true" />
-      <div className={`${CARD} ${leaving ? 'sh-modal-out' : 'sh-modal'} relative flex max-h-[92vh] w-full flex-col overflow-hidden sm:max-w-md`}>
-        <div className="relative h-44 w-full flex-shrink-0 overflow-hidden border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf)] sm:h-52">
+      <div className={`${leaving ? 'sp-fade-out' : 'sp-fade'} sp-layer absolute inset-0 bg-[color:var(--scrim)]`} onClick={close} aria-hidden="true" />
+      <div className={`${CARD} sp-solid ${leaving ? 'sp-modal-out' : 'sp-modal'} relative flex max-h-[92vh] w-full flex-col overflow-hidden sm:max-w-md`}>
+        <div className="relative h-44 w-full flex-shrink-0 overflow-hidden border-b border-solid border-[color:var(--ln)] bg-white sm:h-52">
           <ShopImage src={logo} name={shop.name} role={role} eager onError={onLogoError} onLoad={onLogoLoad} />
           <div className="absolute end-3 top-3 z-10 flex items-center gap-2">
-            <button type="button" onClick={() => onDirections(shop)} aria-label={t('getDirections')} title={t('getDirections')} className={`${BTN_SECONDARY} h-9 w-9`}>
+            <button type="button" onClick={() => onDirections(shop)} aria-label={t('getDirections')} title={t('getDirections')} className={`${BTN_ICON} h-9 w-9 !rounded-none`}>
               <FiNavigation aria-hidden="true" className="h-4 w-4" />
             </button>
-            <button type="button" onClick={close} aria-label={t('close')} className={`${BTN_SECONDARY} h-9 w-9`}>
+            <button type="button" onClick={close} aria-label={t('close')} className={`${BTN_ICON} h-9 w-9 !rounded-none`}>
               <FiX aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div data-lenis-prevent className="sh-scroll min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+        <div data-lenis-prevent className="sp-scroll min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
           <div>
-            <h2 className="flex items-center gap-2 text-lg font-extrabold leading-snug">
-              <span className="line-clamp-2 min-w-0">{shop.name || t('unnamedShop')}</span>
-              {shop.verified && <VerifiedMark t={t} />}
-            </h2>
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold">
-              <span className="text-[color:var(--acc)]">{serviceLabel(role, t)}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-bold ${CHIP}`}>{serviceLabel(role, t)}</span>
               {hasRating && (
-                <span className="inline-flex items-center gap-1">
-                  <RiStarFill className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" /><span dir="ltr" className="tabular-nums">{shop.rating.toFixed(1)}</span>
+                <span className="inline-flex items-center gap-1 text-xs font-bold">
+                  <Illo name="star" className="h-6 w-6" /><span dir="ltr" className="tabular-nums">{shop.rating.toFixed(1)}</span>
                 </span>
               )}
-            </p>
-            <div className="mt-3"><ShopStats shop={shop} t={t} /></div>
+            </div>
+            <h2 className="mt-2 flex items-center gap-2 text-lg font-bold leading-snug">
+              <span className="line-clamp-2 min-w-0">{shop.name || t('unnamedShop')}</span>
+              {shop.verified && (
+                <span className="inline-flex flex-shrink-0 text-[color:var(--acc)]">
+                  <RiVerifiedBadgeLine aria-hidden="true" className="h-4 w-4" /><span className="sr-only">{t('verified')}</span>
+                </span>
+              )}
+            </h2>
+            <div className="mt-3"><CountStats shop={shop} t={t} /></div>
           </div>
 
-          <ShopActivity shop={shop} t={t} language={language} />
+          <section aria-label={t('shopActivity')}><ModalActivity shop={shop} t={t} language={language} /></section>
 
           <section>
-            <h3 className="mb-2 text-sm font-extrabold">{t('about')}</h3>
+            <SectionTitle art="store">{t('about')}</SectionTitle>
             <p className="text-sm leading-relaxed text-[color:var(--mu)]">{shop.description || t('noDescription')}</p>
           </section>
 
           <section>
-            <h3 className="mb-3 text-sm font-extrabold">{t('whatShopCanDo')}</h3>
+            <SectionTitle art="shield">{t('whatShopCanDo')}</SectionTitle>
             <ul className="grid gap-3">
-              {caps.map(({ icon: Icon, titleKey, textKey }) => (
+              {caps.map(({ art, titleKey, textKey }) => (
                 <li key={titleKey} className="flex items-start gap-3">
-                  <IconTile Icon={Icon} className="h-10 w-10" iconClassName="h-4 w-4" />
+                  <IconTile name={art} className="h-10 w-10" />
                   <div className="min-w-0">
-                    <p className="text-sm font-extrabold">{t(titleKey)}</p>
+                    <p className="text-sm font-bold">{t(titleKey)}</p>
                     <p className="text-xs text-[color:var(--mu)]">{t(textKey)}</p>
                   </div>
                 </li>
@@ -1725,19 +1406,19 @@ const ShopDetailsModal = memo(({ shop, onClose, onOpen, onDirections, t, languag
           </section>
 
           <section className="grid gap-2.5">
-            {shop.shopType && <InfoRow Icon={FiShoppingBag}>{shop.shopType}</InfoRow>}
-            <InfoRow Icon={FiMapPin}>{address || t('noAddress')}</InfoRow>
+            {shop.shopType && <InfoRow art="tag">{shop.shopType}</InfoRow>}
+            <InfoRow art="pin">{address || t('noAddress')}</InfoRow>
             {tel && (
-              <InfoRow Icon={FiPhone}>
+              <InfoRow art="phone">
                 <a href={tel} dir="ltr" className={TEXT_LINK}>{shop.phone}</a>
               </InfoRow>
             )}
           </section>
         </div>
 
-        <footer className="grid flex-shrink-0 grid-cols-2 gap-3 border-t-[3px] border-[color:var(--ln)] px-4 py-3.5 sm:px-5">
-          <button type="button" onClick={close} className={`${BTN_SECONDARY} min-h-11 px-4 text-xs`}>{t('close')}</button>
-          <button type="button" onClick={() => onOpen(shop.id)} className={`${BTN_PRIMARY} min-h-11 px-4 text-xs`}>
+        <footer className="grid flex-shrink-0 grid-cols-2 gap-3 border-t border-solid border-[color:var(--ln)] px-4 py-3.5 sm:px-5">
+          <button type="button" onClick={close} className={`${BTN_SECONDARY} min-h-11 !rounded-none px-4 text-xs`}>{t('close')}</button>
+          <button type="button" onClick={() => onOpen(shop.id)} className={`${BTN_PRIMARY} min-h-11 !rounded-none px-4 text-xs`}>
             <RiStoreLine className="h-4 w-4" aria-hidden="true" />{t('visitShop')}
           </button>
         </footer>
@@ -1746,18 +1427,32 @@ const ShopDetailsModal = memo(({ shop, onClose, onOpen, onDirections, t, languag
   );
 });
 
+const ShopCell = memo(({ shop, saved, actions, t, language, eager }) => {
+  const a = useShopActivity(shop);
+  return (
+    <ShopCard
+      shop={shop} isSaved={saved} actions={actions} t={t} language={language} eager={eager}
+      orders={a.orders} repairs={a.repairs} statsLoading={a.loading}
+    />
+  );
+});
+
 const ShopsContent = memo(({ darkMode }) => {
   const language = useAppLanguage();
+  const dir = languageDirection(language);
+  const isRTL = dir === 'rtl';
   const t = useCallback((k, params) => tr(language, k, params), [language]);
+  const num = useMemo(() => getNumber(language), [language]);
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
+  const showTop = useBackToTop();
   const [isPending, startTransition] = useTransition();
   useScrollTopOnEnter();
   useLenis();
 
   const [saved, toggleSaved] = useSavedShops();
-  const [searchTerm, setSearchTerm] = useState('');
-  const deferredSearch = useDeferredValue(searchTerm);
+  const [query, setQuery] = useState('');
+  const debounced = useDebounced(query, SEARCH_DEBOUNCE);
   const [page, setPage] = useState(1);
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [selectedShopTypes, setSelectedShopTypes] = useState([]);
@@ -1772,12 +1467,28 @@ const ShopsContent = memo(({ darkMode }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [detailsShop, setDetailsShop] = useState(null);
   const [directionsShop, setDirectionsShop] = useState(null);
+
+  const rootRef = useRef(null);
+  const listRef = useRef(null);
+  const gridRef = useRef(null);
+  const lowerRef = useRef(null);
   const barRef = useRef(null);
-  const showTop = useBackToTop();
+  const chipsRef = useRef(null);
+  const navOffset = useNavOffset(rootRef);
 
   useScrollProgress(barRef);
+  useEffect(() => { if (language === 'ar') ensureCairo(); }, [language]);
   useEffect(() => { document.title = `${t('pageTitle')} | Tech-Restore`; }, [t]);
   useEffect(() => { if (isDesktop) setDrawerOpen(false); }, [isDesktop]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.from('[data-hero]', { opacity: 0, y: 12, duration: DS.dur, ease: DS.ease, stagger: 0.06, clearProps: 'opacity,transform' });
+    }, root);
+    return () => ctx.revert();
+  }, []);
 
   const { data: shops = EMPTY_LIST, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['shopsList'],
@@ -1794,49 +1505,54 @@ const ShopsContent = memo(({ darkMode }) => {
       return out;
     },
     staleTime: 5 * 60 * 1000,
+    retry: shouldRetry,
+    refetchOnWindowFocus: false,
   });
 
-  const { shopTypes, cities, countsByType, roleCounts, topRated, roleGroups, searchIndex, verifiedCount } = useMemo(() => {
+  const { shopTypes, cities, countsByType, roleCounts, lowerGroups, searchIndex } = useMemo(() => {
     const types = new Set();
     const citySet = new Set();
     const counts = Object.create(null);
     const index = new Map();
-    let rep = 0; let sell = 0; let both = 0; let verified = 0;
+    let rep = 0; let sell = 0; let both = 0; let ver = 0;
     const byRole = { REPAIRER: [], SELLER: [] };
     for (const s of shops) {
       if (s.shopType) { types.add(s.shopType); counts[s.shopType] = (counts[s.shopType] || 0) + 1; }
       if (s.shopAddress?.city) citySet.add(s.shopAddress.city);
-      if (s.verified) verified++;
       const r = getShopRole(s);
       if (r !== 'SELLER') rep++;
       if (r !== 'REPAIRER') sell++;
       if (r === 'BOTH') both++;
+      if (s.verified) ver++;
       if (r === 'REPAIRER' || r === 'SELLER') byRole[r].push(s);
-      index.set(s.id, `${s.name || ''} ${s.shopType || ''} ${s.shopAddress?.city || ''} ${s.shopAddress?.street || ''} ${s.description || ''} ${s.phone || ''}`.toLowerCase());
+      index.set(s.id, fold(`${s.name || ''} ${s.shopType || ''} ${s.shopAddress?.city || ''} ${s.shopAddress?.street || ''} ${s.description || ''} ${s.phone || ''}`));
     }
-    const groups = ROLE_SECTIONS.map((sec) => {
-      const list = [...byRole[sec.role]].sort((a, b) => (b.rating || 0) - (a.rating || 0));
-      return { ...sec, count: list.length, top: list.slice(0, CAROUSEL_LIMIT) };
-    }).filter((g) => g.count);
+    const top = shops.filter((s) => s.rating > 0).sort((a, b) => b.rating - a.rating).slice(0, LOWER_LIMIT);
+    const groups = [];
+    if (top.length) groups.push({ key: 'top', art: 'star', title: 'customerFavorites', sub: 'topRatedSubtitle', list: top, role: null });
+    for (const sec of ROLE_SECTIONS) {
+      const list = [...byRole[sec.role]].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, LOWER_LIMIT);
+      if (list.length) groups.push({ key: sec.role, art: sec.art, title: sec.title, sub: sec.sub, list, role: sec.role });
+    }
     return {
       shopTypes: [...types].sort(),
       cities: [...citySet].sort(),
       countsByType: counts,
-      roleCounts: { ALL: shops.length, REPAIRER: rep, SELLER: sell, BOTH: both },
-      topRated: shops.filter((s) => s.rating > 0).sort((a, b) => b.rating - a.rating).slice(0, CAROUSEL_LIMIT),
-      roleGroups: groups,
+      roleCounts: { ALL: shops.length, REPAIRER: rep, SELLER: sell, BOTH: both, VERIFIED: ver },
+      lowerGroups: groups,
       searchIndex: index,
-      verifiedCount: verified,
     };
   }, [shops]);
 
-  const categoryTypes = useMemo(
-    () => [...shopTypes].sort((a, b) => (countsByType[b] || 0) - (countsByType[a] || 0)).slice(0, CATEGORY_LIMIT),
+  const chipTypes = useMemo(
+    () => [...shopTypes].sort((a, b) => (countsByType[b] || 0) - (countsByType[a] || 0)).slice(0, TYPE_CHIPS),
     [shopTypes, countsByType],
   );
 
+  const term = useMemo(() => fold(debounced).trim(), [debounced]);
+  const isStale = query !== debounced;
+
   const filteredShops = useMemo(() => {
-    const term = deferredSearch.trim().toLowerCase();
     const list = shops.filter((s) => {
       const role = getShopRole(s);
       if (roleFilter !== 'ALL' && role !== roleFilter && role !== 'BOTH') return false;
@@ -1855,267 +1571,290 @@ const ShopsContent = memo(({ darkMode }) => {
     else if (sortBy === 'verifiedFirst') list.sort((a, b) => (b.verified ? 1 : 0) - (a.verified ? 1 : 0) || (b.rating || 0) - (a.rating || 0));
     else if (sortBy === 'nameAZ') list.sort((a, b) => (a.name || '').localeCompare(b.name || '', language));
     return list;
-  }, [shops, searchIndex, saved, deferredSearch, roleFilter, selectedShopTypes, selectedCities, minRating, showVerifiedOnly, savedOnly, ratedOnly, hasPhoneOnly, hasAddressOnly, sortBy, language]);
+  }, [shops, searchIndex, saved, term, roleFilter, selectedShopTypes, selectedCities, minRating, showVerifiedOnly, savedOnly, ratedOnly, hasPhoneOnly, hasAddressOnly, sortBy, language]);
 
   useEffect(() => {
     setPage(1);
-  }, [deferredSearch, roleFilter, selectedShopTypes, selectedCities, minRating, showVerifiedOnly, savedOnly, ratedOnly, hasPhoneOnly, hasAddressOnly, sortBy]);
+  }, [term, roleFilter, selectedShopTypes, selectedCities, minRating, showVerifiedOnly, savedOnly, ratedOnly, hasPhoneOnly, hasAddressOnly, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredShops.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const visibleShops = useMemo(
-    () => filteredShops.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
-    [filteredShops, currentPage],
-  );
-  const rangeFrom = filteredShops.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
-  const rangeTo = Math.min(currentPage * PAGE_SIZE, filteredShops.length);
+  const safePage = Math.min(page, totalPages);
+  const paged = useMemo(() => filteredShops.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE), [filteredShops, safePage]);
+  const pageKey = useMemo(() => `${safePage}:${paged.map((s) => s.id).join(',')}`, [safePage, paged]);
 
-  const gridRef = useStagger(`${currentPage}:${filteredShops.length}:${visibleShops[0]?.id ?? ''}:${visibleShops[visibleShops.length - 1]?.id ?? ''}:${isLoading}`);
-  const resultsRef = useRef(null);
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo('[data-card]', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.04, clearProps: 'opacity,transform' });
+    }, grid);
+    return () => ctx.revert();
+  }, [pageKey]);
+
+  const lowerKey = lowerGroups.map((g) => `${g.key}:${g.list.length}`).join('|');
+
+  useEffect(() => {
+    const el = lowerRef.current;
+    if (!el || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      const targets = gsap.utils.toArray('[data-reveal]');
+      if (!targets.length) return;
+      gsap.set(targets, { opacity: 0, y: 14 });
+      ScrollTrigger.batch(targets, {
+        start: 'top 94%',
+        once: true,
+        onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.06, overwrite: true, clearProps: 'opacity,transform' }),
+      });
+    }, el);
+    return () => ctx.revert();
+  }, [lowerKey]);
 
   useEffect(() => {
     if (isLoading) return undefined;
     const id = requestAnimationFrame(() => ScrollTrigger.refresh());
     return () => cancelAnimationFrame(id);
-  }, [isLoading, shops.length, currentPage, filteredShops.length]);
+  }, [isLoading, shops.length, lowerKey]);
 
-  const scrollToGrid = useCallback(() => {
-    requestAnimationFrame(() => requestAnimationFrame(() => scrollToEl(resultsRef.current)));
+  const activeCount = (query ? 1 : 0) + (roleFilter !== 'ALL' ? 1 : 0) + selectedShopTypes.length + selectedCities.length
+    + (minRating > 0 ? 1 : 0) + (showVerifiedOnly ? 1 : 0) + (savedOnly ? 1 : 0) + (ratedOnly ? 1 : 0) + (hasPhoneOnly ? 1 : 0) + (hasAddressOnly ? 1 : 0);
+  const hasFilters = activeCount > 0;
+  const hasShops = shops.length > 0;
+  const showTools = !isLoading && !isError && hasShops;
+  const showSidebar = isDesktop && (isLoading || (!isError && hasShops));
+  const showFilterButton = !isDesktop && showTools;
+
+  const chipKey = `${chipTypes.length}:${showFilterButton}:${selectedShopTypes.length}`;
+  const edges = useScrollEdges(chipsRef, chipKey);
+
+  const nudgeChips = useCallback((sign) => {
+    const el = chipsRef.current;
+    if (!el) return;
+    const flip = isRTL ? -1 : 1;
+    el.scrollBy({ left: sign * flip * Math.max(200, el.clientWidth * 0.6), behavior: prefersReduced() ? 'auto' : 'smooth' });
+  }, [isRTL]);
+  const nudgeNext = useCallback(() => nudgeChips(1), [nudgeChips]);
+  const nudgePrev = useCallback(() => nudgeChips(-1), [nudgeChips]);
+
+  const changePage = useCallback((p) => {
+    startTransition(() => setPage(Math.min(Math.max(1, Math.floor(Number(p)) || 1), totalPages)));
+    scrollToEl(listRef.current);
+  }, [totalPages]);
+  const onSearchChange = useCallback((e) => setQuery(sanitizeQuery(e.target.value)), []);
+  const clearSearch = useCallback(() => setQuery(''), []);
+  const toggleShopType = useCallback((ty) => setSelectedShopTypes((p) => (p.includes(ty) ? p.filter((x) => x !== ty) : [...p, ty])), []);
+  const toggleCity = useCallback((c) => setSelectedCities((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])), []);
+  const clearTypes = useCallback(() => setSelectedShopTypes([]), []);
+  const clearCities = useCallback(() => setSelectedCities([]), []);
+  const toggleVerified = useCallback(() => setShowVerifiedOnly((v) => !v), []);
+  const toggleSavedOnly = useCallback(() => setSavedOnly((v) => !v), []);
+  const toggleRated = useCallback(() => setRatedOnly((v) => !v), []);
+  const togglePhone = useCallback(() => setHasPhoneOnly((v) => !v), []);
+  const toggleAddress = useCallback(() => setHasAddressOnly((v) => !v), []);
+  const clearAvailability = useCallback(() => { setShowVerifiedOnly(false); setSavedOnly(false); }, []);
+  const clearFilters = useCallback(() => {
+    setQuery(''); setRoleFilter('ALL'); setSelectedShopTypes([]); setSelectedCities([]); setMinRating(0);
+    setShowVerifiedOnly(false); setSavedOnly(false); setRatedOnly(false); setHasPhoneOnly(false); setHasAddressOnly(false);
+    setSortBy('relevance'); setPage(1);
   }, []);
-  const goToPage = useCallback((p) => {
-    const next = Math.min(totalPages, Math.max(1, Math.floor(Number(p)) || 1));
-    startTransition(() => setPage(next));
-    scrollToGrid();
-  }, [totalPages, scrollToGrid]);
-  const scrollToTop = useCallback(() => {
-    if (lenisInstance) {
-      lenisInstance.scrollTo(0, { duration: 1.2 });
-      return;
-    }
-    window.scrollTo({ top: 0, behavior: prefersReduced() ? 'auto' : 'smooth' });
-  }, []);
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const openShop = useCallback((id) => {
     const safe = safeId(id);
     if (safe) navigate(`/shops/${encodeURIComponent(safe)}`);
   }, [navigate]);
-  const toggleShopType = useCallback((ty) => setSelectedShopTypes((p) => (p.includes(ty) ? p.filter((x) => x !== ty) : [...p, ty])), []);
-  const toggleCity = useCallback((c) => setSelectedCities((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])), []);
-  const clearTypes = useCallback(() => setSelectedShopTypes([]), []);
-  const clearFilters = useCallback(() => {
-    setSearchTerm(''); setRoleFilter('ALL'); setSelectedShopTypes([]); setSelectedCities([]); setMinRating(0);
-    setShowVerifiedOnly(false); setSavedOnly(false); setRatedOnly(false); setHasPhoneOnly(false); setHasAddressOnly(false);
-    setSortBy('relevance'); setPage(1);
-  }, []);
-  const onSearch = useCallback((e) => setSearchTerm(stripControl(e.target.value).slice(0, QUERY_MAX)), []);
-  const clearSearch = useCallback(() => setSearchTerm(''), []);
   const openDetails = useCallback((shop) => setDetailsShop(shop), []);
   const closeDetails = useCallback(() => setDetailsShop(null), []);
   const openDirections = useCallback((shop) => setDirectionsShop(shop), []);
   const closeDirections = useCallback(() => setDirectionsShop(null), []);
   const openFromModal = useCallback((id) => { setDetailsShop(null); openShop(id); }, [openShop]);
   const directionsFromModal = useCallback((shop) => { setDetailsShop(null); setDirectionsShop(shop); }, []);
-  const openDrawer = useCallback(() => setDrawerOpen(true), []);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
-  const viewAllRole = useCallback((role) => {
-    setRoleFilter(role); setSelectedShopTypes([]); setSelectedCities([]);
-    scrollToGrid();
-  }, [scrollToGrid]);
-  const viewAllTop = useCallback(() => {
-    setMinRating(4); setSortBy('ratingHighToLow');
-    scrollToGrid();
-  }, [scrollToGrid]);
-
   const actions = useMemo(() => ({
     onDetails: openDetails, onOpen: openShop, onDirections: openDirections, onSave: toggleSaved,
   }), [openDetails, openShop, openDirections, toggleSaved]);
 
-  const activeFiltersCount = (searchTerm ? 1 : 0) + (roleFilter !== 'ALL' ? 1 : 0) + selectedShopTypes.length + selectedCities.length
-    + (minRating > 0 ? 1 : 0) + (showVerifiedOnly ? 1 : 0) + (savedOnly ? 1 : 0) + (ratedOnly ? 1 : 0) + (hasPhoneOnly ? 1 : 0) + (hasAddressOnly ? 1 : 0);
-  const browsing = activeFiltersCount === 0 && sortBy === 'relevance' && currentPage === 1;
-
   const sortOptions = useMemo(() => [
-    ['relevance', t('sortRelevance')],
-    ['ratingHighToLow', t('sortRating')],
-    ['verifiedFirst', t('sortVerified')],
-    ['nameAZ', t('sortName')],
+    { value: 'relevance', label: t('sortRelevance') },
+    { value: 'ratingHighToLow', label: t('sortRating') },
+    { value: 'verifiedFirst', label: t('sortVerified') },
+    { value: 'nameAZ', label: t('sortName') },
   ], [t]);
 
-  const hasShops = shops.length > 0;
-  const showToolbar = !isDesktop && !isLoading && !isError && hasShops;
-  const showSidebar = isDesktop && (isLoading || (!isError && hasShops));
-  const panelOn = (isDesktop && showSidebar && !isLoading) || drawerOpen;
+  const panelProps = {
+    t, shopTypes, countsByType, selectedShopTypes, toggleShopType, clearTypes, cities, selectedCities, toggleCity, clearCities,
+    roleFilter, setRoleFilter, roleCounts, minRating, setMinRating, showVerifiedOnly, toggleVerified,
+    savedOnly, toggleSavedOnly, ratedOnly, toggleRated, hasPhoneOnly, togglePhone, hasAddressOnly, toggleAddress, clearAvailability,
+  };
 
-  const panel = useMemo(() => (panelOn ? (
-    <FilterPanel
-      t={t} shopTypes={shopTypes} countsByType={countsByType} selectedShopTypes={selectedShopTypes} toggleShopType={toggleShopType}
-      cities={cities} selectedCities={selectedCities} toggleCity={toggleCity}
-      roleFilter={roleFilter} setRoleFilter={setRoleFilter} roleCounts={roleCounts} minRating={minRating} setMinRating={setMinRating}
-      showVerifiedOnly={showVerifiedOnly} setShowVerifiedOnly={setShowVerifiedOnly} savedOnly={savedOnly} setSavedOnly={setSavedOnly}
-      ratedOnly={ratedOnly} setRatedOnly={setRatedOnly} hasPhoneOnly={hasPhoneOnly} setHasPhoneOnly={setHasPhoneOnly}
-      hasAddressOnly={hasAddressOnly} setHasAddressOnly={setHasAddressOnly}
-      showSort={isDesktop} sortBy={sortBy} setSortBy={setSortBy} sortOptions={sortOptions}
-    />
-  ) : null), [panelOn, isDesktop, t, shopTypes, countsByType, selectedShopTypes, toggleShopType, cities, selectedCities, toggleCity,
-    roleFilter, roleCounts, minRating, showVerifiedOnly, savedOnly, ratedOnly, hasPhoneOnly, hasAddressOnly, sortBy, sortOptions]);
+  const renderCard = (s, i) => (
+    <ShopCell shop={s} saved={saved.has(s.id)} actions={actions} t={t} language={language} eager={i < 4} />
+  );
 
   return (
-    <DarkCtx.Provider value={Boolean(darkMode)}>
-      <div dir={languageDirection(language)} lang={language} className={`sh min-h-screen [overflow-x:clip] ${darkMode ? 'sh-dark' : 'sh-light'}`}>
-        <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[1200] h-1">
-          <div ref={barRef} className="h-full origin-left bg-[#39ff88] rtl:origin-right" style={{ transform: 'scaleX(0)' }} />
-        </div>
+    <div
+      ref={rootRef} dir={dir} lang={language}
+      className={`sp ${darkMode ? 'sp-dark' : ''} min-h-screen [overflow-x:clip]`}
+    >
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[1200] h-1">
+        <div ref={barRef} className="h-full origin-left bg-[#39ff88] rtl:origin-right" style={{ transform: 'scaleX(0)' }} />
+      </div>
 
-        <main className="mx-auto max-w-[88rem] px-4 pb-16 pt-36 sm:px-6 md:pt-32 lg:px-8" aria-busy={isLoading || isPending}>
-          <header className="mb-8">
-            <Crumbs t={t} />
-            <h1 className="mt-5 min-w-0 text-2xl font-extrabold leading-tight tracking-tight rtl:tracking-normal sm:text-3xl">{t('pageTitle')}</h1>
-          </header>
-
-          <div className={`grid items-start gap-8 ${showSidebar ? 'lg:grid-cols-[18rem_minmax(0,1fr)] xl:gap-10' : ''}`}>
-            {showSidebar && (
-              <aside className="self-start lg:sticky lg:top-28" aria-label={t('filters')}>
-                {isLoading ? <FilterSkeleton /> : (
-                  <section data-lenis-prevent className={`sh-scroll sh-in max-h-[calc(100vh-8rem)] overflow-y-auto ${CARD}`}>
-                    <div className="flex items-center justify-between gap-2 border-b-[3px] border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-3">
-                      <h2 className="flex items-center gap-2 text-base font-extrabold">
-                        <FiSliders aria-hidden="true" className="h-4 w-4 text-[color:var(--acc)]" />{t('filters')}
-                      </h2>
-                      {activeFiltersCount > 0 && (
-                        <button type="button" onClick={clearFilters} className={`${TEXT_LINK} text-xs font-extrabold text-[color:var(--acc)]`}>{t('resetAll')}</button>
-                      )}
-                    </div>
-                    <div className="space-y-3 border-b-2 border-[color:var(--bd)] p-4">
-                      <StatChips total={shops.length} verified={verifiedCount} t={t} />
-                      <SearchField value={searchTerm} onChange={onSearch} onClear={clearSearch} placeholder={t('search')} ariaLabel={t('searchAria')} clearLabel={t('clearSearch')} />
-                    </div>
-                    <div className="p-4">{panel}</div>
-                  </section>
-                )}
-              </aside>
-            )}
-
-            <section className="min-w-0 scroll-mt-28" aria-label={t('allShopsTitle')}>
-              {!isDesktop && isLoading && <ToolbarSkeleton />}
-
-              {showToolbar && (
-                <div className={`sh-in mb-5 space-y-3 p-3 sm:p-4 ${CARD}`}>
-                  <StatChips total={shops.length} verified={verifiedCount} t={t} />
-                  <SearchField value={searchTerm} onChange={onSearch} onClear={clearSearch} placeholder={t('search')} ariaLabel={t('searchAria')} clearLabel={t('clearSearch')} />
-                  <div className="flex flex-wrap items-center gap-3">
-                    <SortDropdown className="min-w-0 flex-1 basis-40" value={sortBy} onChange={setSortBy} options={sortOptions} label={t('sortBy')} />
-                    <button type="button" onClick={openDrawer} aria-haspopup="dialog" className={`${BTN_SECONDARY} h-11 flex-shrink-0 px-4 text-xs`}>
-                      <FiSliders aria-hidden="true" className="h-4 w-4" />{t('filters')}
-                      {activeFiltersCount > 0 && (
-                        <span dir="ltr" className={`sh-pop inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-md px-1 text-[11px] font-extrabold tabular-nums ${CHIP}`}>{activeFiltersCount}</span>
-                      )}
-                    </button>
-                  </div>
-                  <div className="sh-noscroll -mx-1 flex items-center gap-3 overflow-x-auto px-1 py-1">
-                    <Chip active={roleFilter === 'REPAIRER'} onClick={() => setRoleFilter(roleFilter === 'REPAIRER' ? 'ALL' : 'REPAIRER')} icon={FiTool}>{t('repairServices')}</Chip>
-                    <Chip active={roleFilter === 'SELLER'} onClick={() => setRoleFilter(roleFilter === 'SELLER' ? 'ALL' : 'SELLER')} icon={FiShoppingBag}>{t('sellTradeIn')}</Chip>
-                    <Chip active={roleFilter === 'BOTH'} onClick={() => setRoleFilter(roleFilter === 'BOTH' ? 'ALL' : 'BOTH')} icon={FiRefreshCw}>{t('repairAndSell')}</Chip>
-                    <Chip active={minRating >= 4} onClick={() => setMinRating(minRating >= 4 ? 0 : 4)} icon={RiStarFill}>4+ {t('stars')}</Chip>
-                    <Chip active={showVerifiedOnly} onClick={() => setShowVerifiedOnly((v) => !v)} icon={RiVerifiedBadgeLine}>{t('verified')}</Chip>
-                    <Chip active={savedOnly} onClick={() => setSavedOnly((v) => !v)} icon={FiHeart}>{t('savedOnly')}</Chip>
-                  </div>
+      <main
+        style={{ paddingTop: navOffset || undefined }}
+        className="mx-auto max-w-[1680px] px-4 pb-28 sm:px-6 md:pb-16 lg:px-10"
+        aria-busy={isLoading || isPending}
+      >
+        <div data-hero className={`grid gap-x-8 gap-y-4 pt-4 sm:pt-6 ${showSidebar ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
+          {showSidebar && (
+            <aside className="self-start lg:sticky lg:ps-2" style={{ top: navOffset + 16 }} aria-label={t('filters')}>
+              {isLoading ? <FilterSkeleton /> : (
+                <div data-lenis-prevent className={`sp-scroll max-h-[calc(100vh-8rem)] overflow-y-auto rounded-xl bg-[color:var(--sf)] p-4`}>
+                  <FilterPanel {...panelProps} />
                 </div>
               )}
+            </aside>
+          )}
 
-              <div className={`transition-opacity duration-200 motion-reduce:transition-none ${isPending ? 'opacity-60' : ''}`}>
-                {isLoading ? (
-                  <PageSkeleton label={t('loading')} />
-                ) : isError ? (
-                  <StateBox label={t('loadErrorTitle')} hint={t('loadErrorText')} onAction={refetch} actionLabel={t('tryAgain')} fetching={isFetching} />
-                ) : !hasShops ? (
-                  <EmptyShops t={t} onRetry={refetch} fetching={isFetching} />
-                ) : (
-                  <>
-                    {browsing && categoryTypes.length > 0 && (
-                      <CategoryRail
-                        types={categoryTypes} countsByType={countsByType} selected={selectedShopTypes} onToggle={toggleShopType} onAll={clearTypes}
-                        allLabel={t('allShops')} total={shops.length} ariaLabel={t('shopType')}
-                      />
+          <section ref={listRef} className="min-w-0 scroll-mt-6" aria-label={t('allShopsTitle')}>
+            {isLoading && <ToolbarSkeleton />}
+
+            {showTools && (
+              <div className="mb-5 space-y-4 border-b border-solid border-[color:var(--ln)] pb-5">
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                  <p role="status" className="flex min-w-0 items-center gap-3 text-base font-medium leading-7 sm:text-xl">
+                    <Illo name="store" className="h-10 w-10 flex-none" />
+                    <span className="min-w-0">
+                      <span dir="ltr" className="font-bold tabular-nums">{num(filteredShops.length)}</span>
+                      {' '}{t('shopsFound')}
+                    </span>
+                  </p>
+                  {hasFilters && (
+                    <button type="button" onClick={clearFilters} className={`${TEXT_LINK} flex-none cursor-pointer whitespace-nowrap px-2 text-sm font-bold text-[color:var(--good)] underline decoration-2 underline-offset-4`}>{t('clearAll')}</button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+                  <div role="search" className={`relative flex h-11 min-w-0 flex-1 basis-full items-center gap-2 px-4 focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)] sm:basis-0 ${FIELD}`}>
+                    <FiSearch aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" />
+                    <input
+                      type="search" value={query} onChange={onSearchChange} placeholder={t('search')} aria-label={t('searchAria')}
+                      maxLength={QUERY_MAX} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" inputMode="search"
+                      className="min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-[color:var(--mu)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+                    />
+                    {query && (
+                      <button type="button" onClick={clearSearch} aria-label={t('clearSearch')} className={`flex h-6 w-6 flex-none cursor-pointer items-center justify-center rounded-full ${FOCUS}`}>
+                        <FiX aria-hidden="true" className="h-4 w-4" />
+                      </button>
                     )}
+                  </div>
+                  <Dropdown
+                    value={sortBy} onChange={setSortBy} options={sortOptions} label={t('sortBy')}
+                    icon={<FiList aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--mu)]" />}
+                    className="min-w-0 flex-1 sm:w-64 sm:flex-none"
+                  />
+                </div>
 
-                    {browsing && topRated.length > 0 && (
-                      <Carousel
-                        title={t('customerFavorites')} subtitle={t('topRatedSubtitle')} onViewAll={viewAllTop} viewAllLabel={t('viewAll')}
-                        shops={topRated} saved={saved} actions={actions} t={t}
-                      />
+                {!isDesktop && (
+                  <div className="flex items-center gap-2">
+                    {edges.prev && (
+                      <button type="button" onClick={nudgePrev} aria-label={t('scrollPrev')} className={`${BTN_ICON} h-9 w-9 flex-none !rounded-full`}>
+                        <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+                      </button>
                     )}
-
-                    {browsing && roleGroups.map((g) => (
-                      <Carousel
-                        key={g.role} title={t(g.title)} subtitle={t(g.sub)} count={g.count} onViewAll={() => viewAllRole(g.role)} viewAllLabel={t('viewAll')}
-                        shops={g.top} saved={saved} actions={actions} t={t}
-                      />
-                    ))}
-
-                    <section aria-label={t('allShopsTitle')} className="pt-2">
-                      <div id="shop-results" ref={resultsRef} className="mb-5 flex scroll-mt-28 flex-wrap items-end justify-between gap-3">
-                        <div className="min-w-0">
-                          <h2 className="text-xl font-extrabold tracking-tight rtl:tracking-normal sm:text-2xl">{t('allShopsTitle')}</h2>
-                          <p role="status" className="mt-1.5 text-sm font-medium text-[color:var(--mu)]">
-                            <b dir="ltr" className="font-extrabold tabular-nums text-[color:var(--tx)]">{filteredShops.length}</b> {t('shopsFound')}
-                          </p>
-                        </div>
-                        {activeFiltersCount > 0 && (
-                          <button type="button" onClick={clearFilters} className={`${TEXT_LINK} text-sm font-extrabold text-[color:var(--acc)]`}>{t('clearAll')}</button>
-                        )}
-                      </div>
-
-                      {(selectedShopTypes.length > 0 || selectedCities.length > 0) && (
-                        <div className="mb-5 flex flex-wrap items-center gap-3">
-                          {selectedShopTypes.map((ty) => <Chip key={`ty-${ty}`} active onClick={() => toggleShopType(ty)} onRemove>{ty}</Chip>)}
-                          {selectedCities.map((c) => <Chip key={`c-${c}`} active onClick={() => toggleCity(c)} onRemove>{c}</Chip>)}
-                        </div>
+                    <div ref={chipsRef} className="sp-scroll-x flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
+                      {showFilterButton && (
+                        <Chip onClick={openDrawer} ariaHaspopup="dialog" icon={<FiSliders aria-hidden="true" className="h-4 w-4" />}>
+                          {t('filters')}
+                          {activeCount > 0 && (
+                            <span dir="ltr" className={`inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[11px] font-bold tabular-nums ${CHIP}`}>{activeCount}</span>
+                          )}
+                        </Chip>
                       )}
-
-                      {filteredShops.length === 0 ? (
-                        <StateBox label={t('noMatch')} hint={t('tryRemoveFilter')} onAction={clearFilters} actionLabel={t('clearFilters')} />
-                      ) : (
-                        <>
-                          <div ref={gridRef} className={GRID}>
-                            {visibleShops.map((s, i) => (
-                              <ShopCell key={s.id}>
-                                <ShopCard shop={s} isSaved={saved.has(s.id)} actions={actions} t={t} eager={i < 4} />
-                              </ShopCell>
-                            ))}
-                          </div>
-                          <Pagination page={currentPage} total={totalPages} from={rangeFrom} to={rangeTo} count={filteredShops.length} onChange={goToPage} t={t} />
-                        </>
-                      )}
-                    </section>
-                  </>
+                      <Chip active={roleFilter === 'REPAIRER'} onClick={() => setRoleFilter(roleFilter === 'REPAIRER' ? 'ALL' : 'REPAIRER')} icon={<FiTool aria-hidden="true" className="h-4 w-4" />}>{t('repairServices')}</Chip>
+                      <Chip active={roleFilter === 'SELLER'} onClick={() => setRoleFilter(roleFilter === 'SELLER' ? 'ALL' : 'SELLER')} icon={<FiShoppingBag aria-hidden="true" className="h-4 w-4" />}>{t('sellTradeIn')}</Chip>
+                      <Chip active={roleFilter === 'BOTH'} onClick={() => setRoleFilter(roleFilter === 'BOTH' ? 'ALL' : 'BOTH')} icon={<FiRefreshCw aria-hidden="true" className="h-4 w-4" />}>{t('repairAndSell')}</Chip>
+                      <Chip active={minRating >= 4} onClick={() => setMinRating(minRating >= 4 ? 0 : 4)} icon={<RiStarFill aria-hidden="true" className="h-4 w-4" />}>4+ {t('stars')}</Chip>
+                      <Chip active={showVerifiedOnly} onClick={toggleVerified} icon={<RiVerifiedBadgeLine aria-hidden="true" className="h-4 w-4" />}>{t('verified')}</Chip>
+                      <Chip active={savedOnly} onClick={toggleSavedOnly} icon={<FiHeart aria-hidden="true" className="h-4 w-4" />}>{t('savedOnly')}</Chip>
+                      {chipTypes.map((ty) => (
+                        <Chip key={ty} active={selectedShopTypes.includes(ty)} onClick={() => toggleShopType(ty)}>{ty}</Chip>
+                      ))}
+                    </div>
+                    {edges.next && (
+                      <button type="button" onClick={nudgeNext} aria-label={t('scrollNext')} className={`${BTN_ICON} h-9 w-9 flex-none !rounded-full`}>
+                        <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-            </section>
+            )}
+
+            <div aria-busy={isStale} className={`transition-opacity duration-200 motion-reduce:transition-none ${isPending || isStale ? 'opacity-60' : ''}`}>
+              {isLoading ? (
+                <GridSkeleton count={PAGE_SIZE} label={t('loading')} />
+              ) : isError && !hasShops ? (
+                <StateBox variant="error" label={t('loadErrorTitle')} hint={t('loadErrorText')} onRetry={refetch} fetching={isFetching} retryLabel={t('tryAgain')} />
+              ) : !hasShops ? (
+                <EmptyShops t={t} onRetry={refetch} fetching={isFetching} />
+              ) : paged.length === 0 ? (
+                <StateBox variant="search" label={t('noMatch')} hint={t('tryRemoveFilter')} onRetry={clearFilters} retryLabel={t('clearFilters')} />
+              ) : (
+                <>
+                  <ul ref={gridRef} className={`${GRID} sp-grid`}>
+                    {paged.map((s, i) => (
+                      <li key={s.id} data-card className="h-full min-w-0">{renderCard(s, i)}</li>
+                    ))}
+                  </ul>
+                  <Pager page={safePage} totalPages={totalPages} onChange={changePage} pending={isPending} t={t} />
+                </>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {isLoading && <LowerSkeleton />}
+
+        {!isLoading && !isError && lowerGroups.length > 0 && (
+          <div ref={lowerRef} className="sp-defer mt-16 space-y-16">
+            {lowerGroups.map((g) => (
+              <section key={g.key} aria-label={t(g.title)}>
+                <SectionHead art={g.art} title={t(g.title)} subtitle={t(g.sub)} />
+                <ul className={LOWER_GRID}>
+                  {g.list.map((s, i) => (
+                    <li key={s.id} data-reveal className="h-full min-w-0">{renderCard(s, i + 8)}</li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
-        </main>
-
-        {showTop && (
-          <div className="sh-pop fixed bottom-5 end-5 z-40">
-            <button type="button" onClick={scrollToTop} aria-label={t('backToTop')} title={t('backToTop')} className={`${BTN_PRIMARY} h-12 w-12`}>
-              <FiArrowUp aria-hidden="true" className="h-5 w-5" />
-            </button>
-          </div>
         )}
+      </main>
 
-        {drawerOpen && !isDesktop && (
-          <FilterDrawer onClose={closeDrawer} onApply={scrollToGrid} t={t} total={filteredShops.length} onClear={clearFilters} hasFilters={activeFiltersCount > 0}>
-            {panel}
-          </FilterDrawer>
-        )}
-
-        {detailsShop && (
-          <ShopDetailsModal key={detailsShop.id} shop={detailsShop} onClose={closeDetails} onOpen={openFromModal} onDirections={directionsFromModal} t={t} language={language} />
-        )}
-
-        {directionsShop && (
-          <DirectionsModal key={`dir-${directionsShop.id}`} shop={directionsShop} onClose={closeDirections} t={t} />
-        )}
+      <div
+        className={`fixed bottom-5 end-5 z-40 transition-[opacity,transform,visibility] duration-300 motion-reduce:transition-none ${
+          showTop ? 'visible translate-y-0 opacity-100' : 'invisible translate-y-4 opacity-0'
+        }`}
+      >
+        <button type="button" onClick={scrollToTop} aria-label={t('backToTop')} className={`${BTN_PRIMARY} !h-12 !w-12 !rounded-full !p-0 shadow-md`}>
+          <FiArrowUp aria-hidden="true" className="h-5 w-5" strokeWidth={3} />
+        </button>
       </div>
-    </DarkCtx.Provider>
+
+      {drawerOpen && !isDesktop && (
+        <FilterDrawer onClose={closeDrawer} t={t} total={num(filteredShops.length)} onClear={clearFilters} hasFilters={hasFilters}>
+          <FilterPanel {...panelProps} />
+        </FilterDrawer>
+      )}
+
+      {detailsShop && (
+        <DetailsModal key={detailsShop.id} shop={detailsShop} onClose={closeDetails} onOpen={openFromModal} onDirections={directionsFromModal} t={t} language={language} />
+      )}
+
+      {directionsShop && (
+        <DirectionsModal key={`dir-${directionsShop.id}`} shop={directionsShop} onClose={closeDirections} t={t} />
+      )}
+
+    </div>
   );
 });
 
@@ -2123,7 +1862,7 @@ export { queryClient };
 export default function Shops(props) {
   return (
     <QueryClientProvider client={queryClient}>
-      <ShopsContent {...props} />
+      <ShopsContent darkMode={!!props.darkMode} />
     </QueryClientProvider>
   );
 }

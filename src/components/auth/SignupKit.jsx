@@ -3,71 +3,53 @@ import React, {
 } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  FiUser, FiShield, FiArrowLeft, FiEye, FiEyeOff, FiAlertTriangle, FiChevronDown, FiLock, FiMail, FiPhone,
+  FiUser, FiArrowLeft, FiAlertTriangle, FiChevronDown, FiLock, FiMail, FiPhone, FiClock, FiRefreshCw, FiEye, FiEyeOff,
 } from 'react-icons/fi';
+import { gsap } from 'gsap';
+import Lenis from 'lenis';
 import api from '../../common/api/api';
 import logo from '../../common/images/tech-restore-logo.webp';
 import { EXTRAS_CSS, Toaster, toast } from '../user/UiExtras';
 import { LogoDropzone, LOGO_CSS, getLogoT } from '../shop/LogoKit';
+import AuthBackdrop from './AuthBackdrop';
+import AuthToggles, { useAuthTheme } from './AuthToggles';
 import enTranslations from '../../locales/en/translation.json';
 import arTranslations from '../../locales/ar/translation.json';
 import frTranslations from '../../locales/fr/translation.json';
 import { useAppLanguage, languageDirection } from '../../common/utils/useAppLanguage';
 
+const LENIS_KEY = '__trLenis';
+const FONT_URL = 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Cairo:wght@400;600;700;800&display=swap';
+const REDUCED_Q = '(prefers-reduced-motion: reduce)';
 
 const AUTH_CSS = `
-.au-root{font-family:'Poppins','Cairo',ui-sans-serif,system-ui,sans-serif;--dx:1;--nb-bg:var(--page);--nb-card:var(--card);--nb-ink:var(--txt);--nb-muted:var(--mut);--nb-line:var(--ink);--nb-shadow:var(--sh);--nb-gray:var(--soft);--nb-accent:var(--acc);--nb-btn:var(--acc);--nb-on:#022c22}
-.au-root[dir=rtl]{--dx:-1}
-.au-root select option{background:var(--card);color:var(--txt)}
-.au-pattern{--p1:rgba(4,38,26,.1);--p2:rgba(16,185,129,.1);background-image:radial-gradient(circle at 2px 2px,var(--p1) 1.6px,transparent 1.8px),repeating-linear-gradient(135deg,var(--p2) 0 2px,transparent 2px 18px);background-size:22px 22px,auto}
-.au-pattern-dark{--p1:rgba(57,255,136,.12);--p2:rgba(57,255,136,.05)}
-.au-hl,.au-hl-dark{padding-bottom:.2em;background-position:left bottom;background-repeat:no-repeat;background-size:100% .3em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.au-hl{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M3 5Q50 1 100 4T197 4' fill='none' stroke='%2310b981' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E")}
-.au-hl-dark{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M3 5Q50 1 100 4T197 4' fill='none' stroke='%2339ff88' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E")}
-@keyframes auIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-.au-in{animation:auIn .28s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*50ms)}
-@keyframes auPop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-.au-pop{animation:auPop .16s ease-out both}
-@keyframes auShake{0%,100%{transform:none}25%{transform:translateX(-5px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
-.au-shake{animation:auShake .28s ease-in-out}
-@keyframes auErr{0%{opacity:0;transform:translateX(-6px)}30%{opacity:1;transform:translateX(5px)}55%{transform:translateX(-3px)}80%{transform:translateX(2px)}100%{opacity:1;transform:none}}
-.au-err{animation:auErr .3s ease-out both}
-@keyframes auFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
-.au-float{animation:auFloat 5s ease-in-out infinite}
-.nb-muted{color:var(--mut)}
-.nb-ic{color:var(--icon)}
-.nb-line{border-color:var(--ink)}
-.nb-gray{background:var(--soft)}
-.nb-bg{background:var(--page)}
-.nb-card{background:var(--card);border:2px solid var(--ink);box-shadow:5px 5px 0 var(--sh)}
-.nb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--card);color:var(--txt);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--sh);font-weight:700;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
-.nb-btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--sh)}
-.nb-btn:active:not(:disabled){transform:translate(2px,2px);box-shadow:0 0 0 var(--sh)}
-.nb-btn:disabled{opacity:.45;cursor:not-allowed}
-.nb-btn-a,.nb-btn-on{background:var(--acc);color:#022c22}
-.nb-btn:focus-visible,.nb-field:focus-within{outline:3px solid var(--acc);outline-offset:2px}
-.nb-field{background:var(--field);color:var(--txt);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--sh)}
-.nb-field-err{border-color:var(--err);box-shadow:3px 3px 0 var(--err)}
-.nb-link{font-weight:700;text-decoration:underline;text-decoration-color:var(--acc);text-decoration-thickness:2px;text-underline-offset:4px}
-@media (prefers-reduced-motion:reduce){.au-in,.au-pop,.au-shake,.au-err,.au-float{animation:none}.nb-btn{transition:none}}
-@media (max-width:640px){
-  .au-mobile-center{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100dvh - 3.5rem);padding-top:3.5rem}
-  .au-otp-grid{gap:.3rem}
-  .au-otp-box{height:2.75rem;width:2.35rem;font-size:1rem}
-  .au-illustration{max-width:18rem;margin-inline:auto}
-  .au-card{box-shadow:calc(var(--dx)*5px)_5px_0_0_var(--sh)}
-}
-@media (min-width:641px) and (max-width:1024px){
-  .au-otp-grid{gap:.45rem}
-  .au-otp-box{height:3rem;width:2.75rem}
-  .au-illustration{max-width:24rem;margin-inline:auto}
-}
-@media (min-width:1025px){
-  .au-otp-grid{gap:.5rem}
-  .au-otp-box{height:3rem;width:2.75rem}
-}
+@font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
+.lenis.lenis-stopped{overflow:clip}
+.lg{--dx:1;--nb:#e5e7eb;--nbh:#d5d8de;--nba:#c4c8d0;--nbt:#052e1e;--pg:#f4f5f7;--sf:#ffffff;--sf2:#f3f4f6;--tx:#052e1e;--mu:rgba(5,46,30,.74);--ln:#e5e7eb;--bd:#e5e7eb;--shd:#e5e7eb;--acc:#059669;--ring:#047857;--good:#047857;--hi:rgba(255,255,255,.8);--scrim:rgba(0,0,0,.6);--err:#be123c;--card:var(--sf);--soft:var(--sf2);--txt:var(--tx);--mut:var(--mu);--line:var(--ln);--ink:var(--bd);--sh:var(--shd);--field:var(--sf2);--icon:var(--acc);--page:var(--pg);background:var(--pg);color:var(--tx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;font-kerning:normal;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent}
+.lg[dir=rtl]{--dx:-1}
+.lg-dark{--nb:#2a3b32;--nbh:#35493e;--nba:#415a4c;--nbt:#f2fbf6;--pg:#0a120e;--sf:#111d17;--sf2:#1a2b22;--tx:#f2fbf6;--mu:rgba(242,251,246,.72);--ln:#26372e;--bd:#3a4d42;--shd:#0c1f17;--acc:#39ff88;--ring:#39ff88;--good:#39ff88;--hi:rgba(255,255,255,.08);--scrim:rgba(0,0,0,.72);--err:#fb7185;color-scheme:dark}
+.lg[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
+.lg[lang=ar] *{letter-spacing:0!important}
+.lg[lang=ar] :is(h1,h2,h3){line-height:1.45}
+.lg :is(h1,h2,h3){text-wrap:balance}
+.lg :is(p,dd){text-wrap:pretty}
+.lg a,.lg button{text-decoration:none}
+.lg button,.lg input,.lg select{font-family:inherit}
+.lg select option{background:var(--sf);color:var(--tx)}
+.lg input:-webkit-autofill{-webkit-text-fill-color:var(--tx);box-shadow:0 0 0 1000px var(--sf2) inset;caret-color:var(--tx)}
+@keyframes lgFade{from{opacity:0}to{opacity:1}}
+.lg-fade{animation:lgFade .15s ease-out both}
+@keyframes lgPop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.lg-pop{animation:lgPop .16s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
+@keyframes lgShake{0%,100%{transform:none}25%{transform:translateX(-5px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
+.lg-shake{animation:lgShake .28s ease-in-out}
+@keyframes lgErr{0%{opacity:0;transform:translateX(-6px)}30%{opacity:1;transform:translateX(5px)}55%{transform:translateX(-3px)}80%{transform:translateX(2px)}100%{opacity:1;transform:none}}
+.lg-err{animation:lgErr .3s ease-out both}
+@media (prefers-reduced-motion:reduce){.lg-fade,.lg-pop,.lg-shake,.lg-err{animation:none!important}}
 `;
-
 
 const injectOnce = (key, css) => {
   if (typeof document === 'undefined' || document.querySelector(`style[data-${key}]`)) return;
@@ -76,11 +58,11 @@ const injectOnce = (key, css) => {
   tag.textContent = css;
   document.head.appendChild(tag);
 };
-injectOnce('auth-styles', `${EXTRAS_CSS}\n${AUTH_CSS}`);
+
+injectOnce('signup-styles', `${EXTRAS_CSS}\n${AUTH_CSS}`);
 injectOnce('logo-styles', LOGO_CSS);
 
-
-if (typeof document !== 'undefined' && !document.querySelector('link[data-poppins]')) {
+if (typeof document !== 'undefined' && !document.querySelector('link[data-auth-font]')) {
   const pre1 = document.createElement('link');
   pre1.rel = 'preconnect';
   pre1.href = 'https://fonts.googleapis.com';
@@ -90,58 +72,154 @@ if (typeof document !== 'undefined' && !document.querySelector('link[data-poppin
   pre2.crossOrigin = 'anonymous';
   const font = document.createElement('link');
   font.rel = 'stylesheet';
-  font.href = 'https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&display=swap';
-  font.setAttribute('data-poppins', '');
+  font.href = FONT_URL;
+  font.media = 'print';
+  font.referrerPolicy = 'no-referrer';
+  font.setAttribute('data-auth-font', '');
+  font.onload = () => { font.media = 'all'; font.onload = null; };
   document.head.append(pre1, pre2, font);
 }
 
+const HOVER_OK = '[@media(hover:hover)]';
+const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
+const PRESS = 'transition-[transform,background-color,color,border-color] duration-150 active:scale-[0.98] motion-reduce:transition-none';
+const BTN = `inline-flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-2xl border border-solid font-bold no-underline ${PRESS} ${FOCUS} disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50`;
+const PRIMARY = `${BTN} border-[#39ff88] bg-[#39ff88] text-[#052e1e] ${HOVER_OK}:hover:border-[#7dffb0] ${HOVER_OK}:hover:bg-[#7dffb0]`;
+const PRIMARY_PILL = PRIMARY.replace('rounded-2xl', 'rounded-full');
+const FIELD = 'flex h-14 items-center gap-2 rounded-2xl border border-solid bg-[color:var(--sf2)] text-[color:var(--tx)] ps-4 transition-[border-color,opacity,transform,box-shadow] duration-200 motion-reduce:transition-none focus-within:-translate-y-px focus-within:shadow-[0_8px_20px_-10px_var(--acc)] focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)]';
+const OTP_BOX = `h-11 min-w-0 max-w-[2.75rem] flex-1 rounded-xl border border-solid bg-[color:var(--sf2)] px-0 text-center text-lg font-bold text-[color:var(--tx)] outline-none transition-transform duration-150 focus:-translate-y-0.5 motion-reduce:transition-none sm:h-12 ${FOCUS}`;
+const LINK = `inline-flex min-h-9 cursor-pointer items-center gap-1 rounded font-bold text-[color:var(--tx)] no-underline transition-colors duration-150 disabled:opacity-50 motion-reduce:transition-none ${HOVER_OK}:hover:text-[color:var(--acc)] ${FOCUS}`;
 
-const THEME = {
-  light: '[--ink:#022c22] [--sh:#022c22] [--acc:#34d399] [--icon:#059669] [--card:#ffffff] [--field:#ffffff] [--txt:#022c22] [--mut:#4b5563] [--soft:#f3f4f6] [--page:#f9fafb] [--err:#e11d48]',
-  dark: '[--ink:#000000] [--sh:#000000] [--acc:#39ff88] [--icon:#39ff88] [--card:#2a2a2a] [--field:#1e1e1e] [--txt:#ffffff] [--mut:#a3a3a3] [--soft:#1e1e1e] [--page:#141414] [--err:#fb7185]',
+const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_Q).matches;
+const getLenis = () => (typeof window === 'undefined' ? null : window[LENIS_KEY] || null);
+
+const useLenis = () => {
+  useEffect(() => {
+    if (prefersReduced() || getLenis()) return undefined;
+    let lenis;
+    try {
+      lenis = new Lenis({ lerp: 0.1, smoothWheel: true, wheelMultiplier: 1, autoRaf: false });
+    } catch {
+      return undefined;
+    }
+    window[LENIS_KEY] = lenis;
+    const tick = (time) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
+    return () => {
+      gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
+      lenis.destroy();
+      if (window[LENIS_KEY] === lenis) delete window[LENIS_KEY];
+    };
+  }, []);
 };
 
-
-const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--acc)]';
-const CARD = 'au-card rounded-2xl border-[3px] border-[color:var(--ink)] bg-[color:var(--card)] text-[color:var(--txt)] [box-shadow:calc(var(--dx)*8px)_8px_0_0_var(--sh)]';
-const BTN = `inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border-[3px] border-[color:var(--ink)] font-extrabold [box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--sh)] transition-[transform,box-shadow,opacity] duration-150 motion-reduce:transition-none [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:[box-shadow:calc(var(--dx)*5px)_6px_0_0_var(--sh)] active:translate-y-[4px] active:translate-x-[calc(var(--dx)*4px)] active:[box-shadow:0_0_0_0_var(--sh)] disabled:pointer-events-none disabled:opacity-45 ${FOCUS}`;
-const PRIMARY = `${BTN} bg-[color:var(--acc)] text-emerald-950`;
-const SECONDARY = `${BTN} bg-[color:var(--card)] text-[color:var(--txt)]`;
-const ICON_TILE = 'inline-flex flex-shrink-0 items-center justify-center rounded-xl border-2 border-[color:var(--ink)] bg-[color:var(--acc)] text-emerald-950 [box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--sh)]';
-const FIELD = 'flex h-12 w-full items-center gap-2 rounded-lg border-2 bg-[color:var(--field)] text-[color:var(--txt)] ps-3 transition-[box-shadow,border-color,opacity] duration-150 focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[color:var(--acc)]';
-const FIELD_OK = 'border-[color:var(--ink)] [box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--sh)]';
-const FIELD_BAD = 'au-shake border-[color:var(--err)] [box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--err)]';
-const OTP_BOX = `au-otp-box h-12 w-10 rounded-lg border-2 bg-[color:var(--field)] px-0 text-center text-lg font-extrabold text-[color:var(--txt)] outline-none transition-[box-shadow] duration-150 sm:w-11 ${FOCUS}`;
-const LINK = `inline-flex min-h-9 cursor-pointer items-center gap-1.5 font-bold text-[color:var(--txt)] underline decoration-[color:var(--acc)] decoration-2 underline-offset-4 ${FOCUS}`;
-
-
 const NS = { en: enTranslations.signup, ar: arTranslations.signup, fr: frTranslations.signup };
+
+const EXTRA = {
+  en: {
+    tryAgainIn: 'Try again in {{s}}s',
+    lockedBanner: 'Too many attempts. Please wait {{s}} seconds.',
+    otpLockedBanner: 'Too many wrong codes. Please wait {{s}} seconds.',
+    resendCode: 'Resend code',
+    resendIn: 'Resend in {{s}}s',
+    resendFailed: 'Could not resend the code. Please try again.',
+    errNameInvalid: 'Use letters only, between 2 and 50 characters',
+    errPasswordCommon: 'This password is too common. Choose a stronger one',
+    errPasswordEmail: 'Password must not contain your email name',
+    errEmailTooLong: 'Email address is too long',
+    logoInvalid: 'Logo must be a real PNG, JPG or WebP image up to 2 MB',
+    strengthWeak: 'Weak',
+    strengthFair: 'Fair',
+    strengthGood: 'Good',
+    strengthStrong: 'Strong',
+    tooManyRequests: 'Too many requests. Please wait a moment and try again.',
+    network: 'Network error. Check your connection and try again.',
+    errInvalidChars: 'Remove unsupported characters and try again',
+  },
+  ar: {
+    tryAgainIn: 'أعد المحاولة بعد {{s}} ث',
+    lockedBanner: 'محاولات كثيرة. يرجى الانتظار {{s}} ثانية.',
+    otpLockedBanner: 'رموز خاطئة كثيرة. يرجى الانتظار {{s}} ثانية.',
+    resendCode: 'إعادة إرسال الرمز',
+    resendIn: 'إعادة الإرسال بعد {{s}} ث',
+    resendFailed: 'تعذر إعادة إرسال الرمز. حاول مرة أخرى.',
+    errNameInvalid: 'استخدم حروفاً فقط، من 2 إلى 50 حرفاً',
+    errPasswordCommon: 'كلمة المرور شائعة جداً. اختر كلمة أقوى',
+    errPasswordEmail: 'يجب ألا تحتوي كلمة المرور على اسم بريدك',
+    errEmailTooLong: 'البريد الإلكتروني طويل جداً',
+    logoInvalid: 'يجب أن يكون الشعار صورة PNG أو JPG أو WebP حقيقية حتى 2 ميجابايت',
+    strengthWeak: 'ضعيفة',
+    strengthFair: 'مقبولة',
+    strengthGood: 'جيدة',
+    strengthStrong: 'قوية',
+    tooManyRequests: 'طلبات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.',
+    network: 'خطأ في الشبكة. تحقق من اتصالك وحاول مرة أخرى.',
+    errInvalidChars: 'أزل الأحرف غير المدعومة وحاول مرة أخرى',
+  },
+  fr: {
+    tryAgainIn: 'Réessayez dans {{s}} s',
+    lockedBanner: 'Trop de tentatives. Patientez {{s}} secondes.',
+    otpLockedBanner: 'Trop de codes erronés. Patientez {{s}} secondes.',
+    resendCode: 'Renvoyer le code',
+    resendIn: 'Renvoyer dans {{s}} s',
+    resendFailed: "Impossible de renvoyer le code. Réessayez.",
+    errNameInvalid: 'Lettres uniquement, entre 2 et 50 caractères',
+    errPasswordCommon: 'Ce mot de passe est trop courant. Choisissez-en un plus fort',
+    errPasswordEmail: "Le mot de passe ne doit pas contenir le nom de votre e-mail",
+    errEmailTooLong: "L'adresse e-mail est trop longue",
+    logoInvalid: "Le logo doit être une vraie image PNG, JPG ou WebP de 2 Mo maximum",
+    strengthWeak: 'Faible',
+    strengthFair: 'Moyen',
+    strengthGood: 'Bon',
+    strengthStrong: 'Fort',
+    tooManyRequests: 'Trop de requêtes. Patientez un instant puis réessayez.',
+    network: 'Erreur réseau. Vérifiez votre connexion et réessayez.',
+    errInvalidChars: 'Supprimez les caractères non pris en charge et réessayez',
+  },
+};
+
 const T_CACHE = {};
 const getT = (language) => (T_CACHE[language] ||= (key, vars) => {
-  let s = NS[language]?.[key] || NS.en?.[key] || key;
-  if (vars) for (const k in vars) s = s.split(`{{${k}}}`).join(vars[k]);
+  let s = NS[language]?.[key] || EXTRA[language]?.[key] || NS.en?.[key] || EXTRA.en[key] || key;
+  if (vars) for (const k in vars) s = s.split(`{{${k}}}`).join(String(vars[k]));
   return s;
 });
-
 
 const SIGNUP_LABEL = { en: 'Sign up', ar: 'إنشاء حساب', fr: "S'inscrire" };
 const SUCCESS_DELAY_MS = 1500;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^\d{10,15}$/;
+const NAME_REGEX = /^[\p{L}\p{M}][\p{L}\p{M}\s'’.-]{1,49}$/u;
+const PHONE_REGEX = /^\+?\d{10,15}$/;
+const NAME_FIELDS = new Set(['first_name', 'last_name', 'name', 'firstName', 'lastName']);
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTES = 72;
 const OTP_LEN = 6;
 const EMPTY_OTP = Array(OTP_LEN).fill('');
-const OTP_MAX_ATTEMPTS = 5;
-const OTP_LOCK_MS = 30_000;
 const MAX_SERVER_MSG = 200;
+const MAX_EMAIL_LENGTH = 254;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
-const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g;
-
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const MARKUP_CHARS = /[<>]/g;
+const UNSAFE_TEXT = /[<>`\\]/g;
+const PASSWORD_BAD = /[\u0000-\u001F\u007F]/;
+const MIN_FILL_MS = 800;
+const REGISTER_MAX = 5;
+const REGISTER_LOCK_MS = 60_000;
+const OTP_MAX = 5;
+const OTP_LOCK_MS = 30_000;
+const RESEND_MAX = 3;
+const RESEND_LOCK_MS = 120_000;
+const RESEND_COOLDOWN_S = 60;
+const THROTTLE_WINDOW_MS = 10 * 60 * 1000;
+const MAX_LOCK_MS = 5 * 60 * 1000;
+const COMMON_PASSWORDS = new Set([
+  'password1!', 'password123!', 'qwerty123!', 'admin123!', 'welcome1!', 'passw0rd!', 'abcd1234!', 'letmein1!', 'pass@123', 'p@ssw0rd', 'p@ssword1', 'iloveyou1!',
+]);
 
 export const SHOP_TYPES = ['REPAIRER', 'SELLER', 'BOTH'];
-
 
 const MULTIPART_CONFIG = {
   headers: { 'Content-Type': 'multipart/form-data' },
@@ -150,12 +228,10 @@ const MULTIPART_CONFIG = {
 };
 const JSON_CONFIG = { timeout: 30_000 };
 
-
 const encoder = new TextEncoder();
 const byteLength = (s) => encoder.encode(s || '').length;
 
-
-const passwordStrengthError = (v, t) => {
+export const passwordStrengthError = (v, t) => {
   if (/\s/.test(v)) return t('errNoSpaces');
   if (!/[a-z]/.test(v)) return t('errLower');
   if (!/[A-Z]/.test(v)) return t('errUpper');
@@ -164,141 +240,347 @@ const passwordStrengthError = (v, t) => {
   return '';
 };
 
-
-const strengthOf = (v) => (v
+export const strengthOf = (v) => (v
   ? [v.length >= MIN_PASSWORD_LENGTH, /[a-z]/.test(v) && /[A-Z]/.test(v), /\d/.test(v), /[^A-Za-z0-9]/.test(v)].filter(Boolean).length
   : 0);
 
+const emailError = (v, t) => {
+  const s = String(v || '').trim();
+  if (!s) return t('errEmailRequired');
+  if (s.length > MAX_EMAIL_LENGTH) return t('errEmailTooLong');
+  if (!EMAIL_REGEX.test(s) || s.includes('..') || s.split('@')[0].length > 64 || /[<>"'`\\]/.test(s)) return t('errEmailInvalid');
+  return '';
+};
 
 const validators = {
-  email: (v, t) => (!v.trim() ? t('errEmailRequired') : !EMAIL_REGEX.test(v.trim()) ? t('errEmailInvalid') : ''),
-  phone: (v, t) => (!v.trim() ? t('errPhoneRequired') : PHONE_REGEX.test(v.replace(/\D/g, '')) ? '' : t('errPhoneInvalid')),
+  email: emailError,
+  phone: (v, t) => {
+    const s = String(v || '').trim();
+    if (!s) return t('errPhoneRequired');
+    return PHONE_REGEX.test(s.replace(/[\s\-().]/g, '')) ? '' : t('errPhoneInvalid');
+  },
   shopType: (v, t) => (SHOP_TYPES.includes(v) ? '' : t('errRequired')),
-  password: (v, t) => (!v ? t('errPasswordRequired')
-    : v.length < MIN_PASSWORD_LENGTH ? t('errPasswordMin', { min: MIN_PASSWORD_LENGTH })
-      : byteLength(v) > MAX_PASSWORD_BYTES ? t('errPasswordMax', { max: MAX_PASSWORD_BYTES })
-        : passwordStrengthError(v, t)),
+  password: (v, t, ctx = {}) => {
+    if (!v) return t('errPasswordRequired');
+    if (v.length < MIN_PASSWORD_LENGTH) return t('errPasswordMin', { min: MIN_PASSWORD_LENGTH });
+    if (byteLength(v) > MAX_PASSWORD_BYTES) return t('errPasswordMax', { max: MAX_PASSWORD_BYTES });
+    if (PASSWORD_BAD.test(v)) return t('errInvalidChars');
+    const strength = passwordStrengthError(v, t);
+    if (strength) return strength;
+    if (COMMON_PASSWORDS.has(v.toLowerCase())) return t('errPasswordCommon');
+    const local = String(ctx.email || '').split('@')[0].toLowerCase();
+    if (local.length >= 4 && v.toLowerCase().includes(local)) return t('errPasswordEmail');
+    return '';
+  },
 };
-const validateField = (name, value = '', t) => (validators[name] ? validators[name](value, t) : !String(value).trim() ? t('errRequired') : '');
 
+export const validateField = (name, value = '', t, ctx = {}) => {
+  if (validators[name]) return validators[name](value, t, ctx);
+  const s = String(value).trim();
+  if (!s) return t('errRequired');
+  if (NAME_FIELDS.has(name) && !NAME_REGEX.test(s)) return t('errNameInvalid');
+  return '';
+};
 
 const MAX_LENGTH = { email: 254, phone: 20, password: 128, description: 500 };
 const maxLengthOf = (name) => MAX_LENGTH[name] || 100;
 
-
-const cleanValue = (name, v) => {
+export const cleanValue = (name, v) => {
   const s = String(v ?? '');
   if (name === 'password') return s;
-  const base = s.replace(CONTROL_CHARS, '').trim();
-  if (name === 'email') return base.toLowerCase();
-  if (name === 'phone') return base.replace(/[\s\-().]/g, '');
-  return base.replace(/\s+/g, ' ');
+  const base = s.normalize('NFKC').replace(CONTROL_CHARS, '').replace(UNSAFE_TEXT, '').trim();
+  if (name === 'email') return base.replace(/[\s"']/g, '').toLowerCase().slice(0, MAX_LENGTH.email);
+  if (name === 'phone') return base.replace(/[^\d+]/g, '').slice(0, MAX_LENGTH.phone);
+  return base.replace(/\s+/g, ' ').replace(/^[=+\-@\t\r]+/, '').slice(0, maxLengthOf(name));
 };
 
+export const liveClean = (name, v) => {
+  const s = String(v ?? '');
+  if (name === 'password') return s.replace(CONTROL_CHARS, '').slice(0, MAX_LENGTH.password);
+  const base = s.replace(CONTROL_CHARS, '').replace(UNSAFE_TEXT, '');
+  if (name === 'email') return base.replace(/[\s"']/g, '').slice(0, MAX_LENGTH.email);
+  if (name === 'phone') return base.replace(/[^\d+\s\-().]/g, '').slice(0, MAX_LENGTH.phone);
+  return base.slice(0, maxLengthOf(name));
+};
 
 const isCanceled = (err) => err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError';
 
-
 const safeMessage = (err, fallback) => {
   const m = err?.response?.data?.message;
-  return typeof m === 'string' && m.length > 0 && m.length <= MAX_SERVER_MSG ? m : fallback;
+  if (typeof m !== 'string') return fallback;
+  const cleaned = m.replace(CONTROL_CHARS, '').replace(MARKUP_CHARS, '').trim();
+  return cleaned.length > 0 && cleaned.length <= MAX_SERVER_MSG ? cleaned : fallback;
 };
 
+const retryAfterMs = (err) => {
+  const raw = Number(err?.response?.headers?.['retry-after']);
+  return Number.isFinite(raw) && raw > 0 ? Math.min(raw * 1000, MAX_LOCK_MS) : REGISTER_LOCK_MS;
+};
+
+const readHead = (file) => new Promise((resolve) => {
+  try {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result));
+    reader.onerror = () => resolve(null);
+    reader.readAsArrayBuffer(file.slice(0, 12));
+  } catch {
+    resolve(null);
+  }
+});
+
+export const sniffImage = async (file) => {
+  const b = await readHead(file);
+  if (!b || b.length < 12) return false;
+  const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  const jpg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const webp = b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+  return png || jpg || webp;
+};
+
+const readThrottle = (key) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(key));
+    if (v && typeof v === 'object') {
+      return { count: Number(v.count) || 0, until: Number(v.until) || 0, level: Number(v.level) || 0, start: Number(v.start) || 0 };
+    }
+  } catch { }
+  return { count: 0, until: 0, level: 0, start: 0 };
+};
+const writeThrottle = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { } };
+const clearThrottle = (key) => { try { localStorage.removeItem(key); } catch { } };
+
+const useThrottle = (key, max, lockMs) => {
+  const [until, setUntil] = useState(() => readThrottle(key).until);
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((readThrottle(key).until - Date.now()) / 1000)));
+
+  useEffect(() => {
+    if (until <= Date.now()) { setSeconds(0); return undefined; }
+    let id;
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      setSeconds(s);
+      if (s === 0) {
+        clearInterval(id);
+        writeThrottle(key, { ...readThrottle(key), until: 0 });
+      }
+    };
+    id = setInterval(tick, 1000);
+    tick();
+    return () => clearInterval(id);
+  }, [until, key]);
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== key && e.key !== null) return;
+      setUntil(readThrottle(key).until);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [key]);
+
+  const isLocked = useCallback(() => readThrottle(key).until > Date.now(), [key]);
+
+  const lockFor = useCallback((ms) => {
+    const u = Date.now() + Math.min(ms, MAX_LOCK_MS);
+    writeThrottle(key, { ...readThrottle(key), count: 0, until: u });
+    setUntil(u);
+  }, [key]);
+
+  const fail = useCallback(() => {
+    const now = Date.now();
+    const cur = readThrottle(key);
+    const fresh = now - cur.start > THROTTLE_WINDOW_MS;
+    const count = (fresh ? 0 : cur.count) + 1;
+    const start = fresh ? now : cur.start;
+    const level = fresh ? 0 : cur.level;
+    if (count >= max) {
+      const u = now + Math.min(lockMs * 2 ** level, MAX_LOCK_MS);
+      writeThrottle(key, { count: 0, until: u, level: level + 1, start });
+      setUntil(u);
+    } else {
+      writeThrottle(key, { count, until: 0, level, start });
+    }
+  }, [key, max, lockMs]);
+
+  const reset = useCallback(() => clearThrottle(key), [key]);
+
+  return { seconds, locked: seconds > 0, isLocked, lockFor, fail, reset };
+};
 
 export const f = (name, label, icon, placeholder = label, extra = {}) => ({ name, label, icon, placeholder, ...extra });
 export const NAME_F = (ac) => f('name', 'fullName', FiUser, 'fullName', { autoComplete: ac });
 export const EMAIL_F = f('email', 'email', FiMail, 'phEmail', { type: 'email', autoComplete: 'email', autoCapitalize: 'none', spellCheck: false });
 export const PHONE_F = f('phone', 'phone', FiPhone, 'phone', { type: 'tel', autoComplete: 'tel', inputMode: 'tel' });
 
+const ILLO = {
+  shield: (
+    <>
+      <path d="M24 5l15 6v11c0 10-6 17-15 21C15 39 9 32 9 22V11Z" fill="var(--card)" />
+      <path d="M24 5l15 6v11c0 10-6 17-15 21Z" fill="#39ff88" />
+      <path d="M17 24l5 5 9-10" />
+    </>
+  ),
+  check: (
+    <>
+      <circle cx="24" cy="24" r="17" fill="#39ff88" />
+      <path d="M16 24.5l6 6 11-12.5" strokeWidth="3.2" />
+    </>
+  ),
+};
+
+const Illo = memo(({ name, className = 'h-6 w-6' }) => (
+  <svg
+    viewBox="0 0 48 48" className={className} aria-hidden="true" focusable="false" fill="none"
+    stroke="var(--txt)" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round"
+  >
+    <ellipse cx="24" cy="45" rx="13" ry="1.6" fill="var(--txt)" stroke="none" opacity=".1" />
+    {ILLO[name] || ILLO.shield}
+  </svg>
+));
+
+const IconTile = memo(({ name, className = 'h-10 w-10' }) => (
+  <span aria-hidden="true" className={`flex flex-shrink-0 items-center justify-center ${className}`}>
+    <Illo name={name} className="h-full w-full" />
+  </span>
+));
 
 const Spinner = () => <span aria-hidden="true" className="inline-block h-4 w-4 flex-shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />;
 
+const Pane = memo(({ className = '', children }) => {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (prefersReduced() || !ref.current) return undefined;
+    const tween = gsap.fromTo(
+      ref.current,
+      { opacity: 0, y: 14 },
+      { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', clearProps: 'opacity,transform' },
+    );
+    return () => tween.kill();
+  }, []);
+  return <div ref={ref} className={className}>{children}</div>;
+});
 
 const InlineError = memo(({ message }) => (
-  <div role="alert" className="au-err flex items-start gap-2 text-[color:var(--err)]">
+  <div role="alert" className="lg-err flex items-start gap-2 text-[color:var(--err)]">
     <FiAlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0" />
-    <p className="min-w-0 text-sm font-bold leading-snug">{message}</p>
+    <p className="min-w-0 break-words text-sm font-bold leading-snug">{message}</p>
   </div>
 ));
 
+const LockMeter = memo(({ seconds, text }) => {
+  const spanRef = useRef(seconds);
+  if (seconds > spanRef.current) spanRef.current = seconds;
+  return (
+    <div role="status" aria-live="polite" className="lg-pop space-y-2">
+      <p className="flex items-center gap-2 text-sm font-bold text-[color:var(--err)]">
+        <FiClock aria-hidden="true" className="h-4 w-4 flex-shrink-0" />
+        <span className="min-w-0">{text}</span>
+      </p>
+      <div aria-hidden="true" className="h-2.5 w-full overflow-hidden rounded-full border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)]">
+        <div
+          className="h-full origin-left rounded-full bg-[color:var(--err)] transition-transform duration-1000 ease-linear rtl:origin-right motion-reduce:transition-none"
+          style={{ transform: `scaleX(${Math.min(1, seconds / Math.max(1, spanRef.current))})` }}
+        />
+      </div>
+    </div>
+  );
+});
 
-const FieldError = memo(({ id, role, children }) => (
-  <p id={id} role={role} className="au-err flex items-center gap-1 text-xs font-bold text-[color:var(--err)]">
-    <FiAlertTriangle aria-hidden="true" className="h-3 w-3 flex-shrink-0" />{children}
-  </p>
-));
+const StrengthMeter = memo(({ score, t }) => {
+  const labels = ['', t('strengthWeak'), t('strengthFair'), t('strengthGood'), t('strengthStrong')];
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-1.5" aria-hidden="true">
+        {[1, 2, 3, 4].map((i) => (
+          <span
+            key={i}
+            className={`h-2 flex-1 origin-left rounded-full border border-solid border-[color:var(--ln)] transition-[background-color,transform] duration-300 motion-reduce:transition-none ${score >= i ? 'scale-x-100 bg-[#39ff88]' : 'scale-x-95 bg-[color:var(--sf2)]'}`}
+          />
+        ))}
+      </div>
+      <p role="status" aria-live="polite" className="text-xs font-bold text-[color:var(--mu)]">{labels[score]}</p>
+    </div>
+  );
+});
 
-
-const StrengthMeter = memo(({ score }) => (
-  <div className="flex gap-1.5" aria-hidden="true">
-    {[1, 2, 3, 4].map((i) => (
-      <span
-        key={i}
-        className={`h-2 flex-1 rounded-full border-2 border-[color:var(--ink)] transition-colors duration-200 motion-reduce:transition-none ${score >= i ? 'bg-[color:var(--acc)]' : 'bg-[color:var(--soft)]'}`}
-      />
-    ))}
-  </div>
-));
-
-
-const AuthInput = memo(({ id, label, icon: Icon, error, trailing, ...rest }) => (
-  <div className="w-full space-y-1.5">
-    {label && <label htmlFor={id} className="block text-xs font-extrabold uppercase tracking-wide">{label}</label>}
-    <div className={`${FIELD} ${trailing ? 'pe-2' : 'pe-3'} ${rest.disabled ? 'opacity-60' : ''} ${error ? FIELD_BAD : FIELD_OK}`}>
-      {Icon && <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--icon)]" />}
+const AuthInput = memo(({ id, label, icon: Icon, error, trailing, flush = false, ...rest }) => (
+  <div data-rise className="w-full space-y-1.5">
+    {label && <label htmlFor={id} className="block text-sm font-bold">{label}</label>}
+    <div
+      className={`${FIELD} ${flush ? 'overflow-hidden pe-0' : trailing ? 'pe-2' : 'pe-4'} ${rest.disabled ? 'opacity-60' : ''} ${
+        error ? 'lg-shake border-[color:var(--err)]' : 'border-[color:var(--bd)]'
+      }`}
+    >
       <input
         id={id} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined}
-        className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:font-medium placeholder:opacity-60 sm:text-base"
+        className="h-full min-w-0 flex-1 bg-transparent text-base font-bold outline-none placeholder:font-medium placeholder:text-[color:var(--mu)]"
         {...rest}
       />
       {trailing}
     </div>
-    {error && <FieldError id={`${id}-err`}>{error}</FieldError>}
+    {error && (
+      <p id={`${id}-err`} className="lg-err flex items-center gap-1 text-xs font-bold text-[color:var(--err)]">
+        <FiAlertTriangle aria-hidden="true" className="h-3 w-3 flex-shrink-0" /><span className="min-w-0 break-words">{error}</span>
+      </p>
+    )}
   </div>
 ));
-
 
 const SelectField = memo(({ id, label, icon: Icon, error, children, ...rest }) => (
-  <div className="w-full space-y-1.5">
-    <label htmlFor={id} className="block text-xs font-extrabold uppercase tracking-wide">{label}</label>
-    <div className={`${FIELD} relative pe-3 ${rest.disabled ? 'opacity-60' : ''} ${error ? FIELD_BAD : FIELD_OK}`}>
-      <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--icon)]" />
-      <select id={id} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined}
-        className="min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pe-6 text-sm font-semibold outline-none sm:text-base" {...rest}>
+  <div data-rise className="w-full space-y-1.5">
+    <label htmlFor={id} className="block text-sm font-bold">{label}</label>
+    <div
+      className={`${FIELD} relative pe-4 ${rest.disabled ? 'opacity-60' : ''} ${
+        error ? 'lg-shake border-[color:var(--err)]' : 'border-[color:var(--bd)]'
+      }`}
+    >
+      <select
+        id={id} aria-invalid={!!error} aria-describedby={error ? `${id}-err` : undefined}
+        className="h-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pe-6 text-base font-bold outline-none" {...rest}
+      >
         {children}
       </select>
-      <FiChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 h-4 w-4" />
+      <FiChevronDown aria-hidden="true" className="pointer-events-none absolute end-4 h-4 w-4" />
     </div>
-    {error && <FieldError id={`${id}-err`} role="alert">{error}</FieldError>}
+    {error && (
+      <p id={`${id}-err`} role="alert" className="lg-err flex items-center gap-1 text-xs font-bold text-[color:var(--err)]">
+        <FiAlertTriangle aria-hidden="true" className="h-3 w-3 flex-shrink-0" /><span className="min-w-0 break-words">{error}</span>
+      </p>
+    )}
   </div>
 ));
 
-
-const EyeToggle = memo(({ shown, onToggle, t }) => (
-  <button type="button" onClick={onToggle} aria-label={shown ? t('hidePassword') : t('showPassword')} aria-pressed={shown}
-    className={`flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center rounded-md text-[color:var(--icon)] transition-transform duration-150 active:scale-90 ${FOCUS}`}>
-    {shown ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+const ShowToggle = memo(({ shown, onToggle, t }) => (
+  <button
+    type="button" onClick={onToggle} aria-label={shown ? t('hidePassword') : t('showPassword')} aria-pressed={shown}
+    className={`flex h-full w-14 flex-shrink-0 cursor-pointer items-center justify-center border-s border-solid border-[color:var(--bd)] text-[color:var(--acc)] transition-colors duration-150 motion-reduce:transition-none ${HOVER_OK}:hover:bg-[color:var(--sf)] ${FOCUS}`}
+  >
+    {shown ? <FiEyeOff aria-hidden="true" className="h-5 w-5" /> : <FiEye aria-hidden="true" className="h-5 w-5" />}
   </button>
 ));
 
-
-const OTPStep = memo(({ email, onSuccess, onBack, t, darkMode }) => {
+const OTPStep = memo(({ email, onSuccess, onBack, t }) => {
   const [otp, setOtp] = useState(EMPTY_OTP);
   const [loading, setLoading] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [countdown, setCountdown] = useState(RESEND_COOLDOWN_S);
   const inputsRef = useRef([]);
   const busyRef = useRef(false);
   const abortRef = useRef(null);
-  const attemptsRef = useRef(0);
-  const lockTimer = useRef();
-
+  const otpThrottle = useThrottle('signupOtpThrottle', OTP_MAX, OTP_LOCK_MS);
+  const resendThrottle = useThrottle('signupResendThrottle', RESEND_MAX, RESEND_LOCK_MS);
 
   const otpCode = useMemo(() => otp.join(''), [otp]);
+  const locked = otpThrottle.locked;
 
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-  useEffect(() => () => { abortRef.current?.abort(); clearTimeout(lockTimer.current); }, []);
-
+  useEffect(() => {
+    if (countdown <= 0) return undefined;
+    const id = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(id);
+  }, [countdown]);
 
   const change = useCallback((i, v) => {
     if (!/^\d*$/.test(v)) return;
@@ -307,11 +589,9 @@ const OTPStep = memo(({ email, onSuccess, onBack, t, darkMode }) => {
     if (v && i < OTP_LEN - 1) inputsRef.current[i + 1]?.focus();
   }, []);
 
-
   const keyDown = useCallback((i, e) => {
     if (e.key === 'Backspace' && !e.currentTarget.value && i > 0) inputsRef.current[i - 1]?.focus();
   }, []);
-
 
   const paste = useCallback((e) => {
     const digits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LEN);
@@ -324,11 +604,11 @@ const OTPStep = memo(({ email, onSuccess, onBack, t, darkMode }) => {
     inputsRef.current[Math.min(digits.length, OTP_LEN - 1)]?.focus();
   }, []);
 
-
   const verify = useCallback(async () => {
-    if (busyRef.current || locked) return;
-    if (otpCode.length !== OTP_LEN) { setError(t('otpIncomplete')); return; }
+    if (busyRef.current || otpThrottle.isLocked()) return;
+    if (!/^\d{6}$/.test(otpCode)) { setError(t('otpIncomplete')); return; }
     busyRef.current = true;
+    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
@@ -336,210 +616,185 @@ const OTPStep = memo(({ email, onSuccess, onBack, t, darkMode }) => {
     try {
       await api.post('/api/auth/verify-email', { email, optCode: otpCode }, { signal: controller.signal, timeout: 30_000 });
       ok = true;
+      otpThrottle.reset();
+      setDone(true);
       toast({ icon: 'success', title: t('verifiedTitle'), text: t('verifiedText'), timer: 2500 });
       onSuccess();
     } catch (err) {
       if (!isCanceled(err)) {
-        attemptsRef.current += 1;
-        setError(safeMessage(err, t('otpInvalid')));
-        if (attemptsRef.current >= OTP_MAX_ATTEMPTS) {
-          attemptsRef.current = 0;
-          setLocked(true);
-          clearTimeout(lockTimer.current);
-          lockTimer.current = setTimeout(() => setLocked(false), OTP_LOCK_MS);
-        }
+        if (err?.response?.status === 429) otpThrottle.lockFor(retryAfterMs(err));
+        else otpThrottle.fail();
+        setError(err?.response ? safeMessage(err, t('otpInvalid')) : t('network'));
+        setOtp(EMPTY_OTP);
+        inputsRef.current[0]?.focus();
       }
     } finally {
       if (!ok) { busyRef.current = false; setLoading(false); }
     }
-  }, [otpCode, email, onSuccess, t, locked]);
+  }, [otpCode, email, onSuccess, t, otpThrottle]);
 
+  const resend = useCallback(async () => {
+    if (countdown > 0 || busyRef.current || resendThrottle.isLocked()) return;
+    busyRef.current = true;
+    setLoading(true);
+    resendThrottle.fail();
+    try {
+      abortRef.current?.abort();
+      abortRef.current = new AbortController();
+      await api.get('/api/auth/get-code', { params: { email }, signal: abortRef.current.signal, timeout: 30_000 });
+      setCountdown(RESEND_COOLDOWN_S);
+      setOtp(EMPTY_OTP);
+      setError('');
+      inputsRef.current[0]?.focus();
+    } catch (err) {
+      if (!isCanceled(err)) {
+        if (err?.response?.status === 429) resendThrottle.lockFor(retryAfterMs(err));
+        setError(t('resendFailed'));
+      }
+    } finally {
+      busyRef.current = false;
+      setLoading(false);
+    }
+  }, [countdown, email, resendThrottle, t]);
 
-  return (
-    <div className="au-pop w-full space-y-4 sm:space-y-5">
-      <div className="space-y-3 text-center">
-        <span className={`${ICON_TILE} mx-auto h-14 w-14 sm:h-16 sm:w-16`}><FiShield aria-hidden="true" className="h-7 w-7 sm:h-8 sm:w-8" /></span>
+  if (done) {
+    return (
+      <div role="status" className="lg-pop space-y-4 py-2 text-center">
+        <IconTile name="check" className="mx-auto h-20 w-20" />
         <div>
-          <h3 className="text-lg font-extrabold uppercase sm:text-xl"><span className={darkMode ? 'au-hl-dark' : 'au-hl'}>{t('otpTitle')}</span></h3>
-          <p className="mx-auto mt-3 max-w-full break-words text-sm font-medium text-[color:var(--mut)] sm:text-base">{t('otpSent')} <b className="break-all text-[color:var(--icon)]" dir="ltr">{email}</b></p>
+          <p className="text-lg font-bold">{t('verifiedTitle')}</p>
+          <p className="mt-1 text-sm font-medium text-[color:var(--mu)]">{t('verifiedText')}</p>
         </div>
       </div>
-      <div className="au-otp-grid flex w-full justify-center gap-1.5 sm:gap-2" dir="ltr" onPaste={paste}>
+    );
+  }
+
+  const resendBlocked = countdown > 0 || loading || resendThrottle.locked;
+
+  return (
+    <div className="lg-pop w-full space-y-4">
+      <div className="space-y-3 text-center">
+        <IconTile name="shield" className="mx-auto h-16 w-16" />
+        <div>
+          <h2 className="text-lg font-bold sm:text-xl">{t('otpTitle')}</h2>
+          <p className="mx-auto mt-2 max-w-full break-words text-sm font-medium text-[color:var(--mu)]">
+            {t('otpSent')} <b className="break-all text-[color:var(--acc)]" dir="ltr">{email}</b>
+          </p>
+        </div>
+      </div>
+
+      <div className="flex w-full justify-center gap-1.5 sm:gap-2" dir="ltr" onPaste={paste}>
         {otp.map((d, i) => (
-          <input key={i} ref={(el) => { inputsRef.current[i] = el; }} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={1}
-            value={d} aria-label={t('digit', { n: i + 1 })} autoFocus={i === 0} disabled={locked}
+          <input
+            key={i} ref={(el) => { inputsRef.current[i] = el; }} type="text" inputMode="numeric" pattern="[0-9]*"
+            autoComplete="one-time-code" maxLength={1} value={d} aria-label={t('digit', { n: i + 1 })}
+            aria-invalid={!!error} autoFocus={i === 0} disabled={locked || loading}
             onChange={(e) => change(i, e.target.value)} onKeyDown={(e) => keyDown(i, e)}
-            className={`${OTP_BOX} ${error ? 'au-shake border-[color:var(--err)] [box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--err)]' : 'border-[color:var(--ink)] [box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--sh)]'}`} />
+            className={`${OTP_BOX} ${error ? 'lg-shake border-[color:var(--err)]' : 'border-[color:var(--bd)]'}`}
+          />
         ))}
       </div>
-      {error && <p role="alert" className="au-err text-center text-xs font-bold text-[color:var(--err)] sm:text-sm">{error}</p>}
-      <button type="button" onClick={verify} disabled={loading || locked || otpCode.length !== OTP_LEN} className={`${PRIMARY} w-full justify-center px-4 py-3 text-sm uppercase sm:text-base`}>
+
+      {error && !locked && <InlineError message={error} />}
+      {locked && <LockMeter seconds={otpThrottle.seconds} text={t('otpLockedBanner', { s: otpThrottle.seconds })} />}
+
+      <button
+        type="button" onClick={verify} disabled={loading || locked || otpCode.length !== OTP_LEN}
+        className={`${PRIMARY} min-h-14 w-full justify-center px-4 py-3 text-base`}
+      >
         {loading ? <><Spinner /> {t('verifying')}</> : t('verify')}
       </button>
-      <button type="button" onClick={onBack} className={`${LINK} text-sm sm:text-base`}>
-        <FiArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" /> {t('back')}
-      </button>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onClick={onBack} disabled={loading} className={`${LINK} text-sm`}>
+          <FiArrowLeft aria-hidden="true" className="h-3.5 w-3.5 rtl:rotate-180" /> {t('back')}
+        </button>
+        <button type="button" onClick={resend} disabled={resendBlocked} className={`${LINK} text-sm`}>
+          <FiRefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+          {countdown > 0 ? t('resendIn', { s: countdown }) : t('resendCode')}
+        </button>
+      </div>
     </div>
   );
 });
 
-
-const SignupForm = memo(({ cfg, values, errors, touched, onChange, onBlur, onSubmit, loading, showPw, onTogglePw, t, language, logoFile, onLogoChange }) => {
+const SignupForm = memo(({
+  cfg, values, errors, touched, onChange, onBlur, onSubmit, loading, locked, secondsLeft, honeyRef,
+  showPw, onTogglePw, t, language, logoFile, onLogoChange,
+}) => {
   const errOf = (n) => (touched[n] ? errors[n] || '' : '');
-  const pwToggle = useMemo(() => <EyeToggle shown={showPw} onToggle={onTogglePw} t={t} />, [showPw, onTogglePw, t]);
+  const pwToggle = useMemo(() => <ShowToggle shown={showPw} onToggle={onTogglePw} t={t} />, [showPw, onTogglePw, t]);
   const score = useMemo(() => strengthOf(values.password), [values.password]);
 
-
   return (
-    <form onSubmit={onSubmit} noValidate autoComplete="on" className="au-pop w-full space-y-4 sm:space-y-5" aria-busy={loading}>
-      <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+    <form onSubmit={onSubmit} noValidate autoComplete="on" className="relative w-full space-y-4" aria-busy={loading}>
+      <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
         {cfg.fields.map(({ name, label, icon, placeholder, type = 'text', autoComplete, options, ...extra }) => {
           const id = `${cfg.role}-${name}`;
           const error = errOf(name);
           if (type === 'select') {
             return (
-              <SelectField key={name} id={id} name={name} label={t(label)} icon={icon} error={error}
-                value={values[name]} disabled={loading} onChange={onChange} onBlur={onBlur}>
+              <SelectField
+                key={name} id={id} name={name} label={t(label)} icon={icon} error={error}
+                value={values[name]} disabled={loading} onChange={onChange} onBlur={onBlur}
+              >
                 <option value="">{t(placeholder)}</option>
                 {options.map((o) => <option key={o.value} value={o.value}>{t(o.labelKey)}</option>)}
               </SelectField>
             );
           }
           return (
-            <AuthInput key={name} id={id} name={name} label={t(label)} icon={icon} type={type}
+            <AuthInput
+              key={name} id={id} name={name} label={t(label)} icon={icon} type={type}
               value={values[name]} placeholder={t(placeholder)} autoComplete={autoComplete} disabled={loading}
               maxLength={maxLengthOf(name)} dir={type === 'email' || type === 'tel' ? 'ltr' : undefined}
-              onChange={onChange} onBlur={onBlur} error={error} {...extra} />
+              onChange={onChange} onBlur={onBlur} error={error} {...extra}
+            />
           );
         })}
       </div>
 
-
       {cfg.withLogo && (
-        <div className="w-full space-y-1.5">
-          <label htmlFor="shop-logo" className="block text-xs font-extrabold uppercase tracking-wide">{getLogoT(language).label}</label>
+        <div data-rise className="w-full space-y-1.5">
+          <label htmlFor="shop-logo" className="block text-sm font-bold">{getLogoT(language).label}</label>
           <LogoDropzone id="shop-logo" file={logoFile} onChange={onLogoChange} disabled={loading} language={language} />
         </div>
       )}
 
-
       <div className="w-full space-y-2.5">
-        <AuthInput id={`${cfg.role}-password`} name="password" label={t('passwordLabel')} icon={FiLock}
+        <AuthInput
+          id={`${cfg.role}-password`} name="password" label={t('passwordLabel')} icon={FiLock} flush
           type={showPw ? 'text' : 'password'} value={values.password} placeholder={t('passwordPlaceholder')} autoComplete="new-password"
           maxLength={maxLengthOf('password')} disabled={loading}
-          onChange={onChange} onBlur={onBlur} error={errOf('password')} trailing={pwToggle} />
-        {values.password && <StrengthMeter score={score} />}
+          onChange={onChange} onBlur={onBlur} error={errOf('password')} trailing={pwToggle}
+        />
+        {values.password && <StrengthMeter score={score} t={t} />}
       </div>
 
+      <div aria-hidden="true" className="pointer-events-none absolute h-0 w-0 overflow-hidden opacity-0" style={{ insetInlineStart: '-9999px' }}>
+        <label>
+          Website
+          <input ref={honeyRef} type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </label>
+      </div>
 
-      {errors.general && <InlineError message={errors.general} />}
-      <button type="submit" disabled={loading} className={`${PRIMARY} w-full justify-center px-4 py-3 text-sm uppercase sm:py-3.5 sm:text-base`}>
-        {loading ? <><Spinner /> {t('creating')}</> : (SIGNUP_LABEL[language] || SIGNUP_LABEL.en)}
+      {errors.general && !locked && <InlineError message={errors.general} />}
+
+      <button data-rise type="submit" disabled={loading || locked} className={`${PRIMARY} min-h-14 w-full justify-center px-4 py-3 text-base`}>
+        {loading ? <><Spinner /> {t('creating')}</> : locked ? t('tryAgainIn', { s: secondsLeft }) : (SIGNUP_LABEL[language] || SIGNUP_LABEL.en)}
       </button>
+
+      {locked && <LockMeter seconds={secondsLeft} text={t('lockedBanner', { s: secondsLeft })} />}
     </form>
   );
 });
 
-
-const SignupIllustration = memo(() => (
-  <svg viewBox="0 0 480 480" aria-hidden="true" focusable="false" className="au-illustration aspect-square w-full max-w-full">
-    <circle cx="240" cy="250" r="205" className="fill-[color:var(--acc)] opacity-15" />
-    <circle cx="240" cy="250" r="160" className="fill-none stroke-[color:var(--ink)] opacity-25" strokeWidth="2" strokeDasharray="3 11" strokeLinecap="round" />
-
-
-    <g className="au-float">
-      <rect x="100" y="86" width="290" height="330" rx="28" className="fill-[color:var(--ink)]" />
-      <rect x="90" y="76" width="290" height="330" rx="28" className="fill-[color:var(--card)] stroke-[color:var(--ink)]" strokeWidth="3.5" />
-
-
-      <circle cx="122" cy="106" r="6" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="2" />
-      <circle cx="142" cy="106" r="6" className="fill-[color:var(--soft)] stroke-[color:var(--ink)]" strokeWidth="2" />
-      <circle cx="162" cy="106" r="6" className="fill-[color:var(--soft)] stroke-[color:var(--ink)]" strokeWidth="2" />
-      <path d="M90 128H380" className="stroke-[color:var(--ink)]" strokeWidth="3" />
-
-
-      <circle cx="235" cy="170" r="32" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="3" />
-      <circle cx="235" cy="162" r="10" className="fill-[color:var(--card)] stroke-[color:var(--ink)]" strokeWidth="3" />
-      <path d="M215 191C219 175 251 175 255 191" className="fill-[color:var(--card)] stroke-[color:var(--ink)]" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="263" cy="194" r="13" className="fill-[color:var(--card)] stroke-[color:var(--ink)]" strokeWidth="3" />
-      <path d="M263 188V200M257 194H269" className="fill-none stroke-[color:var(--ink)]" strokeWidth="3" strokeLinecap="round" />
-
-
-      <rect x="118" y="222" width="234" height="36" rx="11" className="fill-[color:var(--field)] stroke-[color:var(--ink)]" strokeWidth="3" />
-      <circle cx="142" cy="235" r="4.5" className="fill-none stroke-[color:var(--ink)]" strokeWidth="2.5" />
-      <path d="M133 248C135 241 149 241 151 248" className="fill-none stroke-[color:var(--ink)]" strokeWidth="2.5" strokeLinecap="round" />
-      <rect x="166" y="237" width="90" height="6" rx="3" className="fill-[color:var(--ink)] opacity-25" />
-
-
-      <rect x="118" y="266" width="234" height="36" rx="11" className="fill-[color:var(--field)] stroke-[color:var(--ink)]" strokeWidth="3" />
-      <rect x="132" y="277" width="20" height="15" rx="3" className="fill-none stroke-[color:var(--ink)]" strokeWidth="2.5" />
-      <path d="M133 279L142 286L151 279" className="fill-none stroke-[color:var(--ink)]" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="166" y="281" width="110" height="6" rx="3" className="fill-[color:var(--ink)] opacity-25" />
-
-
-      <rect x="118" y="310" width="234" height="36" rx="11" className="fill-[color:var(--field)] stroke-[color:var(--ink)]" strokeWidth="3" />
-      <rect x="133" y="325" width="18" height="12" rx="3" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="2.5" />
-      <path d="M137 325V321a5 5 0 0 1 10 0V325" className="fill-none stroke-[color:var(--ink)]" strokeWidth="2.5" strokeLinecap="round" />
-      {[172, 188, 204, 220, 236].map((cx) => <circle key={cx} cx={cx} cy="328" r="3.5" className="fill-[color:var(--ink)]" />)}
-
-
-      {[0, 1, 2, 3].map((i) => (
-        <rect key={i} x={118 + i * 60} y="354" width="54" height="8" rx="4"
-          className={`stroke-[color:var(--ink)] ${i < 3 ? 'fill-[color:var(--acc)]' : 'fill-[color:var(--soft)]'}`} strokeWidth="2" />
-      ))}
-
-
-      <rect x="118" y="370" width="234" height="28" rx="11" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="3" />
-      <rect x="193" y="380" width="84" height="7" rx="3.5" className="fill-[color:var(--ink)] opacity-80" />
-    </g>
-
-
-    <g transform="translate(396 112)">
-      <g className="au-float" style={{ animationDelay: '-1.4s' }}>
-        <path d="M0 -40L34 -26V6C34 27 17 40 0 47C-17 40 -34 27 -34 6V-26Z" transform="translate(6 6)" className="fill-[color:var(--ink)]" />
-        <path d="M0 -40L34 -26V6C34 27 17 40 0 47C-17 40 -34 27 -34 6V-26Z" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="4" strokeLinejoin="round" />
-        <path d="M-13 4L-4 14L14 -9" className="fill-none stroke-[color:var(--ink)]" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-    </g>
-
-
-    <g transform="translate(78 378)">
-      <g className="au-float" style={{ animationDelay: '-2.6s' }}>
-        <circle cx="5" cy="5" r="36" className="fill-[color:var(--ink)]" />
-        <circle r="36" className="fill-[color:var(--card)] stroke-[color:var(--ink)]" strokeWidth="4" />
-        <rect x="-18" y="-13" width="36" height="26" rx="6" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="3.5" />
-        <path d="M-16 -9L0 3L16 -9" className="fill-none stroke-[color:var(--ink)]" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-    </g>
-
-
-    <g transform="translate(412 340)">
-      <g className="au-float" style={{ animationDelay: '-3.6s' }}>
-        <rect x="-23" y="-43" width="56" height="96" rx="13" className="fill-[color:var(--ink)]" />
-        <rect x="-28" y="-48" width="56" height="96" rx="13" className="fill-[color:var(--card)] stroke-[color:var(--ink)]" strokeWidth="4" />
-        <rect x="-20" y="-36" width="40" height="62" rx="7" className="fill-[color:var(--soft)]" />
-        <circle cx="0" cy="-8" r="13" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="3" />
-        <path d="M-6 -8L-2 -4L6 -13" className="fill-none stroke-[color:var(--ink)]" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-        <rect x="-8" y="35" width="16" height="4" rx="2" className="fill-[color:var(--ink)]" />
-      </g>
-    </g>
-
-
-    {[[58, 150], [432, 232], [140, 452]].map(([x, y]) => (
-      <path key={`${x}-${y}`} d={`M${x} ${y - 9}V${y + 9}M${x - 9} ${y}H${x + 9}`} className="fill-none stroke-[color:var(--ink)]" strokeWidth="3" strokeLinecap="round" />
-    ))}
-    <circle cx="70" cy="300" r="6" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="2.5" />
-    <circle cx="438" cy="440" r="5" className="fill-[color:var(--acc)] stroke-[color:var(--ink)]" strokeWidth="2.5" />
-  </svg>
-));
-
-
-export const SignupPage = memo(({ config, darkMode = false }) => {
+export const SignupPage = memo(({ config, darkMode: darkProp = false, toggleDarkMode }) => {
   const language = useAppLanguage();
+  const { darkMode, toggle: handleTheme } = useAuthTheme(darkProp, toggleDarkMode);
   const t = getT(language);
-  const isAr = language === 'ar';
   const navigate = useNavigate();
-
+  useLenis();
 
   const names = useMemo(() => [...config.fields.map((x) => x.name), 'password'], [config]);
   const [values, setValues] = useState(() => Object.fromEntries(names.map((n) => [n, ''])));
@@ -553,18 +808,31 @@ export const SignupPage = memo(({ config, darkMode = false }) => {
   const busyRef = useRef(false);
   const abortRef = useRef(null);
   const leaveTimer = useRef();
-
+  const rootRef = useRef(null);
+  const honeyRef = useRef(null);
+  const mountedAt = useRef(Date.now());
+  const throttle = useThrottle('signupThrottle', REGISTER_MAX, REGISTER_LOCK_MS);
 
   useEffect(() => { document.title = t('pageTitle'); }, [t]);
   useEffect(() => () => { abortRef.current?.abort(); clearTimeout(leaveTimer.current); }, []);
 
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo('[data-bg]', { opacity: 0, scale: 1.06 }, { opacity: 1, scale: 1, duration: 1.4, ease: 'power2.out', clearProps: 'opacity,transform' });
+      gsap.from('[data-hero]', { opacity: 0, y: 18, duration: 0.5, ease: 'power3.out', delay: 0.05, clearProps: 'opacity,transform' });
+      gsap.from('[data-rise]', { opacity: 0, y: 12, duration: 0.4, ease: 'power3.out', stagger: 0.05, delay: 0.2, clearProps: 'opacity,transform' });
+    }, root);
+    return () => ctx.revert();
+  }, []);
 
   const handleChange = useCallback((e) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    const value = liveClean(name, e.target.value);
     setValues((p) => ({ ...p, [name]: value }));
     setErrors((p) => ({ ...p, [name]: validateField(name, value, t), general: '' }));
   }, [t]);
-
 
   const handleBlur = useCallback((e) => {
     const { name, value } = e.target;
@@ -572,19 +840,21 @@ export const SignupPage = memo(({ config, darkMode = false }) => {
     setErrors((p) => ({ ...p, [name]: validateField(name, value, t) }));
   }, [t]);
 
-
-  const handleLogo = useCallback((file) => {
-    if (file && (!LOGO_TYPES.includes(file.type) || file.size > LOGO_MAX_BYTES)) {
-      toast({ icon: 'error', title: t('registerFailedTitle'), text: t('registerFailed'), timer: 3500 });
+  const handleLogo = useCallback(async (file) => {
+    if (!file) { setLogoFile(null); return; }
+    const okMeta = LOGO_TYPES.includes(file.type) && file.size > 0 && file.size <= LOGO_MAX_BYTES;
+    const okBytes = okMeta && await sniffImage(file);
+    if (!okBytes) {
+      toast({ icon: 'error', title: t('registerFailedTitle'), text: t('logoInvalid'), timer: 3500 });
       return;
     }
-    setLogoFile(file || null);
+    setLogoFile(file);
   }, [t]);
-
 
   const register = useCallback(async (payload, email) => {
     if (busyRef.current) return;
     busyRef.current = true;
+    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
@@ -603,13 +873,18 @@ export const SignupPage = memo(({ config, darkMode = false }) => {
       setOtpStep(true);
     } catch (err) {
       if (isCanceled(err)) return;
-      if (err.response?.status === 409) {
+      const status = err?.response?.status;
+      if (status === 429) {
+        throttle.lockFor(retryAfterMs(err));
+        setErrors((p) => ({ ...p, general: t('tooManyRequests') }));
+        toast({ icon: 'error', title: t('registerFailedTitle'), text: t('tooManyRequests'), timer: 3500 });
+      } else if (status === 409) {
         const msg = safeMessage(err, t('emailExists'));
         setErrors((p) => ({ ...p, email: msg, general: '' }));
         setTouched((p) => ({ ...p, email: true }));
         toast({ icon: 'error', title: t('emailExistsTitle'), text: msg, timer: 3500 });
       } else {
-        const msg = safeMessage(err, t('registerFailed'));
+        const msg = err?.response ? safeMessage(err, t('registerFailed')) : t('network');
         setErrors((p) => ({ ...p, general: msg }));
         toast({ icon: 'error', title: t('registerFailedTitle'), text: msg, timer: 3500 });
       }
@@ -617,87 +892,84 @@ export const SignupPage = memo(({ config, darkMode = false }) => {
       busyRef.current = false;
       setLoading(false);
     }
-  }, [config.endpoint, t, language]);
-
+  }, [config.endpoint, t, language, throttle]);
 
   const handleSubmit = useCallback((e) => {
     e.preventDefault();
-    if (busyRef.current) return;
+    if (busyRef.current || throttle.isLocked()) return;
     const cleaned = Object.fromEntries(names.map((n) => [n, cleanValue(n, values[n])]));
     const errs = {};
-    names.forEach((n) => { const m = validateField(n, cleaned[n], t); if (m) errs[n] = m; });
+    names.forEach((n) => { const m = validateField(n, cleaned[n], t, cleaned); if (m) errs[n] = m; });
     setTouched(Object.fromEntries(names.map((n) => [n, true])));
     setErrors(errs);
     if (Object.keys(errs).length) return;
+    if (honeyRef.current?.value || Date.now() - mountedAt.current < MIN_FILL_MS) {
+      setErrors({ general: t('registerFailed') });
+      return;
+    }
+    throttle.fail();
     register(config.toPayload ? config.toPayload(cleaned, logoFile) : cleaned, cleaned.email);
-  }, [names, values, logoFile, register, t, config]);
-
+  }, [names, values, logoFile, register, t, config, throttle]);
 
   const togglePw = useCallback(() => setShowPw((p) => !p), []);
+
   const handleOtpSuccess = useCallback(() => {
     clearTimeout(leaveTimer.current);
     leaveTimer.current = setTimeout(() => navigate('/login'), SUCCESS_DELAY_MS);
   }, [navigate]);
-  const handleOtpBack = useCallback(() => { setOtpStep(false); setPendingEmail(''); }, []);
 
+  const handleOtpBack = useCallback(() => { setOtpStep(false); setPendingEmail(''); }, []);
 
   return (
     <div
+      ref={rootRef}
       dir={languageDirection(language)} lang={language}
-      className={`au-root au-pattern nb ${darkMode ? 'au-pattern-dark nb-dark' : ''} ${THEME[darkMode ? 'dark' : 'light']} relative min-h-dvh w-full overflow-x-hidden bg-[color:var(--page)] text-[color:var(--txt)]`}
+      className={`lg ${darkMode ? 'lg-dark' : ''} relative min-h-screen min-h-[100dvh] [overflow-x:clip]`}
     >
       <Toaster darkMode={darkMode} />
+      <AuthBackdrop darkMode={darkMode} />
 
-
-      <header className="fixed inset-x-0 top-0 z-40 bg-[color:var(--page)]">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
+      <header className="absolute inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-20 sm:px-6 lg:px-8">
           <Link to="/" aria-label="Tech Restore" className={`flex-shrink-0 rounded-md ${FOCUS}`}>
-            <img src={logo} alt="Tech Restore" className="h-8 w-auto sm:h-9" width={120} height={36} decoding="async" />
+            <img src={logo} alt="Tech Restore" className="h-8 w-auto sm:h-10" width={120} height={36} decoding="async" fetchPriority="high" />
           </Link>
-          <div className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
-            <span className="hidden text-sm font-semibold text-[color:var(--mut)] sm:block">{t('haveAccount')}</span>
-            <Link to="/login" className={`${PRIMARY} justify-center px-3 py-2 text-[11px] uppercase sm:px-4 sm:text-xs lg:text-sm`}>{t('signIn')}</Link>
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <AuthToggles language={language} darkMode={darkMode} onToggleTheme={handleTheme} />
+            <span className="hidden truncate text-sm font-semibold text-[color:var(--mu)] md:block">{t('haveAccount')}</span>
+            <Link to="/login" className={`${PRIMARY_PILL} flex-shrink-0 justify-center px-5 py-2 text-xs sm:px-6 sm:text-sm`}>{t('signIn')}</Link>
           </div>
         </div>
       </header>
 
+      <main
+        aria-busy={loading}
+        className="relative z-10 mx-auto flex min-h-screen min-h-[100dvh] w-full max-w-7xl items-center justify-center px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[calc(6rem+env(safe-area-inset-top))] sm:px-6 lg:px-10"
+      >
+        <div data-hero className="ab-glass w-full max-w-[40rem] rounded-[2rem] border border-solid border-[color:var(--ln)] p-6 sm:p-10">
+          <h1 data-rise className="break-words text-3xl font-extrabold leading-tight tracking-[-0.02em] rtl:tracking-normal sm:text-4xl">
+            {t('titleBefore')}{' '}<span className="text-[color:var(--acc)]">{t('titleAccent')}</span>
+          </h1>
+          <p data-rise className="mt-3 text-base font-medium leading-relaxed text-[color:var(--mu)] sm:text-lg">{t('subtitle')}</p>
 
-      <main className="au-mobile-center mx-auto w-full max-w-6xl px-3 pb-8 sm:px-6 sm:pb-12 md:block md:min-h-0 md:pt-24 lg:px-8 lg:pt-28">
-        <div className="mx-auto grid w-full max-w-full grid-cols-1 items-start gap-6 sm:gap-8 md:grid-cols-2 lg:gap-14">
-          <div className="au-in order-2 hidden mt-20 md:order-1 md:sticky md:top-28 md:block">
-            <div className="mx-auto w-full max-w-lg p-4 sm:p-6">
-              <SignupIllustration />
-            </div>
-          </div>
-
-
-          <div className="order-1 mx-auto w-full mt-20 max-w-full space-y-5 md:order-2 md:max-w-xl sm:space-y-6">
-            <div className="au-in text-center md:text-start">
-              <h1 className={`mx-auto max-w-2xl text-2xl font-extrabold [text-wrap:balance] sm:text-3xl lg:text-4xl xl:text-5xl md:mx-0 ${isAr ? 'leading-[1.4] tracking-normal' : 'leading-[1.15] tracking-[-0.04em]'}`}>
-                {t('titleBefore')}{' '}<span className={darkMode ? 'au-hl-dark' : 'au-hl'}>{t('titleAccent')}</span>
-              </h1>
-              <p className="mx-auto mt-3 max-w-xl text-sm font-medium leading-relaxed text-[color:var(--mut)] sm:mt-4 sm:text-base lg:text-lg md:mx-0">{t('subtitle')}</p>
-            </div>
-
-
-            <div style={{ '--i': 1 }} className={`au-in mx-auto w-full max-w-md space-y-4 rounded-2xl p-3.5 sm:max-w-xl sm:space-y-5 sm:p-6 md:mx-0 ${CARD}`}>
-              {otpStep ? (
-                <OTPStep email={pendingEmail} onSuccess={handleOtpSuccess} onBack={handleOtpBack} t={t} darkMode={darkMode} />
-              ) : (
-                <>
-                  <SignupForm
-                    cfg={config} values={values} errors={errors} touched={touched}
-                    onChange={handleChange} onBlur={handleBlur} onSubmit={handleSubmit} loading={loading}
-                    showPw={showPw} onTogglePw={togglePw} t={t}
-                    language={language} logoFile={logoFile} onLogoChange={handleLogo}
-                  />
-                  <p className="text-center text-xs font-semibold text-[color:var(--mut)] sm:text-sm">
-                    {t('haveAccount')} <Link to="/login" className={LINK}>{t('loginHere')}</Link>
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
+          <Pane key={otpStep ? 'otp' : 'form'} className="mt-7 space-y-5">
+            {otpStep ? (
+              <OTPStep email={pendingEmail} onSuccess={handleOtpSuccess} onBack={handleOtpBack} t={t} />
+            ) : (
+              <>
+                <SignupForm
+                  cfg={config} values={values} errors={errors} touched={touched}
+                  onChange={handleChange} onBlur={handleBlur} onSubmit={handleSubmit} loading={loading}
+                  locked={throttle.locked} secondsLeft={throttle.seconds} honeyRef={honeyRef}
+                  showPw={showPw} onTogglePw={togglePw} t={t}
+                  language={language} logoFile={logoFile} onLogoChange={handleLogo}
+                />
+                <p data-rise className="text-center text-sm font-semibold text-[color:var(--mu)]">
+                  {t('haveAccount')} <Link to="/login" className={`${LINK} text-[color:var(--acc)]`}>{t('loginHere')}</Link>
+                </p>
+              </>
+            )}
+          </Pane>
         </div>
       </main>
     </div>

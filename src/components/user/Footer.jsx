@@ -3,9 +3,6 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { FiX } from 'react-icons/fi';
 import { FaFacebookF, FaInstagram, FaWhatsapp } from 'react-icons/fa';
-import {
-  RiHome3Line, RiToolsLine, RiPriceTag3Line, RiTruckLine, RiStore2Line,
-} from 'react-icons/ri';
 import logo from '../../common/images/tech-restore-logo.webp';
 import { useAppLanguage, languageDirection } from '../../common/utils/useAppLanguage';
 import enTranslations from '../../locales/en/translation.json';
@@ -13,6 +10,8 @@ import arTranslations from '../../locales/ar/translation.json';
 import frTranslations from '../../locales/fr/translation.json';
 
 const FOOTER_TRANSLATIONS = { en: enTranslations.footer, ar: arTranslations.footer, fr: frTranslations.footer };
+const SUPPORTED = Object.freeze(['en', 'ar', 'fr']);
+const safeLang = (lang) => (SUPPORTED.includes(lang) ? lang : 'en');
 
 const FOOTER_PATHS = {
   name: 'brand.name',
@@ -65,6 +64,7 @@ const getTx = (language) => {
 };
 
 const WHATSAPP_HREF = 'https://wa.me/201228172702';
+const FONT_URL = 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Cairo:wght@400;600;700;800&display=swap';
 
 const LEGAL_DOCS = {
   en: {
@@ -142,68 +142,64 @@ const LEGAL_DOCS = {
 };
 
 const FT_CSS = `
-  @keyframes ftFade { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes ftRise { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
-  .ft-fade { animation: ftFade .16s ease-out both; }
-  .ft-rise { animation: ftRise .22s cubic-bezier(.2,.8,.2,1) both; }
-  @media (prefers-reduced-motion: reduce) { .ft-fade, .ft-rise { animation: none; } }
+@font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Helvetica');size-adjust:112.6%;ascent-override:93.4%;descent-override:35.2%;line-gap-override:7.4%}
+.nvf{--dx:1;--nb:#e5e7eb;--nbh:#d5d8de;--nba:#c4c8d0;--nbt:#052e1e;--card:#ffffff;--menu:#ffffff;--txt:#052e1e;--mut:rgba(5,46,30,.74);--line:#e5e7eb;--bd:#d1d5db;--shd:#e5e7eb;--soft:#f3f4f6;--hover:#e5e7eb;--acc:#059669;--ring:#047857;--good:#047857;color:var(--txt);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;font-kerning:normal;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent}
+.nvf[dir=rtl]{--dx:-1}
+.nvf-dark{--nb:#2a3b32;--nbh:#35493e;--nba:#415a4c;--nbt:#f2fbf6;--card:#111d17;--menu:#17291f;--txt:#f2fbf6;--mut:rgba(242,251,246,.72);--line:#26372e;--bd:#3a4d42;--shd:#0c1f17;--soft:#1a2b22;--hover:#244034;--acc:#39ff88;--ring:#39ff88;--good:#39ff88;color-scheme:dark}
+.nvf[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
+.nvf[lang=ar] *{letter-spacing:0!important}
+.nvf[lang=ar] :is(p,span,a,button,h2,h3){line-height:1.7}
+.nvf-modal{isolation:isolate;box-shadow:calc(var(--dx)*4px) 6px 0 0 var(--shd),0 20px 44px -14px rgba(5,46,30,.45)}
+.nvf-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) var(--soft);overscroll-behavior:contain}
+@keyframes ftFade{from{opacity:0}to{opacity:1}}
+@keyframes ftRise{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
+.ft-fade{animation:ftFade .16s ease-out both}
+.ft-rise{animation:ftRise .2s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){.ft-fade,.ft-rise{animation:none}}
 `;
-let ftStylesInjected = false;
-const injectFtStylesOnce = () => {
-  if (ftStylesInjected || typeof document === 'undefined') return;
-  const tag = document.createElement('style');
-  tag.setAttribute('data-footer-styles', 'true');
-  tag.textContent = FT_CSS;
-  document.head.appendChild(tag);
-  ftStylesInjected = true;
-};
-injectFtStylesOnce();
 
-const FOCUS_BASE = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2';
-const FONT_LATIN = 'font-[Poppins,ui-sans-serif,system-ui,sans-serif]';
-
-const THEME = {
-  light: {
-    root: 'border-t-[3px] border-black bg-white text-[#052e1e]',
-    bar: 'border-t-[3px] border-black bg-[#f3f4f6]',
-    title: 'text-[#052e1e]',
-    chip: 'rounded-lg border-2 border-black bg-[#39ff88] text-emerald-950 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#000]',
-    social:
-      'rounded-xl border-2 border-black bg-white text-[#052e1e] [box-shadow:calc(var(--dx)*3px)_3px_0_0_#000] hover:bg-[#39ff88] hover:text-emerald-950 hover:[box-shadow:calc(var(--dx)*4px)_4px_0_0_#000]',
-    muted: 'text-[#052e1e]/70',
-    sub: 'text-[#052e1e]/60',
-    tagline: 'text-emerald-700',
-    link: 'text-[#052e1e] hover:text-emerald-700',
-    linkUnderline: 'group-hover:decoration-[#39ff88]',
-    inline: 'hover:text-emerald-700',
-    focus: `${FOCUS_BASE} focus-visible:outline-emerald-600`,
-    modal: 'rounded-2xl border-[3px] border-black bg-white text-[#052e1e] [box-shadow:calc(var(--dx)*8px)_8px_0_0_#000]',
-    modalHead: 'bg-[#f3f4f6]',
-    modalRule: 'border-black/15',
-    modalBtn:
-      'rounded-xl border-[3px] border-black bg-[#39ff88] text-emerald-950 [box-shadow:calc(var(--dx)*4px)_4px_0_0_#000]',
-  },
-  dark: {
-    root: 'border-t-[3px] border-white/15 bg-[#1c1c1e] text-white',
-    bar: 'border-t-[3px] border-white/15 bg-[#141416]',
-    title: 'text-white',
-    chip: 'rounded-lg border-2 border-white/15 bg-[#39ff88] text-emerald-950 [box-shadow:calc(var(--dx)*2px)_2px_0_0_#0b4a35]',
-    social:
-      'rounded-xl border-2 border-white/15 bg-[#2a2a2e] text-white [box-shadow:calc(var(--dx)*3px)_3px_0_0_#0b4a35] hover:bg-[#39ff88] hover:text-emerald-950 hover:[box-shadow:calc(var(--dx)*4px)_4px_0_0_#0b4a35]',
-    muted: 'text-white/70',
-    sub: 'text-white/55',
-    tagline: 'text-[#39ff88]',
-    link: 'text-white/90 hover:text-[#39ff88]',
-    linkUnderline: 'group-hover:decoration-[#39ff88]',
-    inline: 'hover:text-[#39ff88]',
-    focus: `${FOCUS_BASE} focus-visible:outline-[#39ff88]`,
-    modal: 'rounded-2xl border-[3px] border-white/15 bg-[#1c1c1e] text-white [box-shadow:calc(var(--dx)*8px)_8px_0_0_#0b4a35]',
-    modalHead: 'bg-[#2a2a2e]',
-    modalRule: 'border-white/15',
-    modalBtn:
-      'rounded-xl border-[3px] border-white/15 bg-[#39ff88] text-emerald-950 [box-shadow:calc(var(--dx)*4px)_4px_0_0_#0b4a35]',
-  },
+const injectFooterAssets = () => {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById('footer-styles');
+  if (!existing) {
+    const tag = document.createElement('style');
+    tag.id = 'footer-styles';
+    tag.textContent = FT_CSS;
+    document.head.appendChild(tag);
+  } else if (existing.textContent !== FT_CSS) {
+    existing.textContent = FT_CSS;
+  }
+  if (!document.getElementById('cart-fonts')) {
+    const font = document.createElement('link');
+    font.id = 'cart-fonts';
+    font.rel = 'stylesheet';
+    font.href = FONT_URL;
+    font.crossOrigin = 'anonymous';
+    font.referrerPolicy = 'no-referrer';
+    document.head.appendChild(font);
+  }
 };
+injectFooterAssets();
+
+const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
+const MOTION_SAFE = 'motion-reduce:transition-none motion-reduce:active:scale-100 motion-reduce:active:translate-y-0';
+const SH2 = '[box-shadow:calc(var(--dx)*2px)_2px_0_0_var(--shd)]';
+const SH3 = '[box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--shd)]';
+const SH4 = '[box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--shd)]';
+const HOVER_OK = '[@media(hover:hover)]';
+
+const T = {
+  micro: 'text-[11px] leading-4 font-medium tracking-[0.01em] rtl:tracking-normal',
+  caption: 'text-xs leading-[1.125rem] font-semibold',
+  body: 'text-sm leading-5 font-semibold',
+  strong: 'text-sm leading-5 font-bold',
+  title: 'text-base leading-6 font-bold tracking-[-0.01em] rtl:tracking-normal',
+};
+
+const SOCIAL_BTN = `inline-flex h-11 min-w-11 flex-none select-none items-center justify-center gap-2 rounded-xl border-2 border-solid border-[color:var(--nb)] bg-[color:var(--nb)] px-3 text-[color:var(--nbt)] outline-none transition-[transform,box-shadow,background-color,border-color,color] duration-200 ease-out ${SH3} active:translate-y-0.5 active:[box-shadow:none] ${MOTION_SAFE} ${HOVER_OK}:hover:-translate-y-0.5 ${HOVER_OK}:hover:border-[#39ff88] ${HOVER_OK}:hover:bg-[#39ff88] ${HOVER_OK}:hover:text-[#052e1e] ${FOCUS}`;
+const ROW_LINK = `group flex min-h-10 w-full select-none items-center gap-2.5 rounded-xl border-2 border-solid border-transparent px-2 text-[color:var(--txt)] outline-none transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[color:var(--hover)] hover:bg-[color:var(--hover)] active:scale-[.98] active:border-[color:var(--nb)] active:bg-[color:var(--nb)] ${T.body} ${MOTION_SAFE} ${FOCUS}`;
+const BTN_PRIMARY = `inline-flex min-h-10 w-full select-none items-center justify-center gap-2 rounded-xl border-2 border-solid border-[#39ff88] bg-[#39ff88] px-4 text-sm font-bold leading-5 text-[#052e1e] outline-none transition-[transform,box-shadow,background-color,border-color] duration-200 ease-out ${SH3} active:translate-y-0.5 active:border-[#22e676] active:bg-[#22e676] active:[box-shadow:none] ${MOTION_SAFE} ${HOVER_OK}:hover:-translate-y-0.5 ${HOVER_OK}:hover:border-[#7dffb0] ${HOVER_OK}:hover:bg-[#7dffb0] sm:w-auto sm:min-w-[9rem] ${FOCUS}`;
+const ICON_BTN = `inline-flex h-10 w-10 flex-none cursor-pointer select-none items-center justify-center rounded-xl border-2 border-solid border-transparent text-[color:var(--txt)] outline-none transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[color:var(--hover)] hover:bg-[color:var(--hover)] active:scale-90 active:border-[color:var(--nb)] active:bg-[color:var(--nb)] ${MOTION_SAFE} ${FOCUS}`;
 
 const SOCIALS = Object.freeze([
   { id: 'whatsapp', href: WHATSAPP_HREF, Icon: FaWhatsapp },
@@ -212,56 +208,119 @@ const SOCIALS = Object.freeze([
 ]);
 
 const QUICK_LINKS = Object.freeze([
-  { to: '/', Icon: RiHome3Line, key: 'home' },
-  { to: '/repair', Icon: RiToolsLine, key: 'repair' },
-  { to: '/offers', Icon: RiPriceTag3Line, key: 'offers' },
-  { to: '/track', Icon: RiTruckLine, key: 'trackOrder' },
-  { to: '/shops', Icon: RiStore2Line, key: 'shops' },
+  { to: '/', art: 'home', key: 'home' },
+  { to: '/repair', art: 'wrench', key: 'repair' },
+  { to: '/offers', art: 'tag', key: 'offers' },
+  { to: '/track', art: 'truck', key: 'trackOrder' },
+  { to: '/shops', art: 'store', key: 'shops' },
 ]);
 
 const LEGAL_ITEMS = Object.freeze(['privacy', 'terms', 'cookies']);
+const LEGAL_ART = Object.freeze({ privacy: 'shield', terms: 'doc', cookies: 'cookie' });
 
-const PRESS = 'transition-[transform,box-shadow,background-color,color] duration-150 hover:-translate-y-px active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none';
+const ILLO = {
+  home: (
+    <>
+      <path d="M10 21v20h28V21" fill="var(--soft)" />
+      <path d="M5 23 24 8l19 15Z" fill="#39ff88" />
+      <path d="M20 41V30h8v11" fill="var(--card)" />
+    </>
+  ),
+  wrench: <path d="M33 6a10 10 0 0 0-9 13L7 36a4 4 0 0 0 5 5l17-17a10 10 0 0 0 13-9l-6 5-5-1-1-5Z" fill="#39ff88" />,
+  tag: (
+    <>
+      <path d="M6 8a2 2 0 0 1 2-2h15l19 19a3 3 0 0 1 0 4L29 41a3 3 0 0 1-4 0L6 23Z" fill="#39ff88" />
+      <circle cx="15" cy="15" r="3" fill="var(--card)" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M4 14h24v21H4Z" fill="var(--soft)" />
+      <path d="M28 20h9l7 8v7H28Z" fill="#39ff88" />
+      <circle cx="13" cy="36" r="4" fill="var(--card)" />
+      <circle cx="36" cy="36" r="4" fill="var(--card)" />
+    </>
+  ),
+  store: (
+    <>
+      <path d="M7 20h34v21H7Z" fill="var(--soft)" />
+      <path d="M5 9h38l3 11H2Z" fill="#39ff88" />
+      <path d="M20 41V29h8v12" fill="var(--card)" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M24 5 40 11v12c0 10-7 17-16 20C15 40 8 33 8 23V11Z" fill="#39ff88" />
+      <path d="M17 24l5 5 9-10" />
+    </>
+  ),
+  doc: (
+    <>
+      <rect x="10" y="5" width="28" height="38" rx="4" fill="var(--soft)" />
+      <path d="M17 15h14M17 23h14M17 31h8" />
+      <rect x="28" y="30" width="7" height="7" rx="2" fill="#39ff88" />
+    </>
+  ),
+  cookie: (
+    <>
+      <path d="M24 6a18 18 0 1 0 18 18 8 8 0 0 1-9-7 8 8 0 0 1-9-11Z" fill="var(--soft)" />
+      <circle cx="17" cy="22" r="2" fill="#39ff88" />
+      <circle cx="23" cy="32" r="2" fill="#39ff88" />
+      <circle cx="32" cy="30" r="2" fill="#39ff88" />
+    </>
+  ),
+};
 
-const SocialBtn = memo(({ href, Icon, label, text, th }) => (
+const Illo = memo(({ name, className = 'h-6 w-6' }) => (
+  <svg
+    viewBox="0 0 48 48" className={className} aria-hidden="true" focusable="false" fill="none"
+    stroke="var(--txt)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"
+  >
+    {ILLO[name] || ILLO.home}
+  </svg>
+));
+
+const SocialBtn = memo(({ href, Icon, label }) => (
   <a
-    href={href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" aria-label={text ? `${label} ${text}` : label} title={text ? `${label} ${text}` : label}
-    className={`flex h-11 items-center justify-center ${text ? 'gap-2 px-3' : 'w-11'} ${PRESS} ${th.social} ${th.focus}`}
+    href={href}
+    target="_blank"
+    rel="noopener noreferrer nofollow"
+    referrerPolicy="no-referrer"
+    aria-label={label}
+    title={label}
+    className={SOCIAL_BTN}
   >
     <Icon className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
-    {text && <span dir="ltr" className="text-sm font-bold tabular-nums">{text}</span>}
   </a>
 ));
 
-const FooterLink = memo(({ to, Icon, label, th }) => (
+const FooterLink = memo(({ to, art, label }) => (
   <li>
-    <Link to={to} className={`group flex min-h-11 items-center gap-3 rounded-lg py-1 text-sm font-semibold transition-colors duration-150 ${th.link} ${th.focus}`}>
-      <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center transition-transform duration-150 group-hover:-translate-y-0.5 motion-reduce:transition-none ${th.chip}`}>
-        <Icon className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <span className={`min-w-0 truncate group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4 ${th.linkUnderline}`}>{label}</span>
+    <Link to={to} className={ROW_LINK}>
+      <Illo name={art} className="h-6 w-6 flex-none transition-transform duration-150 group-hover:-translate-y-0.5 motion-reduce:transition-none" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
     </Link>
   </li>
 ));
 
-const ColumnTitle = memo(({ th, children }) => (
-  <h3 className={`mb-5 text-sm font-extrabold ${th.title}`}>{children}</h3>
+const LegalButton = memo(({ id, label, onOpen }) => {
+  const click = useCallback(() => onOpen(id), [onOpen, id]);
+  return (
+    <button type="button" onClick={click} aria-haspopup="dialog" className={`${ROW_LINK} text-start`}>
+      <Illo name={LEGAL_ART[id]} className="h-6 w-6 flex-none transition-transform duration-150 group-hover:-translate-y-0.5 motion-reduce:transition-none" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
+  );
+});
+
+const ColumnTitle = memo(({ children }) => (
+  <h3 className={`mb-3 border-b-2 border-solid border-[color:var(--line)] pb-3 ${T.strong} text-[color:var(--mut)]`}>{children}</h3>
 ));
 
-const LegalButton = memo(({ id, label, onOpen, th, block }) => (
-  <button
-    type="button" onClick={() => onOpen(id)} aria-haspopup="dialog"
-    className={`min-h-11 rounded-lg text-start font-semibold transition-colors duration-150 hover:underline hover:underline-offset-4 ${block ? 'flex w-full items-center text-sm' : ''} ${th.muted} ${th.inline} ${th.focus}`}
-  >
-    {label}
-  </button>
-));
-
-const LegalModal = memo(({ title, sections, email, closeLabel, language, th, onClose }) => {
+const LegalModal = memo(({ title, sections, email, closeLabel, language, tone, onClose }) => {
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
   const titleId = useId();
-  const isAr = language === 'ar';
 
   useEffect(() => {
     const prevFocus = document.activeElement;
@@ -293,41 +352,33 @@ const LegalModal = memo(({ title, sections, email, closeLabel, language, th, onC
       dir={languageDirection(language)}
       lang={language}
       onMouseDown={onBackdrop}
-      className={`ft-fade fixed inset-0 z-[1200] flex items-end justify-center bg-black/60 p-4 [--dx:1] rtl:[--dx:-1] sm:items-center ${isAr ? 'font-cairo' : FONT_LATIN}`}
+      className={`${tone} ft-fade fixed inset-0 z-[1200] flex items-end justify-center bg-black/60 p-4 sm:items-center`}
     >
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`ft-rise flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden ${th.modal}`}
+        className="nvf-modal ft-rise flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border-[3px] border-solid border-[color:var(--menu)] bg-[color:var(--menu)] text-[color:var(--txt)]"
       >
-        <div className={`flex items-center justify-between gap-3 border-b-2 px-5 py-4 ${th.modalHead} ${th.modalRule}`}>
-          <h2 id={titleId} className="min-w-0 truncate text-lg font-extrabold tracking-tight rtl:tracking-normal sm:text-xl">{title}</h2>
-          <button
-            ref={closeRef} type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel}
-            className={`flex h-11 w-11 flex-shrink-0 items-center justify-center ${PRESS} ${th.social} ${th.focus}`}
-          >
-            <FiX className="h-5 w-5" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-3 border-b-2 border-solid border-[color:var(--line)] bg-[color:var(--soft)] px-4 py-3">
+          <h2 id={titleId} className={`min-w-0 truncate ${T.title}`}>{title}</h2>
+          <button ref={closeRef} type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={ICON_BTN}>
+            <FiX aria-hidden="true" size={18} />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5">
+        <div className="nvf-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5">
           {sections.map(([heading, text]) => (
             <section key={heading}>
-              <h3 className="mb-1.5 text-sm font-extrabold">{heading}</h3>
-              <p className={`text-sm leading-relaxed ${th.muted}`}>{text.split('{{email}}').join(email)}</p>
+              <h3 className={`mb-1.5 ${T.strong}`}>{heading}</h3>
+              <p className="text-sm font-medium leading-relaxed text-[color:var(--mut)]">{text.split('{{email}}').join(email)}</p>
             </section>
           ))}
         </div>
 
-        <div className={`border-t-2 px-5 py-4 ${th.modalHead} ${th.modalRule}`}>
-          <button
-            type="button" onClick={onClose}
-            className={`inline-flex min-h-11 w-full items-center justify-center px-4 py-2.5 text-sm font-extrabold transition-[transform,box-shadow] duration-150 active:translate-y-0.5 active:[box-shadow:none] motion-reduce:transition-none sm:w-auto sm:min-w-[9rem] ${th.modalBtn} ${th.focus}`}
-          >
-            {closeLabel}
-          </button>
+        <div className="border-t-2 border-solid border-[color:var(--line)] bg-[color:var(--soft)] px-4 py-3">
+          <button type="button" onClick={onClose} className={BTN_PRIMARY}>{closeLabel}</button>
         </div>
       </div>
     </div>,
@@ -336,14 +387,16 @@ const LegalModal = memo(({ title, sections, email, closeLabel, language, th, onC
 });
 
 const Footer = ({ darkMode = false }) => {
-  const language = useAppLanguage();
-  const isAr = language === 'ar';
-  const th = darkMode ? THEME.dark : THEME.light;
+  const language = safeLang(useAppLanguage());
   const [openDoc, setOpenDoc] = useState(null);
 
   const tx = useMemo(() => getTx(language), [language]);
+  const tone = darkMode ? 'nvf nvf-dark' : 'nvf';
+  const dir = languageDirection(language);
 
-  const openLegal = useCallback((id) => setOpenDoc(id), []);
+  const openLegal = useCallback((id) => {
+    if (LEGAL_ITEMS.includes(id)) setOpenDoc(id);
+  }, []);
   const closeLegal = useCallback(() => setOpenDoc(null), []);
 
   const year = useMemo(() => String(new Date().getFullYear()), []);
@@ -353,59 +406,74 @@ const Footer = ({ darkMode = false }) => {
 
   return (
     <footer
-      dir={languageDirection(language)}
+      dir={dir}
       lang={language}
-      className={`relative overflow-hidden [content-visibility:auto] [contain-intrinsic-size:auto_480px] ${isAr ? 'font-cairo' : FONT_LATIN} ${th.root}`}
+      className={`${tone} relative mt-0 overflow-hidden [content-visibility:auto] [contain-intrinsic-size:auto_420px]`}
     >
-      <div className="relative mx-auto max-w-7xl px-4 pb-10 pt-12 [--dx:1] rtl:[--dx:-1] sm:px-6 sm:pt-14 lg:px-8">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-3 lg:gap-12">
-          <div className="space-y-5 sm:col-span-2 lg:col-span-1">
-            <div className="flex items-center gap-3">
-              <img src={logo} alt={tx.name} width={48} height={48} className="h-12 w-auto p-1" loading="lazy" decoding="async" />
-              <div>
-                <p className={`text-lg font-extrabold leading-tight ${th.title}`}>{tx.name}</p>
-                <p className={`text-xs font-semibold ${th.tagline}`}>{tx.tagline}</p>
-              </div>
-            </div>
+      <div className="border-y-2 border-solid border-[color:var(--line)] bg-[color:var(--card)] text-[color:var(--txt)]">
+        <div className="mx-auto grid max-w-[88rem] grid-cols-1 gap-8 px-4 py-8 sm:grid-cols-2 lg:grid-cols-3 lg:gap-10 lg:px-6">
+          <div className="space-y-4 sm:col-span-2 lg:col-span-1">
+            <Link to="/" aria-label={tx.name} className={`inline-flex items-center gap-3 rounded-xl outline-none transition-transform duration-150 ease-out active:scale-[.98] ${MOTION_SAFE} ${FOCUS}`}>
+              <img
+                src={logo}
+                alt=""
+                width={168}
+                height={238}
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                referrerPolicy="no-referrer"
+                className="h-12 w-auto select-none object-contain"
+              />
+              <span className="min-w-0">
+                <span className={`block truncate ${T.title}`}>{tx.name}</span>
+                <span className={`block truncate ${T.caption} text-[color:var(--good)]`}>{tx.tagline}</span>
+              </span>
+            </Link>
 
-            <p className={`max-w-xs text-sm leading-relaxed ${th.muted}`}>{tx.description}</p>
+            <p className={`max-w-xs ${T.body} font-medium text-[color:var(--mut)]`}>{tx.description}</p>
 
             <div>
-              <p className={`mb-3 text-xs font-extrabold ${th.sub}`}>{tx.followUs}</p>
+              <p className={`mb-2.5 ${T.caption} text-[color:var(--mut)]`}>{tx.followUs}</p>
               <div role="group" aria-label={tx.followUs} className="flex flex-wrap gap-3 pe-1">
-                {SOCIALS.map(({ id, ...s }) => <SocialBtn key={id} label={tx[id]} th={th} {...s} />)}
+                {SOCIALS.map(({ id, ...s }) => <SocialBtn key={id} label={tx[id]} {...s} />)}
               </div>
             </div>
           </div>
 
           <nav aria-label={tx.quickLinks}>
-            <ColumnTitle th={th}>{tx.quickLinks}</ColumnTitle>
-            <ul className="space-y-1">
-              {QUICK_LINKS.map(({ key, ...l }) => <FooterLink key={l.to} label={tx[key]} th={th} {...l} />)}
+            <ColumnTitle>{tx.quickLinks}</ColumnTitle>
+            <ul className="space-y-0.5">
+              {QUICK_LINKS.map(({ key, ...l }) => <FooterLink key={l.to} label={tx[key]} {...l} />)}
             </ul>
           </nav>
 
           <div>
-            <ColumnTitle th={th}>{tx.customerService}</ColumnTitle>
-            <ul className="space-y-1">
+            <ColumnTitle>{tx.customerService}</ColumnTitle>
+            <ul className="space-y-0.5">
               {LEGAL_ITEMS.map((id) => (
-                <li key={id}><LegalButton id={id} label={tx[id]} onOpen={openLegal} th={th} block /></li>
+                <li key={id}><LegalButton id={id} label={tx[id]} onOpen={openLegal} /></li>
               ))}
             </ul>
           </div>
         </div>
       </div>
 
-      <div className={th.bar}>
-        <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-5 text-sm sm:px-6 lg:px-8">
-          <p className={`text-center ${th.muted}`}>{tx.copyright.split('{{year}}').join(year)}</p>
+      <div className="bg-[color:var(--soft)] text-[color:var(--txt)]">
+        <div className="mx-auto flex min-h-12 max-w-[88rem] items-center justify-center px-4 py-3 lg:px-6">
+          <p className={`text-center ${T.caption} text-[color:var(--mut)]`}>{tx.copyright.split('{{year}}').join(year)}</p>
         </div>
       </div>
 
       {sections && (
         <LegalModal
-          title={tx[openDoc]} sections={sections} email={tx.email} closeLabel={tx.close}
-          language={language} th={th} onClose={closeLegal}
+          title={tx[openDoc]}
+          sections={sections}
+          email={tx.email}
+          closeLabel={tx.close}
+          language={language}
+          tone={tone}
+          onClose={closeLegal}
         />
       )}
     </footer>
