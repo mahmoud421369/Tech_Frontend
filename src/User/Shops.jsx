@@ -5,10 +5,11 @@ import React, {
 import { Link, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiX, FiSliders, FiArrowRight, FiArrowUp, FiCheck, FiRefreshCw, FiExternalLink, FiNavigation,
-  FiChevronDown, FiChevronLeft, FiChevronRight, FiSearch, FiHeart, FiList, FiTool, FiShoppingBag,
+  FiX, FiSliders, FiArrowRight, FiArrowUp, FiRefreshCw, FiExternalLink, FiNavigation, FiList, FiTool, FiShoppingBag, FiHeart,
 } from 'react-icons/fi';
-import { RiStarFill, RiVerifiedBadgeLine, RiStoreLine } from 'react-icons/ri';
+import {
+  RiStarFill, RiVerifiedBadgeLine, RiStoreLine, RiTrophyFill,
+} from 'react-icons/ri';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -22,8 +23,12 @@ import api from '../common/api/api';
 import queryClient from '../common/utils/queryClient';
 import ShopCard, {
   ShopCardSkeleton, Illo, IconTile, Sk, ShopImage, ShopStats, useShopLogo, safeId, phoneHref, shopFallback,
-  FOCUS, PRESS, HOVER_OK, CARD, CHIP, BTN_PRIMARY, BTN_SECONDARY, BTN_ICON, FIELD, TEXT_LINK,
+  CARD, CHIP, BTN_PRIMARY, BTN_SECONDARY, BTN_ICON, TEXT_LINK,
 } from '../components/user/ShopCard';
+import {
+  FilterSidebar, FilterGroup, FilterOptionList, SortList, RatingFilter, FilterSwitch, FilterToolbar,
+  SearchField, Dropdown, Chip, ChipRail, CountBadge, Pager, useIsDesktop, useLenisPause, prefersReduced, fold,
+} from '../components/user/FilterKit';
 import { useBackToTop, useModalLock } from '../components/user/ListingKit';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
@@ -57,23 +62,23 @@ const SAVED_KEY = 'nb_saved_shops';
 const SAVED_MAX = 500;
 const SHOPS_MAX = 2000;
 const PAGE_SIZE = 12;
-const LOWER_LIMIT = 4;
+const LOWER_LIMIT = 3;
 const TYPE_CHIPS = 6;
-const QUERY_MAX = 100;
 const SEARCH_DEBOUNCE = 300;
 const LEAVE_MS = 180;
 const STATS_STALE = 5 * 60 * 1000;
-const DESKTOP_Q = '(min-width: 1024px)';
 const MOBILE_Q = '(max-width: 639.98px)';
-const REDUCED_Q = '(prefers-reduced-motion: reduce)';
 const CAIRO_URL = 'https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap';
 const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4';
-const LOWER_GRID = 'grid grid-cols-2 gap-3 md:grid-cols-4 lg:gap-4';
-const RATING_STEPS = [4, 4.5, 4.8];
+const ROLE_VALUES = new Set(['ALL', 'REPAIRER', 'SELLER', 'BOTH']);
+const SORT_VALUES = new Set(['relevance', 'ratingHighToLow', 'verifiedFirst', 'nameAZ']);
+const RATING_VALUES = new Set([1, 2, 3, 4]);
+const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4';
+const SPLIT = 'lg:grid-cols-[17rem_minmax(0,1fr)]';
 const EMPTY_LIST = [];
 const SK_FILTERS = [0, 1, 2];
 const SK_ROWS = [0, 1, 2];
+const SK_LOWER = [0, 1, 2];
 const ACTIVITY_SOURCES = { orders: '/api/users/orders', repairs: '/api/users/repair-request' };
 const ACTIVITY_DONE = { orders: 'DELIVERED', repairs: 'DEVICE_DELIVERED' };
 const ACTIVITY_PAGE_SIZE = 1000;
@@ -81,7 +86,11 @@ const ACTIVITY_LIST_MAX = 5000;
 const ACTIVITY_KEY_MAX = 128;
 const ACTIVITY_ITEMS_MAX = 50;
 const DS = { dur: 0.28, ease: 'power3.out' };
-const CTRL_RE = /[\p{Cc}\p{Cf}<>`\\]/gu;
+const SHEET_IN = 0.42;
+const SHEET_OUT = 0.28;
+const SHEET_DRAG_CLOSE = 110;
+const SHEET_VELOCITY_CLOSE = 0.6;
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const CLEAN_RE = /[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu;
 
 const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
@@ -105,6 +114,8 @@ const EXTRA = {
     crumbHome: 'Home', crumbShops: 'Shops', breadcrumb: 'Breadcrumb',
     pagination: 'Pagination', prevPage: 'Previous page', nextPage: 'Next page',
     clearGroup: 'Clear', availability: 'Availability',
+    topRatedTitle: 'Top rated shops', topRatedHint: 'Highest rated by our customers', topRatedBadge: 'Top rated',
+    searchTypes: 'Search shop types', searchCities: 'Search cities', showMore: 'Show more', showLess: 'Show less', andUp: '& up',
   },
   ar: {
     reviewOne: 'تقييم', reviewMany: 'تقييمات', productOne: 'منتج', productMany: 'منتجات',
@@ -118,6 +129,8 @@ const EXTRA = {
     crumbHome: 'الرئيسية', crumbShops: 'المتاجر', breadcrumb: 'مسار التنقل',
     pagination: 'ترقيم الصفحات', prevPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية',
     clearGroup: 'مسح', availability: 'التوفر',
+    topRatedTitle: 'أعلى المتاجر تقييماً', topRatedHint: 'الأعلى تقييماً من عملائنا', topRatedBadge: 'الأعلى تقييماً',
+    searchTypes: 'ابحث في أنواع المتاجر', searchCities: 'ابحث في المدن', showMore: 'عرض المزيد', showLess: 'عرض أقل', andUp: 'فأكثر',
   },
   fr: {
     reviewOne: 'avis', reviewMany: 'avis', productOne: 'produit', productMany: 'produits',
@@ -131,6 +144,8 @@ const EXTRA = {
     crumbHome: 'Accueil', crumbShops: 'Boutiques', breadcrumb: "Fil d'Ariane",
     pagination: 'Pagination', prevPage: 'Page précédente', nextPage: 'Page suivante',
     clearGroup: 'Effacer', availability: 'Disponibilité',
+    topRatedTitle: 'Boutiques les mieux notées', topRatedHint: 'Les mieux notées par nos clients', topRatedBadge: 'Mieux notée',
+    searchTypes: 'Rechercher un type de boutique', searchCities: 'Rechercher une ville', showMore: 'Voir plus', showLess: 'Voir moins', andUp: 'et plus',
   },
 };
 
@@ -149,13 +164,6 @@ const getNumber = (language) => {
 };
 
 const clean = (v, max = 200) => (typeof v === 'string' ? v.replace(CLEAN_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
-
-const sanitizeQuery = (v) => String(v ?? '').normalize('NFKC').replace(CTRL_RE, '').replace(/\s+/g, ' ').replace(/^\s+/, '').slice(0, QUERY_MAX);
-
-const fold = (s) => String(s ?? '')
-  .normalize('NFKD')
-  .replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '')
-  .toLowerCase();
 
 const safeHref = (raw) => {
   if (typeof raw !== 'string' || raw.length > 2048) return undefined;
@@ -196,7 +204,6 @@ const normalizeShop = (s) => {
   };
 };
 
-const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_Q).matches;
 const getLenis = () => (typeof window === 'undefined' ? null : window[LENIS_KEY] || null);
 
 const scrollToEl = (el, offset = -24) => {
@@ -241,9 +248,6 @@ html.lenis,html.lenis body{height:auto}
 @keyframes spFadeOut{from{opacity:1}to{opacity:0}}
 @keyframes spModal{from{opacity:0;transform:translate3d(0,24px,0)}to{opacity:1;transform:none}}
 @keyframes spModalOut{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,24px,0)}}
-@keyframes spDrawer{from{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}to{transform:none}}
-@keyframes spDrawerOut{from{transform:none}to{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}}
-@keyframes spPop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes spHeart{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
 @keyframes spFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @keyframes spTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
@@ -252,9 +256,6 @@ html.lenis,html.lenis body{height:auto}
 .sp-fade-out{animation:spFadeOut .18s ease-in both}
 .sp-modal{animation:spModal .24s cubic-bezier(.2,.8,.2,1) both}
 .sp-modal-out{animation:spModalOut .18s ease-in both}
-.sp-drawer{animation:spDrawer .26s cubic-bezier(.2,.8,.2,1) both}
-.sp-drawer-out{animation:spDrawerOut .18s ease-in both}
-.sp-pop{animation:spPop .14s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
 .sp-heart{animation:spHeart .3s ease-out}
 .sp-float{animation:spFloat 3.2s ease-in-out infinite}
 .sp-twinkle{animation:spTwinkle 2s ease-in-out infinite}
@@ -262,10 +263,10 @@ html.lenis,html.lenis body{height:auto}
 .sp-grid{padding:10px;margin:-10px}
 .sp-defer{content-visibility:auto;contain-intrinsic-size:auto 520px}
 .sp-scroll{scrollbar-width:thin;scrollbar-color:var(--bd) transparent;overscroll-behavior:contain}
-.sp-scroll-x{scrollbar-width:none;-ms-overflow-style:none}
-.sp-scroll-x::-webkit-scrollbar{display:none}
 .sp-layer{will-change:opacity;contain:layout paint style}
-@media (prefers-reduced-motion:reduce){.sp-float,.sp-twinkle,.sp-orbit,.sp-heart,.sp-sk::after,.sp-fade,.sp-fade-out,.sp-modal,.sp-modal-out,.sp-drawer,.sp-drawer-out,.sp-pop{animation:none!important}}
+.sp-sheet{will-change:transform;contain:layout paint;backface-visibility:hidden;padding-bottom:env(safe-area-inset-bottom)}
+.sp-sheet-head{touch-action:none;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){.sp-float,.sp-twinkle,.sp-orbit,.sp-heart,.sp-sk::after,.sp-fade,.sp-fade-out,.sp-modal,.sp-modal-out{animation:none!important}}
 `;
 
 if (typeof document !== 'undefined') {
@@ -328,13 +329,6 @@ const useLenis = () => {
   }, []);
 };
 
-const useLenisPause = () => {
-  useEffect(() => {
-    getLenis()?.stop();
-    return () => { getLenis()?.start(); };
-  }, []);
-};
-
 const useScrollProgress = (barRef) => {
   useEffect(() => {
     const bar = barRef.current;
@@ -358,28 +352,14 @@ const useScrollProgress = (barRef) => {
   }, [barRef]);
 };
 
-const subscribeMq = (q) => (cb) => {
-  const m = window.matchMedia(q);
+const subscribeMobile = (cb) => {
+  const m = window.matchMedia(MOBILE_Q);
   m.addEventListener('change', cb);
   return () => m.removeEventListener('change', cb);
 };
-const subscribeDesktop = subscribeMq(DESKTOP_Q);
-const getDesktop = () => window.matchMedia(DESKTOP_Q).matches;
-const getFalse = () => false;
-const useIsDesktop = () => useSyncExternalStore(subscribeDesktop, getDesktop, getFalse);
-const subscribeMobile = subscribeMq(MOBILE_Q);
 const getMobile = () => window.matchMedia(MOBILE_Q).matches;
+const getFalse = () => false;
 const useIsMobile = () => useSyncExternalStore(subscribeMobile, getMobile, getFalse);
-
-const useDebounced = (value, delay) => {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    if (!value) { setDebounced(value); return undefined; }
-    const h = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(h);
-  }, [value, delay]);
-  return debounced;
-};
 
 const useLeave = (onClose) => {
   const [leaving, setLeaving] = useState(false);
@@ -437,31 +417,6 @@ const useNavOffset = (rootRef) => {
     };
   }, [rootRef]);
   return offset;
-};
-
-const useScrollEdges = (ref, dep) => {
-  const [edges, setEdges] = useState({ prev: false, next: false });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const measure = () => {
-      const max = el.scrollWidth - el.clientWidth;
-      const pos = Math.abs(el.scrollLeft);
-      const next = { prev: pos > 4, next: pos < max - 4 };
-      setEdges((p) => (p.prev === next.prev && p.next === next.next ? p : next));
-    };
-    measure();
-    el.addEventListener('scroll', measure, { passive: true });
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ro?.observe(el);
-    window.addEventListener('resize', measure, { passive: true });
-    return () => {
-      el.removeEventListener('scroll', measure);
-      ro?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [ref, dep]);
-  return edges;
 };
 
 const readSaved = () => {
@@ -690,7 +645,7 @@ const ShopsArt = memo(() => {
   const id = (n) => `${uid}-${n}`;
   const ref = (n) => `url(#${id(n)})`;
   return (
-    <svg viewBox="0 0 480 360" aria-hidden="true" focusable="false" className="h-auto w-full max-w-md">
+    <svg viewBox="0 0 480 360" aria-hidden="true" focusable="false" className="h-auto max-h-[22rem] w-full sm:max-h-[28rem]">
       <defs>
         <radialGradient id={id('blob')} cx="50%" cy="50%" r="50%">
           <stop offset="0" stopColor="#39ff88" stopOpacity=".38" />
@@ -855,8 +810,8 @@ const EmptyShops = memo(({ t, onRetry, fetching }) => {
     return () => ctx.revert();
   }, []);
   return (
-    <section ref={rootRef} aria-label={t('noShops')} className={`grid w-full overflow-hidden rounded-xl md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] ${CARD}`}>
-      <div className="relative flex items-center justify-center overflow-hidden border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-8 md:border-b-0 md:border-e md:py-12">
+    <section ref={rootRef} aria-label={t('noShops')} className={`flex w-full flex-col overflow-hidden rounded-xl ${CARD}`}>
+      <div className="relative flex w-full items-center justify-center overflow-hidden border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] px-4 py-8 md:py-12">
         <div data-item className="flex w-full justify-center"><ShopsArt /></div>
       </div>
       <div className="flex min-w-0 flex-col justify-center gap-6 p-6 sm:p-10">
@@ -867,7 +822,7 @@ const EmptyShops = memo(({ t, onRetry, fetching }) => {
           <h2 data-item className="text-2xl font-bold leading-tight tracking-[-0.01em] rtl:tracking-normal sm:text-3xl">{t('noShops')}</h2>
           <p data-item className="max-w-md text-sm font-medium leading-relaxed text-[color:var(--mu)] sm:text-base">{t('newShopsSoon')}</p>
         </div>
-        <ul className="grid gap-3 sm:grid-cols-3 md:grid-cols-1 xl:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-3">
           {EMPTY_FEATURES.map(({ key, art }) => (
             <li key={key} data-item className="flex items-center gap-3 rounded-lg border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
               <Illo name={art} className="h-9 w-9 flex-none" />
@@ -895,19 +850,20 @@ const GridSkeleton = memo(({ count, label, grid = GRID }) => (
 ));
 
 const ToolbarSkeleton = memo(() => (
-  <div aria-hidden="true" className="mb-5 space-y-4 border-b border-solid border-[color:var(--ln)] pb-5">
+  <div aria-hidden="true" className="mb-5 space-y-4 pb-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Sk className="h-7 w-72 max-w-full" />
       <Sk className="h-11 w-56" />
     </div>
     <div className="flex gap-2">
-      <Sk className="h-10 w-56" /><Sk className="h-10 w-28" /><Sk className="h-10 w-28" /><Sk className="h-10 w-28" />
+      <Sk className="h-12 w-56" /><Sk className="h-12 w-28" /><Sk className="h-12 w-28" />
     </div>
   </div>
 ));
 
 const FilterSkeleton = memo(() => (
-  <div aria-hidden="true" className="space-y-6 self-start">
+  <div aria-hidden="true" className="space-y-6 self-start rounded-3xl border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] p-5">
+    <Sk className="h-7 w-28" />
     {SK_FILTERS.map((g) => (
       <div key={g} className="space-y-2">
         <Sk className="h-5 w-24" />
@@ -917,20 +873,42 @@ const FilterSkeleton = memo(() => (
   </div>
 ));
 
-const LowerSkeleton = memo(() => (
-  <div aria-hidden="true" className="mt-16 space-y-10">
-    <div className="flex items-center gap-3">
-      <Sk className="h-11 w-11 !rounded-full" />
-      <div className="space-y-2"><Sk className="h-5 w-48" /><Sk className="h-3 w-64 max-w-full" /></div>
+const LowerSkeleton = memo(({ showSidebar }) => (
+  <div aria-hidden="true" className={`mt-16 grid gap-x-8 ${showSidebar ? SPLIT : ''}`}>
+    {showSidebar && <div className="hidden lg:block" />}
+    <div className="min-w-0 space-y-10">
+      <div className="flex items-center gap-3">
+        <Sk className="h-11 w-11 !rounded-full" />
+        <div className="space-y-2"><Sk className="h-5 w-48" /><Sk className="h-3 w-64 max-w-full" /></div>
+      </div>
+      <div className={GRID}>{SK_LOWER.map((i) => <ShopCardSkeleton key={i} />)}</div>
     </div>
-    <div className={LOWER_GRID}>{[0, 1, 2, 3].map((i) => <ShopCardSkeleton key={i} />)}</div>
   </div>
+));
+
+const CupTile = memo(() => (
+  <span
+    data-cup
+    className="inline-flex h-11 w-11 flex-none items-center justify-center rounded-2xl border border-solid border-amber-500 bg-amber-300 text-amber-950 shadow-md sm:h-12 sm:w-12"
+  >
+    <RiTrophyFill aria-hidden="true" className="h-6 w-6" />
+  </span>
+));
+
+const TopBadge = memo(({ label }) => (
+  <span
+    title={label}
+    className="pointer-events-none absolute start-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-solid border-amber-500 bg-amber-300 text-amber-950 shadow-md"
+  >
+    <RiTrophyFill aria-hidden="true" className="h-4 w-4" />
+    <span className="sr-only">{label}</span>
+  </span>
 ));
 
 const SectionHead = memo(({ art, title, subtitle }) => (
   <header className="mb-5 flex items-center gap-3">
     <div className="flex min-w-0 items-center gap-3">
-      <Illo name={art} className="h-11 w-11 flex-none sm:h-12 sm:w-12" />
+      {art === 'cup' ? <CupTile /> : <Illo name={art} className="h-11 w-11 flex-none sm:h-12 sm:w-12" />}
       <div className="min-w-0">
         <h2 className="text-lg font-bold leading-7 tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{title}</h2>
         {subtitle && <p className="mt-0.5 line-clamp-1 text-sm font-medium text-[color:var(--mu)]">{subtitle}</p>}
@@ -939,286 +917,200 @@ const SectionHead = memo(({ art, title, subtitle }) => (
   </header>
 ));
 
-const pageWindow = (cur, total) => {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const set = new Set([1, total, cur - 1, cur, cur + 1]);
-  if (cur <= 3) [2, 3, 4].forEach((x) => set.add(x));
-  if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach((x) => set.add(x));
-  const nums = [...set].filter((x) => x >= 1 && x <= total).sort((a, b) => a - b);
-  const out = [];
-  nums.forEach((x, i) => { if (i && x - nums[i - 1] > 1) out.push(`gap-${x}`); out.push(x); });
-  return out;
-};
-
-const Pager = memo(({ page, totalPages, onChange, pending, t }) => {
-  if (totalPages <= 1) return null;
-  return (
-    <nav aria-label={t('pagination')} aria-busy={pending} className="flex flex-wrap items-center justify-center gap-2 pt-10">
-      <button type="button" className={`${BTN_ICON} h-10 w-10`} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t('prevPage')}>
-        <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-      </button>
-      {pageWindow(page, totalPages).map((x) => (typeof x === 'number' ? (
-        <button
-          key={x} type="button" onClick={() => onChange(x)}
-          aria-label={String(x)} aria-current={x === page ? 'page' : undefined}
-          className={`${x === page ? `${BTN_ICON} !border-[#39ff88] !bg-[#39ff88] !text-[#052e1e]` : BTN_ICON} h-10 min-w-[2.5rem] px-2 text-sm font-bold tabular-nums`}
-        >
-          <span dir="ltr">{x}</span>
-        </button>
-      ) : <span key={x} aria-hidden="true" className="px-1 font-bold text-[color:var(--mu)]">…</span>))}
-      <button type="button" className={`${BTN_ICON} h-10 w-10`} disabled={page >= totalPages} onClick={() => onChange(page + 1)} aria-label={t('nextPage')}>
-        <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-      </button>
-    </nav>
-  );
-});
-
-const FilterGroup = memo(({ title, art, children, showClear, onClear, clearLabel, defaultOpen = true }) => {
-  const [open, setOpen] = useState(defaultOpen);
-  const bodyId = useId();
-  return (
-    <section className="border-b border-solid border-[color:var(--ln)] py-4 first:pt-0 last:border-b-0 last:pb-0">
-      <div className="flex items-center gap-2">
-        <button
-          type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}
-          className={`flex min-h-9 min-w-0 flex-1 cursor-pointer items-center rounded-md text-start text-base font-bold ${FOCUS}`}
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            {art && <Illo name={art} className="h-6 w-6 flex-none" />}
-            <span className="truncate">{title}</span>
-          </span>
-        </button>
-        {showClear && (
-          <button
-            type="button" onClick={onClear}
-            className={`flex-none cursor-pointer rounded border border-solid border-[color:var(--good)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--good)] ${PRESS} ${FOCUS}`}
-          >
-            {clearLabel}
-          </button>
-        )}
-        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => setOpen((v) => !v)} className="flex h-9 w-7 flex-none cursor-pointer items-center justify-center">
-          <FiChevronDown className={`h-4 w-4 transition-transform duration-300 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
-      <div
-        id={bodyId}
-        {...(open ? {} : { inert: '' })}
-        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div className="flex flex-col gap-0.5 p-1 pt-2">{children}</div>
-        </div>
-      </div>
-    </section>
-  );
-});
-
-const FilterOption = memo(({ active, label, count, onClick, radio = false }) => {
-  const disabled = count === 0 && !active;
-  return (
-    <button
-      type="button" role={radio ? 'radio' : 'checkbox'} aria-checked={active} disabled={disabled} onClick={onClick}
-      className={`flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-2 text-start text-sm transition-colors duration-150 motion-reduce:transition-none ${FOCUS} ${HOVER_OK}:hover:bg-[color:var(--sf2)] disabled:cursor-not-allowed disabled:opacity-40 ${active ? 'font-semibold' : 'font-medium'}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center border border-solid transition-colors duration-150 motion-reduce:transition-none ${radio ? 'rounded-full' : 'rounded'} ${active ? 'border-[#39ff88] bg-[#39ff88] text-[#052e1e]' : 'border-[color:var(--bd)] bg-[color:var(--sf)]'}`}
-      >
-        {active && <FiCheck className="h-3 w-3" strokeWidth={4} />}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count !== undefined && <span dir="ltr" className="text-xs tabular-nums text-[color:var(--mu)]">{count}</span>}
-    </button>
-  );
-});
-
 const FilterPanel = memo((p) => {
   const {
-    t, shopTypes, countsByType, selectedShopTypes, toggleShopType, clearTypes, cities, selectedCities, toggleCity, clearCities,
-    roleFilter, setRoleFilter, roleCounts, minRating, setMinRating, showVerifiedOnly, toggleVerified,
-    savedOnly, toggleSavedOnly, ratedOnly, toggleRated, hasPhoneOnly, togglePhone, hasAddressOnly, toggleAddress, clearAvailability,
+    t, roleOptions, typeOptions, cityOptions, selectedShopTypes, toggleShopType, clearTypes, selectedCities, toggleCity, clearCities,
+    roleFilter, changeRole, clearRole, minRating, changeRating, clearRating, showVerifiedOnly, setShowVerifiedOnly,
+    savedOnly, setSavedOnly, ratedOnly, setRatedOnly, hasPhoneOnly, setHasPhoneOnly, hasAddressOnly, setHasAddressOnly,
+    clearAvailability, clearMore,
   } = p;
   const clearLabel = t('clearGroup');
+  const availabilityCount = (showVerifiedOnly ? 1 : 0) + (savedOnly ? 1 : 0);
+  const moreCount = (ratedOnly ? 1 : 0) + (hasPhoneOnly ? 1 : 0) + (hasAddressOnly ? 1 : 0);
   return (
     <div className="w-full min-w-0 max-w-full">
-      <FilterGroup art="wrench" title={t('serviceType')} showClear={roleFilter !== 'ALL'} onClear={() => setRoleFilter('ALL')} clearLabel={clearLabel}>
-        <div role="radiogroup" aria-label={t('serviceType')} className="flex flex-col gap-0.5">
-          <FilterOption radio label={t('allShops')} count={roleCounts.ALL} active={roleFilter === 'ALL'} onClick={() => setRoleFilter('ALL')} />
-          <FilterOption radio label={t('repairServices')} count={roleCounts.REPAIRER} active={roleFilter === 'REPAIRER'} onClick={() => setRoleFilter('REPAIRER')} />
-          <FilterOption radio label={t('sellTradeIn')} count={roleCounts.SELLER} active={roleFilter === 'SELLER'} onClick={() => setRoleFilter('SELLER')} />
-          <FilterOption radio label={t('repairAndSell')} count={roleCounts.BOTH} active={roleFilter === 'BOTH'} onClick={() => setRoleFilter('BOTH')} />
-        </div>
+      <FilterGroup art={<Illo name="wrench" className="h-6 w-6 flex-none" />} title={t('serviceType')} showClear={roleFilter !== 'ALL'} onClear={clearRole} clearLabel={clearLabel}>
+        <SortList label={t('serviceType')} value={roleFilter} onChange={changeRole} options={roleOptions} />
       </FilterGroup>
 
-      <FilterGroup art="store" title={t('shopType')} showClear={selectedShopTypes.length > 0} onClear={clearTypes} clearLabel={clearLabel}>
-        {shopTypes.length === 0
+      <FilterGroup art={<Illo name="store" className="h-6 w-6 flex-none" />} title={t('shopType')} count={selectedShopTypes.length} showClear={selectedShopTypes.length > 0} onClear={clearTypes} clearLabel={clearLabel}>
+        {typeOptions.length === 0
           ? <p className="px-2 text-sm text-[color:var(--mu)]">{t('noTypes')}</p>
           : (
-            <div data-lenis-prevent className="sp-scroll flex max-h-52 min-w-0 flex-col gap-0.5 overflow-y-auto">
-              {shopTypes.map((ty) => <FilterOption key={ty} label={ty} count={countsByType[ty] || 0} active={selectedShopTypes.includes(ty)} onClick={() => toggleShopType(ty)} />)}
-            </div>
+            <FilterOptionList
+              searchLabel={t('shopType')}
+              options={typeOptions}
+              selected={selectedShopTypes}
+              onToggle={toggleShopType}
+              showMoreLabel={t('showMore')}
+              showLessLabel={t('showLess')}
+              emptyLabel={t('noTypes')}
+            />
           )}
       </FilterGroup>
 
-      {cities.length > 0 && (
-        <FilterGroup art="pin" title={t('city')} showClear={selectedCities.length > 0} onClear={clearCities} clearLabel={clearLabel} defaultOpen={false}>
-          <div data-lenis-prevent className="sp-scroll flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto">
-            {cities.map((c) => <FilterOption key={c} label={c} active={selectedCities.includes(c)} onClick={() => toggleCity(c)} />)}
-          </div>
+      {cityOptions.length > 0 && (
+        <FilterGroup art={<Illo name="pin" className="h-6 w-6 flex-none" />} title={t('city')} count={selectedCities.length} showClear={selectedCities.length > 0} onClear={clearCities} clearLabel={clearLabel} defaultOpen={false}>
+          <FilterOptionList
+            searchLabel={t('city')}
+            options={cityOptions}
+            selected={selectedCities}
+            onToggle={toggleCity}
+            showMoreLabel={t('showMore')}
+            showLessLabel={t('showLess')}
+            emptyLabel={t('noTypes')}
+          />
         </FilterGroup>
       )}
 
-      <FilterGroup art="star" title={t('minimumRating')} showClear={minRating > 0} onClear={() => setMinRating(0)} clearLabel={clearLabel}>
-        <div role="radiogroup" aria-label={t('minimumRating')} className="flex flex-col gap-0.5">
-          <FilterOption radio label={t('anyRating')} active={minRating === 0} onClick={() => setMinRating(0)} />
-          {RATING_STEPS.map((v) => (
-            <FilterOption
-              key={v} radio active={minRating === v} onClick={() => setMinRating(v)}
-              label={<span className="inline-flex items-center gap-1.5"><RiStarFill aria-hidden="true" className="h-3.5 w-3.5 text-amber-400" /><span dir="ltr">{v}+</span> {t('stars')}</span>}
-            />
-          ))}
-        </div>
+      <FilterGroup art={<Illo name="star" className="h-6 w-6 flex-none" />} title={t('minimumRating')} showClear={minRating > 0} onClear={clearRating} clearLabel={clearLabel}>
+        <RatingFilter label={t('minimumRating')} value={minRating > 0 ? minRating : null} onChange={changeRating} suffix={t('andUp')} />
       </FilterGroup>
 
-      <FilterGroup art="shield" title={t('availability')} showClear={showVerifiedOnly || savedOnly} onClear={clearAvailability} clearLabel={clearLabel}>
-        <FilterOption label={t('verifiedOnly')} active={showVerifiedOnly} onClick={toggleVerified} />
-        <FilterOption label={t('savedOnly')} active={savedOnly} onClick={toggleSavedOnly} />
+      <FilterGroup art={<Illo name="shield" className="h-6 w-6 flex-none" />} title={t('availability')} count={availabilityCount} showClear={availabilityCount > 0} onClear={clearAvailability} clearLabel={clearLabel}>
+        <FilterSwitch label={t('verifiedOnly')} checked={showVerifiedOnly} onChange={setShowVerifiedOnly} />
+        <FilterSwitch label={t('savedOnly')} checked={savedOnly} onChange={setSavedOnly} />
       </FilterGroup>
 
-      <FilterGroup art="filter" title={t('moreFilters')} defaultOpen={false}>
-        <FilterOption label={t('ratedOnly')} active={ratedOnly} onClick={toggleRated} />
-        <FilterOption label={t('hasPhone')} active={hasPhoneOnly} onClick={togglePhone} />
-        <FilterOption label={t('hasAddress')} active={hasAddressOnly} onClick={toggleAddress} />
+      <FilterGroup art={<Illo name="filter" className="h-6 w-6 flex-none" />} title={t('moreFilters')} count={moreCount} showClear={moreCount > 0} onClear={clearMore} clearLabel={clearLabel} defaultOpen={false}>
+        <FilterSwitch label={t('ratedOnly')} checked={ratedOnly} onChange={setRatedOnly} />
+        <FilterSwitch label={t('hasPhone')} checked={hasPhoneOnly} onChange={setHasPhoneOnly} />
+        <FilterSwitch label={t('hasAddress')} checked={hasAddressOnly} onChange={setHasAddressOnly} />
       </FilterGroup>
     </div>
   );
 });
 
-const FilterDrawer = memo(({ onClose, t, total, onClear, hasFilters, children }) => {
-  const [leaving, requestClose] = useLeave(onClose);
-  const titleId = useId();
-  useModalLock(true, requestClose);
+const FilterSheet = memo(({ onClose, title, icon, closeLabel, clearLabel, applyLabel, hasFilters, onClear, children }) => {
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const panelRef = useRef(null);
+  const backdropRef = useRef(null);
+  const closingRef = useRef(false);
+  const dragRef = useRef(null);
+  const returnRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    returnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (panel) panel.focus({ preventScroll: true });
+    if (!panel || !backdrop || prefersReduced()) return undefined;
+    gsap.set(panel, { yPercent: 100 });
+    gsap.set(backdrop, { opacity: 0 });
+    const tl = gsap.timeline();
+    tl.to(backdrop, { opacity: 1, duration: 0.3, ease: 'power1.out' }, 0)
+      .to(panel, { yPercent: 0, duration: SHEET_IN, ease: 'power4.out', clearProps: 'transform' }, 0);
+    return () => { tl.kill(); };
+  }, []);
+
+  useEffect(() => () => {
+    const el = returnRef.current;
+    if (el && document.contains(el)) el.focus({ preventScroll: true });
+  }, []);
+
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!panel || !backdrop || prefersReduced()) { onClose(); return; }
+    gsap.killTweensOf([panel, backdrop]);
+    gsap.to(backdrop, { opacity: 0, duration: SHEET_OUT, ease: 'power1.in' });
+    gsap.to(panel, { yPercent: 100, duration: SHEET_OUT, ease: 'power3.in', onComplete: onClose });
+  }, [onClose]);
+
+  useModalLock(true, close);
   useLenisPause();
+
+  const onPointerDown = useCallback((e) => {
+    if (closingRef.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.target instanceof Element && e.target.closest('button')) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    gsap.killTweensOf(panel);
+    dragRef.current = { id: e.pointerId, startY: e.clientY, lastY: e.clientY, lastT: e.timeStamp, v: 0, dy: 0 };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { }
+  }, []);
+
+  const onPointerMove = useCallback((e) => {
+    const d = dragRef.current;
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!d || d.id !== e.pointerId || !panel || !backdrop) return;
+    const dy = Math.max(0, e.clientY - d.startY);
+    const dt = e.timeStamp - d.lastT;
+    if (dt > 0) d.v = (e.clientY - d.lastY) / dt;
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+    d.dy = dy;
+    gsap.set(panel, { y: dy });
+    gsap.set(backdrop, { opacity: 1 - Math.min(1, dy / (panel.offsetHeight || 1)) });
+  }, []);
+
+  const onPointerEnd = useCallback((e) => {
+    const d = dragRef.current;
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { }
+    if (!panel || !backdrop) return;
+    if (d.dy > SHEET_DRAG_CLOSE || d.v > SHEET_VELOCITY_CLOSE) { close(); return; }
+    gsap.to(panel, { y: 0, duration: 0.3, ease: 'power3.out', clearProps: 'transform' });
+    gsap.to(backdrop, { opacity: 1, duration: 0.3, ease: 'power1.out' });
+  }, [close]);
+
+  const onKeyDown = useCallback((e) => {
+    if (e.key !== 'Tab') return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const nodes = panel.querySelectorAll(FOCUSABLE);
+    if (!nodes.length) { e.preventDefault(); return; }
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === panel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-[1100]" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className={`${leaving ? 'sp-fade-out' : 'sp-fade'} sp-layer absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
-      <div className={`sp-solid ${leaving ? 'sp-drawer-out' : 'sp-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col overflow-hidden border-e border-solid border-[color:var(--ln)] text-[color:var(--tx)]`}>
-        <div className="flex flex-none items-center justify-between gap-3 border-b border-solid border-[color:var(--ln)] px-4 py-3">
-          <h2 id={titleId} className="flex min-w-0 items-center gap-2 text-base font-bold">
-            <Illo name="filter" className="h-7 w-7 flex-shrink-0" /><span className="truncate">{t('filters')}</span>
-          </h2>
-          <button type="button" onClick={requestClose} aria-label={t('closeFilters')} className={`${BTN_ICON} h-9 w-9`}>
-            <FiX aria-hidden="true" className="h-4 w-4" />
-          </button>
+    <div className="fixed inset-0 z-[1100] flex items-end justify-center" role="presentation">
+      <div ref={backdropRef} className="sp-layer absolute inset-0 bg-[color:var(--scrim)]" onClick={close} aria-hidden="true" />
+      <div
+        ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}
+        className={`${CARD} sp-solid sp-sheet relative flex max-h-[88vh] w-full flex-col overflow-hidden !rounded-b-none !rounded-t-3xl outline-none sm:max-w-lg`}
+      >
+        <div
+          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
+          className="sp-sheet-head flex-shrink-0 cursor-grab border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] active:cursor-grabbing"
+        >
+          <div className="flex justify-center pt-2.5">
+            <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-[color:var(--bd)]" />
+          </div>
+          <div className="flex items-center gap-3 px-4 pb-3 pt-2">
+            {icon}
+            <h2 id={titleId} className="min-w-0 flex-1 truncate text-base font-bold">{title}</h2>
+            <button type="button" onClick={close} aria-label={closeLabel} className={`${BTN_ICON} h-9 w-9 flex-shrink-0`}>
+              <FiX aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
         </div>
-        <div data-lenis-prevent className="sp-scroll flex-1 overflow-y-auto p-4">{children}</div>
-        <div className="flex gap-3 border-t border-solid border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {hasFilters && <button type="button" onClick={onClear} className={`${BTN_SECONDARY} min-h-10 flex-1 !px-3 !py-2 text-xs`}>{t('clearAll')}</button>}
-          <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} min-h-10 flex-[2] !px-3 !py-2 text-xs`}>{t('showShops', { count: total })}</button>
+
+        <div data-lenis-prevent className="sp-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          {children}
         </div>
+
+        <footer className={`grid flex-shrink-0 gap-3 border-t border-solid border-[color:var(--ln)] bg-[color:var(--sf)] p-3 ${hasFilters ? 'grid-cols-[auto_1fr]' : 'grid-cols-1'}`}>
+          {hasFilters && (
+            <button type="button" onClick={onClear} className={`${BTN_SECONDARY} min-h-11 px-4 text-sm`}>{clearLabel}</button>
+          )}
+          <button type="button" onClick={close} className={`${BTN_PRIMARY} min-h-11 px-4 text-sm`}>{applyLabel}</button>
+        </footer>
       </div>
     </div>
   );
 });
-
-const Dropdown = memo(({ value, onChange, options, label, icon = null, className = '' }) => {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const rootRef = useRef(null);
-  const btnRef = useRef(null);
-  const listRef = useRef(null);
-  const uid = useId().replace(/:/g, '');
-  const listId = `${uid}-list`;
-  const selectedIdx = Math.max(0, options.findIndex((o) => o.value === value));
-  const current = options[selectedIdx];
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [open]);
-
-  useEffect(() => { if (open) setActive(selectedIdx); }, [open, selectedIdx]);
-  useEffect(() => { if (open) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [open, active]);
-
-  const choose = useCallback((i) => {
-    const o = options[i];
-    if (o) onChange(o.value);
-    setOpen(false);
-    btnRef.current?.focus();
-  }, [options, onChange]);
-
-  const onKeyDown = (e) => {
-    const last = options.length - 1;
-    switch (e.key) {
-      case 'ArrowDown': e.preventDefault(); if (!open) setOpen(true); else setActive((i) => Math.min(i + 1, last)); break;
-      case 'ArrowUp': e.preventDefault(); if (!open) setOpen(true); else setActive((i) => Math.max(i - 1, 0)); break;
-      case 'Home': if (open) { e.preventDefault(); setActive(0); } break;
-      case 'End': if (open) { e.preventDefault(); setActive(last); } break;
-      case 'Enter':
-      case ' ': e.preventDefault(); if (open) choose(active); else setOpen(true); break;
-      case 'Escape': if (open) { e.preventDefault(); e.stopPropagation(); setOpen(false); } break;
-      case 'Tab': setOpen(false); break;
-      default:
-    }
-  };
-
-  return (
-    <div ref={rootRef} className={`relative ${open ? 'z-30' : ''} ${className}`}>
-      <button
-        ref={btnRef} type="button" role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
-        aria-activedescendant={open ? `${uid}-o${active}` : undefined}
-        onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}
-        className={`flex min-h-11 w-full min-w-[8rem] cursor-pointer items-center justify-between gap-2 px-4 text-start text-sm font-semibold ${FIELD} ${PRESS} ${FOCUS} ${HOVER_OK}:hover:border-[color:var(--nbh)]`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          {icon}
-          <span className="hidden text-[color:var(--mu)] sm:inline">{label}:</span>
-          <span className="truncate font-bold">{current?.label}</span>
-        </span>
-        <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <ul
-          ref={listRef} id={listId} role="listbox" aria-label={label} tabIndex={-1} data-lenis-prevent=""
-          className={`sp-pop sp-scroll sp-solid absolute end-0 top-full z-30 mt-2 max-h-64 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-1 shadow-lg ${CARD}`}
-        >
-          {options.map((o, i) => {
-            const selected = o.value === value;
-            return (
-              <li
-                key={o.value} id={`${uid}-o${i}`} role="option" aria-selected={selected}
-                onPointerEnter={() => setActive(i)} onClick={() => choose(i)}
-                className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 text-sm ${
-                  selected ? 'bg-[#39ff88] font-bold text-[#052e1e]' : i === active ? 'bg-[color:var(--sf2)] font-bold' : 'font-medium'
-                }`}
-              >
-                <span className="truncate">{o.label}</span>
-                {selected && <FiCheck aria-hidden="true" className="h-4 w-4 flex-shrink-0" strokeWidth={3} />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-});
-
-const Chip = memo(({ active = false, onClick, icon = null, children, ariaHaspopup }) => (
-  <button
-    type="button" onClick={onClick} aria-pressed={ariaHaspopup ? undefined : active} aria-haspopup={ariaHaspopup}
-    className={`inline-flex h-10 flex-none cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-solid px-3 text-sm ${PRESS} ${FOCUS} ${
-      active
-        ? 'border-[color:var(--good)] bg-[color:var(--sf)] font-semibold text-[color:var(--good)]'
-        : `border-[color:var(--ln)] bg-[color:var(--sf)] font-medium ${HOVER_OK}:hover:border-[color:var(--nbh)]`
-    }`}
-  >
-    {icon}
-    <span className="max-w-[10rem] truncate">{children}</span>
-    {active && <FiX aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.5} />}
-  </button>
-));
 
 const SectionTitle = memo(({ art, children }) => (
   <h3 className="mb-3 flex items-center gap-2 text-sm font-bold">
@@ -1268,7 +1160,15 @@ const DirectionsModal = memo(({ shop, onClose, t }) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) { setStatus('denied'); return; }
     setStatus('locating');
     navigator.geolocation.getCurrentPosition(
-      (p) => { setOrigin({ latitude: p.coords.latitude, longitude: p.coords.longitude }); setStatus('ready'); },
+      (p) => {
+        const { latitude, longitude } = p.coords;
+        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+          setOrigin({ latitude, longitude });
+          setStatus('ready');
+        } else {
+          setStatus('denied');
+        }
+      },
       () => setStatus('denied'),
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
@@ -1427,13 +1327,16 @@ const DetailsModal = memo(({ shop, onClose, onOpen, onDirections, t, language })
   );
 });
 
-const ShopCell = memo(({ shop, saved, actions, t, language, eager }) => {
+const ShopCell = memo(({ shop, saved, actions, t, language, eager, top }) => {
   const a = useShopActivity(shop);
   return (
-    <ShopCard
-      shop={shop} isSaved={saved} actions={actions} t={t} language={language} eager={eager}
-      orders={a.orders} repairs={a.repairs} statsLoading={a.loading}
-    />
+    <>
+      {top && <TopBadge label={t('topRatedBadge')} />}
+      <ShopCard
+        shop={shop} isSaved={saved} actions={actions} t={t} language={language} eager={eager}
+        orders={a.orders} repairs={a.repairs} statsLoading={a.loading}
+      />
+    </>
   );
 });
 
@@ -1452,7 +1355,6 @@ const ShopsContent = memo(({ darkMode }) => {
 
   const [saved, toggleSaved] = useSavedShops();
   const [query, setQuery] = useState('');
-  const debounced = useDebounced(query, SEARCH_DEBOUNCE);
   const [page, setPage] = useState(1);
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [selectedShopTypes, setSelectedShopTypes] = useState([]);
@@ -1473,7 +1375,6 @@ const ShopsContent = memo(({ darkMode }) => {
   const gridRef = useRef(null);
   const lowerRef = useRef(null);
   const barRef = useRef(null);
-  const chipsRef = useRef(null);
   const navOffset = useNavOffset(rootRef);
 
   useScrollProgress(barRef);
@@ -1509,48 +1410,63 @@ const ShopsContent = memo(({ darkMode }) => {
     refetchOnWindowFocus: false,
   });
 
-  const { shopTypes, cities, countsByType, roleCounts, lowerGroups, searchIndex } = useMemo(() => {
+  const {
+    shopTypes, cityOptions, countsByType, roleCounts, lowerGroups, searchIndex, topIds,
+  } = useMemo(() => {
     const types = new Set();
-    const citySet = new Set();
+    const cityCounts = Object.create(null);
     const counts = Object.create(null);
     const index = new Map();
     let rep = 0; let sell = 0; let both = 0; let ver = 0;
     const byRole = { REPAIRER: [], SELLER: [] };
     for (const s of shops) {
       if (s.shopType) { types.add(s.shopType); counts[s.shopType] = (counts[s.shopType] || 0) + 1; }
-      if (s.shopAddress?.city) citySet.add(s.shopAddress.city);
+      const city = s.shopAddress?.city;
+      if (city) cityCounts[city] = (cityCounts[city] || 0) + 1;
       const r = getShopRole(s);
       if (r !== 'SELLER') rep++;
       if (r !== 'REPAIRER') sell++;
       if (r === 'BOTH') both++;
       if (s.verified) ver++;
       if (r === 'REPAIRER' || r === 'SELLER') byRole[r].push(s);
-      index.set(s.id, fold(`${s.name || ''} ${s.shopType || ''} ${s.shopAddress?.city || ''} ${s.shopAddress?.street || ''} ${s.description || ''} ${s.phone || ''}`));
+      index.set(s.id, fold(`${s.name || ''} ${s.shopType || ''} ${city || ''} ${s.shopAddress?.street || ''} ${s.description || ''} ${s.phone || ''}`));
     }
     const top = shops.filter((s) => s.rating > 0).sort((a, b) => b.rating - a.rating).slice(0, LOWER_LIMIT);
     const groups = [];
-    if (top.length) groups.push({ key: 'top', art: 'star', title: 'customerFavorites', sub: 'topRatedSubtitle', list: top, role: null });
+    if (top.length) groups.push({ key: 'top', art: 'cup', title: 'topRatedTitle', sub: 'topRatedHint', list: top });
     for (const sec of ROLE_SECTIONS) {
       const list = [...byRole[sec.role]].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, LOWER_LIMIT);
-      if (list.length) groups.push({ key: sec.role, art: sec.art, title: sec.title, sub: sec.sub, list, role: sec.role });
+      if (list.length) groups.push({ key: sec.role, art: sec.art, title: sec.title, sub: sec.sub, list });
     }
     return {
       shopTypes: [...types].sort(),
-      cities: [...citySet].sort(),
+      cityOptions: Object.keys(cityCounts).sort().map((c) => ({ value: c, label: c, count: cityCounts[c] })),
       countsByType: counts,
       roleCounts: { ALL: shops.length, REPAIRER: rep, SELLER: sell, BOTH: both, VERIFIED: ver },
       lowerGroups: groups,
       searchIndex: index,
+      topIds: new Set(top.map((s) => s.id)),
     };
   }, [shops]);
+
+  const typeOptions = useMemo(
+    () => shopTypes.map((ty) => ({ value: ty, label: ty, count: countsByType[ty] || 0 })),
+    [shopTypes, countsByType],
+  );
+
+  const roleOptions = useMemo(() => [
+    { value: 'ALL', label: t('allShops'), count: roleCounts.ALL },
+    { value: 'REPAIRER', label: t('repairServices'), count: roleCounts.REPAIRER },
+    { value: 'SELLER', label: t('sellTradeIn'), count: roleCounts.SELLER },
+    { value: 'BOTH', label: t('repairAndSell'), count: roleCounts.BOTH },
+  ], [t, roleCounts]);
 
   const chipTypes = useMemo(
     () => [...shopTypes].sort((a, b) => (countsByType[b] || 0) - (countsByType[a] || 0)).slice(0, TYPE_CHIPS),
     [shopTypes, countsByType],
   );
 
-  const term = useMemo(() => fold(debounced).trim(), [debounced]);
-  const isStale = query !== debounced;
+  const term = useMemo(() => fold(query).trim(), [query]);
 
   const filteredShops = useMemo(() => {
     const list = shops.filter((s) => {
@@ -1598,13 +1514,27 @@ const ShopsContent = memo(({ darkMode }) => {
     if (!el || prefersReduced()) return undefined;
     const ctx = gsap.context(() => {
       const targets = gsap.utils.toArray('[data-reveal]');
-      if (!targets.length) return;
-      gsap.set(targets, { opacity: 0, y: 14 });
-      ScrollTrigger.batch(targets, {
-        start: 'top 94%',
-        once: true,
-        onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.06, overwrite: true, clearProps: 'opacity,transform' }),
-      });
+      if (targets.length) {
+        gsap.set(targets, { opacity: 0, y: 14 });
+        ScrollTrigger.batch(targets, {
+          start: 'top 94%',
+          once: true,
+          onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.06, overwrite: true, clearProps: 'opacity,transform' }),
+        });
+      }
+      const cups = gsap.utils.toArray('[data-cup]');
+      if (cups.length) {
+        gsap.from(cups, {
+          scale: 0.4,
+          rotate: -18,
+          opacity: 0,
+          duration: 0.55,
+          ease: 'back.out(1.8)',
+          stagger: 0.08,
+          clearProps: 'opacity,transform',
+          scrollTrigger: { trigger: el, start: 'top 90%', once: true },
+        });
+      }
     }, el);
     return () => ctx.revert();
   }, [lowerKey]);
@@ -1622,35 +1552,30 @@ const ShopsContent = memo(({ darkMode }) => {
   const showTools = !isLoading && !isError && hasShops;
   const showSidebar = isDesktop && (isLoading || (!isError && hasShops));
   const showFilterButton = !isDesktop && showTools;
-
+  const showLower = !isLoading && !isError && lowerGroups.length > 0;
   const chipKey = `${chipTypes.length}:${showFilterButton}:${selectedShopTypes.length}`;
-  const edges = useScrollEdges(chipsRef, chipKey);
-
-  const nudgeChips = useCallback((sign) => {
-    const el = chipsRef.current;
-    if (!el) return;
-    const flip = isRTL ? -1 : 1;
-    el.scrollBy({ left: sign * flip * Math.max(200, el.clientWidth * 0.6), behavior: prefersReduced() ? 'auto' : 'smooth' });
-  }, [isRTL]);
-  const nudgeNext = useCallback(() => nudgeChips(1), [nudgeChips]);
-  const nudgePrev = useCallback(() => nudgeChips(-1), [nudgeChips]);
 
   const changePage = useCallback((p) => {
     startTransition(() => setPage(Math.min(Math.max(1, Math.floor(Number(p)) || 1), totalPages)));
     scrollToEl(listRef.current);
   }, [totalPages]);
-  const onSearchChange = useCallback((e) => setQuery(sanitizeQuery(e.target.value)), []);
-  const clearSearch = useCallback(() => setQuery(''), []);
+  const changeRole = useCallback((v) => { if (ROLE_VALUES.has(v)) setRoleFilter(v); }, []);
+  const changeSort = useCallback((v) => { if (SORT_VALUES.has(v)) setSortBy(v); }, []);
+  const changeRating = useCallback((v) => { const n = Number(v); setMinRating(RATING_VALUES.has(n) ? n : 0); }, []);
+  const clearRole = useCallback(() => setRoleFilter('ALL'), []);
+  const clearRating = useCallback(() => setMinRating(0), []);
+  const toggleRepairer = useCallback(() => setRoleFilter((p) => (p === 'REPAIRER' ? 'ALL' : 'REPAIRER')), []);
+  const toggleSeller = useCallback(() => setRoleFilter((p) => (p === 'SELLER' ? 'ALL' : 'SELLER')), []);
+  const toggleBoth = useCallback(() => setRoleFilter((p) => (p === 'BOTH' ? 'ALL' : 'BOTH')), []);
+  const toggleTopRating = useCallback(() => setMinRating((p) => (p >= 4 ? 0 : 4)), []);
   const toggleShopType = useCallback((ty) => setSelectedShopTypes((p) => (p.includes(ty) ? p.filter((x) => x !== ty) : [...p, ty])), []);
   const toggleCity = useCallback((c) => setSelectedCities((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])), []);
   const clearTypes = useCallback(() => setSelectedShopTypes([]), []);
   const clearCities = useCallback(() => setSelectedCities([]), []);
   const toggleVerified = useCallback(() => setShowVerifiedOnly((v) => !v), []);
   const toggleSavedOnly = useCallback(() => setSavedOnly((v) => !v), []);
-  const toggleRated = useCallback(() => setRatedOnly((v) => !v), []);
-  const togglePhone = useCallback(() => setHasPhoneOnly((v) => !v), []);
-  const toggleAddress = useCallback(() => setHasAddressOnly((v) => !v), []);
   const clearAvailability = useCallback(() => { setShowVerifiedOnly(false); setSavedOnly(false); }, []);
+  const clearMore = useCallback(() => { setRatedOnly(false); setHasPhoneOnly(false); setHasAddressOnly(false); }, []);
   const clearFilters = useCallback(() => {
     setQuery(''); setRoleFilter('ALL'); setSelectedShopTypes([]); setSelectedCities([]); setMinRating(0);
     setShowVerifiedOnly(false); setSavedOnly(false); setRatedOnly(false); setHasPhoneOnly(false); setHasAddressOnly(false);
@@ -1680,14 +1605,35 @@ const ShopsContent = memo(({ darkMode }) => {
   ], [t]);
 
   const panelProps = {
-    t, shopTypes, countsByType, selectedShopTypes, toggleShopType, clearTypes, cities, selectedCities, toggleCity, clearCities,
-    roleFilter, setRoleFilter, roleCounts, minRating, setMinRating, showVerifiedOnly, toggleVerified,
-    savedOnly, toggleSavedOnly, ratedOnly, toggleRated, hasPhoneOnly, togglePhone, hasAddressOnly, toggleAddress, clearAvailability,
+    t, roleOptions, typeOptions, cityOptions, selectedShopTypes, toggleShopType, clearTypes, selectedCities, toggleCity, clearCities,
+    roleFilter, changeRole, clearRole, minRating, changeRating, clearRating, showVerifiedOnly, setShowVerifiedOnly,
+    savedOnly, setSavedOnly, ratedOnly, setRatedOnly, hasPhoneOnly, setHasPhoneOnly, hasAddressOnly, setHasAddressOnly,
+    clearAvailability, clearMore,
   };
 
   const renderCard = (s, i) => (
-    <ShopCell shop={s} saved={saved.has(s.id)} actions={actions} t={t} language={language} eager={i < 4} />
+    <ShopCell shop={s} saved={saved.has(s.id)} actions={actions} t={t} language={language} eager={i < 3} top={topIds.has(s.id)} />
   );
+
+  const railChips = !isDesktop && showTools ? (
+    <div className="min-w-0 flex-1 basis-full">
+      <ChipRail isRTL={isRTL} prevLabel={t('scrollPrev')} nextLabel={t('scrollNext')} depKey={chipKey}>
+        <Chip onClick={openDrawer} ariaHaspopup="dialog" icon={<FiSliders aria-hidden="true" className="h-4 w-4" />}>
+          {t('filters')}
+          {activeCount > 0 && <CountBadge count={activeCount} />}
+        </Chip>
+        <Chip active={roleFilter === 'REPAIRER'} onClick={toggleRepairer} icon={<FiTool aria-hidden="true" className="h-4 w-4" />}>{t('repairServices')}</Chip>
+        <Chip active={roleFilter === 'SELLER'} onClick={toggleSeller} icon={<FiShoppingBag aria-hidden="true" className="h-4 w-4" />}>{t('sellTradeIn')}</Chip>
+        <Chip active={roleFilter === 'BOTH'} onClick={toggleBoth} icon={<FiRefreshCw aria-hidden="true" className="h-4 w-4" />}>{t('repairAndSell')}</Chip>
+        <Chip active={minRating >= 4} onClick={toggleTopRating} icon={<RiStarFill aria-hidden="true" className="h-4 w-4" />}>4+ {t('stars')}</Chip>
+        <Chip active={showVerifiedOnly} onClick={toggleVerified} icon={<RiVerifiedBadgeLine aria-hidden="true" className="h-4 w-4" />}>{t('verified')}</Chip>
+        <Chip active={savedOnly} onClick={toggleSavedOnly} icon={<FiHeart aria-hidden="true" className="h-4 w-4" />}>{t('savedOnly')}</Chip>
+        {chipTypes.map((ty) => (
+          <Chip key={ty} active={selectedShopTypes.includes(ty)} onClick={() => toggleShopType(ty)}>{ty}</Chip>
+        ))}
+      </ChipRail>
+    </div>
+  ) : null;
 
   return (
     <div
@@ -1703,93 +1649,56 @@ const ShopsContent = memo(({ darkMode }) => {
         className="mx-auto max-w-[1680px] px-4 pb-28 sm:px-6 md:pb-16 lg:px-10"
         aria-busy={isLoading || isPending}
       >
-        <div data-hero className={`grid gap-x-8 gap-y-4 pt-4 sm:pt-6 ${showSidebar ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
+        <div data-hero className={`grid gap-x-8 gap-y-4 pt-4 sm:pt-6 ${showSidebar ? SPLIT : ''}`}>
           {showSidebar && (
-            <aside className="self-start lg:sticky lg:ps-2" style={{ top: navOffset + 16 }} aria-label={t('filters')}>
+            <div className="self-start">
               {isLoading ? <FilterSkeleton /> : (
-                <div data-lenis-prevent className={`sp-scroll max-h-[calc(100vh-8rem)] overflow-y-auto rounded-xl bg-[color:var(--sf)] p-4`}>
+                <FilterSidebar
+                  label={t('filters')}
+                  title={t('filters')}
+                  icon={<Illo name="filter" className="h-8 w-8 flex-none" />}
+                  bodyClassName="p-5"
+                >
                   <FilterPanel {...panelProps} />
-                </div>
+                </FilterSidebar>
               )}
-            </aside>
+            </div>
           )}
 
           <section ref={listRef} className="min-w-0 scroll-mt-6" aria-label={t('allShopsTitle')}>
             {isLoading && <ToolbarSkeleton />}
 
             {showTools && (
-              <div className="mb-5 space-y-4 border-b border-solid border-[color:var(--ln)] pb-5">
-                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                  <p role="status" className="flex min-w-0 items-center gap-3 text-base font-medium leading-7 sm:text-xl">
-                    <Illo name="store" className="h-10 w-10 flex-none" />
-                    <span className="min-w-0">
-                      <span dir="ltr" className="font-bold tabular-nums">{num(filteredShops.length)}</span>
-                      {' '}{t('shopsFound')}
-                    </span>
-                  </p>
-                  {hasFilters && (
-                    <button type="button" onClick={clearFilters} className={`${TEXT_LINK} flex-none cursor-pointer whitespace-nowrap px-2 text-sm font-bold text-[color:var(--good)] underline decoration-2 underline-offset-4`}>{t('clearAll')}</button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
-                  <div role="search" className={`relative flex h-11 min-w-0 flex-1 basis-full items-center gap-2 px-4 focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)] sm:basis-0 ${FIELD}`}>
-                    <FiSearch aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" />
-                    <input
-                      type="search" value={query} onChange={onSearchChange} placeholder={t('search')} aria-label={t('searchAria')}
-                      maxLength={QUERY_MAX} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" inputMode="search"
-                      className="min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-[color:var(--mu)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-                    />
-                    {query && (
-                      <button type="button" onClick={clearSearch} aria-label={t('clearSearch')} className={`flex h-6 w-6 flex-none cursor-pointer items-center justify-center rounded-full ${FOCUS}`}>
-                        <FiX aria-hidden="true" className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                  <Dropdown
-                    value={sortBy} onChange={setSortBy} options={sortOptions} label={t('sortBy')}
-                    icon={<FiList aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--mu)]" />}
-                    className="min-w-0 flex-1 sm:w-64 sm:flex-none"
-                  />
-                </div>
-
-                {!isDesktop && (
-                  <div className="flex items-center gap-2">
-                    {edges.prev && (
-                      <button type="button" onClick={nudgePrev} aria-label={t('scrollPrev')} className={`${BTN_ICON} h-9 w-9 flex-none !rounded-full`}>
-                        <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-                      </button>
-                    )}
-                    <div ref={chipsRef} className="sp-scroll-x flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
-                      {showFilterButton && (
-                        <Chip onClick={openDrawer} ariaHaspopup="dialog" icon={<FiSliders aria-hidden="true" className="h-4 w-4" />}>
-                          {t('filters')}
-                          {activeCount > 0 && (
-                            <span dir="ltr" className={`inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[11px] font-bold tabular-nums ${CHIP}`}>{activeCount}</span>
-                          )}
-                        </Chip>
-                      )}
-                      <Chip active={roleFilter === 'REPAIRER'} onClick={() => setRoleFilter(roleFilter === 'REPAIRER' ? 'ALL' : 'REPAIRER')} icon={<FiTool aria-hidden="true" className="h-4 w-4" />}>{t('repairServices')}</Chip>
-                      <Chip active={roleFilter === 'SELLER'} onClick={() => setRoleFilter(roleFilter === 'SELLER' ? 'ALL' : 'SELLER')} icon={<FiShoppingBag aria-hidden="true" className="h-4 w-4" />}>{t('sellTradeIn')}</Chip>
-                      <Chip active={roleFilter === 'BOTH'} onClick={() => setRoleFilter(roleFilter === 'BOTH' ? 'ALL' : 'BOTH')} icon={<FiRefreshCw aria-hidden="true" className="h-4 w-4" />}>{t('repairAndSell')}</Chip>
-                      <Chip active={minRating >= 4} onClick={() => setMinRating(minRating >= 4 ? 0 : 4)} icon={<RiStarFill aria-hidden="true" className="h-4 w-4" />}>4+ {t('stars')}</Chip>
-                      <Chip active={showVerifiedOnly} onClick={toggleVerified} icon={<RiVerifiedBadgeLine aria-hidden="true" className="h-4 w-4" />}>{t('verified')}</Chip>
-                      <Chip active={savedOnly} onClick={toggleSavedOnly} icon={<FiHeart aria-hidden="true" className="h-4 w-4" />}>{t('savedOnly')}</Chip>
-                      {chipTypes.map((ty) => (
-                        <Chip key={ty} active={selectedShopTypes.includes(ty)} onClick={() => toggleShopType(ty)}>{ty}</Chip>
-                      ))}
-                    </div>
-                    {edges.next && (
-                      <button type="button" onClick={nudgeNext} aria-label={t('scrollNext')} className={`${BTN_ICON} h-9 w-9 flex-none !rounded-full`}>
-                        <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              <FilterToolbar
+                count={num(filteredShops.length)}
+                countLabel={t('shopsFound')}
+                hasFilters={hasFilters}
+                onClearAll={clearFilters}
+                clearAllLabel={t('clearAll')}
+                lead={<Illo name="store" className="h-10 w-10 flex-none" />}
+                below={railChips}
+              >
+                <SearchField
+                  value={query}
+                  onChange={setQuery}
+                  placeholder={t('search')}
+                  ariaLabel={t('searchAria')}
+                  clearLabel={t('clearSearch')}
+                  delay={SEARCH_DEBOUNCE}
+                />
+                <Dropdown
+                  tall
+                  value={sortBy}
+                  onChange={changeSort}
+                  options={sortOptions}
+                  label={t('sortBy')}
+                  icon={<FiList aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--mu)]" />}
+                  className="min-w-0 flex-1 sm:w-64 sm:flex-none"
+                />
+              </FilterToolbar>
             )}
 
-            <div aria-busy={isStale} className={`transition-opacity duration-200 motion-reduce:transition-none ${isPending || isStale ? 'opacity-60' : ''}`}>
+            <div className={`transition-opacity duration-200 motion-reduce:transition-none ${isPending ? 'opacity-60' : ''}`}>
               {isLoading ? (
                 <GridSkeleton count={PAGE_SIZE} label={t('loading')} />
               ) : isError && !hasShops ? (
@@ -1802,30 +1711,41 @@ const ShopsContent = memo(({ darkMode }) => {
                 <>
                   <ul ref={gridRef} className={`${GRID} sp-grid`}>
                     {paged.map((s, i) => (
-                      <li key={s.id} data-card className="h-full min-w-0">{renderCard(s, i)}</li>
+                      <li key={s.id} data-card className="relative h-full min-w-0">{renderCard(s, i)}</li>
                     ))}
                   </ul>
-                  <Pager page={safePage} totalPages={totalPages} onChange={changePage} pending={isPending} t={t} />
+                  <Pager
+                    page={safePage}
+                    totalPages={totalPages}
+                    onChange={changePage}
+                    pending={isPending}
+                    navLabel={t('pagination')}
+                    prevLabel={t('prevPage')}
+                    nextLabel={t('nextPage')}
+                  />
                 </>
               )}
             </div>
           </section>
         </div>
 
-        {isLoading && <LowerSkeleton />}
+        {isLoading && <LowerSkeleton showSidebar={showSidebar} />}
 
-        {!isLoading && !isError && lowerGroups.length > 0 && (
-          <div ref={lowerRef} className="sp-defer mt-16 space-y-16">
-            {lowerGroups.map((g) => (
-              <section key={g.key} aria-label={t(g.title)}>
-                <SectionHead art={g.art} title={t(g.title)} subtitle={t(g.sub)} />
-                <ul className={LOWER_GRID}>
-                  {g.list.map((s, i) => (
-                    <li key={s.id} data-reveal className="h-full min-w-0">{renderCard(s, i + 8)}</li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+        {showLower && (
+          <div className={`sp-defer mt-16 grid gap-x-8 ${showSidebar ? SPLIT : ''}`}>
+            {showSidebar && <div aria-hidden="true" className="hidden lg:block" />}
+            <div ref={lowerRef} className="min-w-0 space-y-16">
+              {lowerGroups.map((g) => (
+                <section key={g.key} aria-label={t(g.title)}>
+                  <SectionHead art={g.art} title={t(g.title)} subtitle={t(g.sub)} />
+                  <ul className={GRID}>
+                    {g.list.map((s, i) => (
+                      <li key={s.id} data-reveal className="relative h-full min-w-0">{renderCard(s, i + 6)}</li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
           </div>
         )}
       </main>
@@ -1841,9 +1761,18 @@ const ShopsContent = memo(({ darkMode }) => {
       </div>
 
       {drawerOpen && !isDesktop && (
-        <FilterDrawer onClose={closeDrawer} t={t} total={num(filteredShops.length)} onClear={clearFilters} hasFilters={hasFilters}>
+        <FilterSheet
+          onClose={closeDrawer}
+          title={t('filters')}
+          icon={<Illo name="filter" className="h-8 w-8 flex-shrink-0" />}
+          closeLabel={t('closeFilters')}
+          clearLabel={t('clearAll')}
+          applyLabel={t('showShops', { count: num(filteredShops.length) })}
+          hasFilters={hasFilters}
+          onClear={clearFilters}
+        >
           <FilterPanel {...panelProps} />
-        </FilterDrawer>
+        </FilterSheet>
       )}
 
       {detailsShop && (
@@ -1853,7 +1782,6 @@ const ShopsContent = memo(({ darkMode }) => {
       {directionsShop && (
         <DirectionsModal key={`dir-${directionsShop.id}`} shop={directionsShop} onClose={closeDirections} t={t} />
       )}
-
     </div>
   );
 });

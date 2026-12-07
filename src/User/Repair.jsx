@@ -15,6 +15,7 @@ import Lenis from 'lenis';
 import '@fontsource/poppins/latin-400.css';
 import '@fontsource/poppins/latin-600.css';
 import '@fontsource/poppins/latin-700.css';
+import '@fontsource/poppins/latin-800.css';
 import poppins400 from '@fontsource/poppins/files/poppins-latin-400-normal.woff2';
 import poppins600 from '@fontsource/poppins/files/poppins-latin-600-normal.woff2';
 import poppins700 from '@fontsource/poppins/files/poppins-latin-700-normal.woff2';
@@ -71,9 +72,12 @@ const LOCAL_TEXT = {
     pageSub: 'Trusted repair shops, clear prices, and live tracking from pickup to delivery.',
     summaryNote: 'You approve the price before any repair starts.',
     pickShop: 'Select shop', statOrders: 'Orders', statRepairs: 'Repairs',
-    heroA: 'Cracked, dead or soaked?', heroB: 'We bring it back to life.', heroCta: 'Start your repair',
-    heroSub: 'Pick a trusted repair shop, approve a clear price, and follow your device live from pickup to your door.',
-    perkPrice: 'Clear prices', perkTrack: 'Live tracking', perkShops: 'Verified shops',
+    heroL1: 'Fix it.', heroL2: 'Restore it.', heroL3: 'Love it.',
+    heroTag: 'Tech Restore: broken today, brand new tomorrow.',
+    heroSub: 'Cracked screens, tired batteries, lost files. We bring your devices back to life, fast, fair and tracked every step of the way.',
+    perkDiag: 'Phone Diagnosis', perkDiagD: 'Find the fault fast with a full device check.',
+    perkBattery: 'Battery Replacement', perkBatteryD: 'Fresh batteries for longer life between charges.',
+    perkData: 'Data Recovery', perkDataD: 'Rescue photos and files from damaged devices.',
     devicesTitle: 'Devices we repair', devPhone: 'Phones', devTablet: 'Tablets', devLaptop: 'Laptops',
     devComputer: 'Computers', devWatch: 'Smart Watches', devConsole: 'Game Consoles',
     devTv: 'Smart TVs', devCamera: 'Cameras', devAudio: 'Headphones', devSpeaker: 'Speakers', devPrinter: 'Printers', devDrone: 'Drones',
@@ -95,9 +99,12 @@ const LOCAL_TEXT = {
     pageSub: 'متاجر صيانة موثوقة، أسعار واضحة، وتتبّع مباشر من الاستلام حتى التسليم.',
     summaryNote: 'توافق على السعر قبل بدء أي إصلاح.',
     pickShop: 'اختر المتجر', statOrders: 'الطلبات', statRepairs: 'الإصلاحات',
-    heroA: 'شاشة مكسورة أو جهاز متوقف؟', heroB: 'نعيد له الحياة بسرعة.', heroCta: 'ابدأ طلب الإصلاح',
-    heroSub: 'اختر متجر صيانة موثوقًا، وافق على سعر واضح، وتابع جهازك مباشرة من الاستلام حتى باب بيتك.',
-    perkPrice: 'أسعار واضحة', perkTrack: 'تتبّع مباشر', perkShops: 'متاجر موثّقة',
+    heroL1: 'أصلحه.', heroL2: 'استعده.', heroL3: 'استمتع به.',
+    heroTag: 'Tech Restore: معطّل اليوم، جديد غدًا.',
+    heroSub: 'شاشات مكسورة، بطاريات منهكة، وملفات ضائعة. نعيد أجهزتك للحياة بسرعة وبسعر عادل وتتبّع في كل خطوة.',
+    perkDiag: 'فحص الهاتف', perkDiagD: 'نحدد العطل بسرعة بفحص كامل للجهاز.',
+    perkBattery: 'تغيير البطارية', perkBatteryD: 'بطاريات جديدة لعمر أطول بين الشحنات.',
+    perkData: 'استعادة البيانات', perkDataD: 'نستعيد صورك وملفاتك من الأجهزة التالفة.',
     devicesTitle: 'الأجهزة التي نصلحها', devPhone: 'الهواتف', devTablet: 'التابلت', devLaptop: 'اللابتوب',
     devComputer: 'الكمبيوتر', devWatch: 'الساعات الذكية', devConsole: 'أجهزة الألعاب',
     devTv: 'التلفزيونات', devCamera: 'الكاميرات', devAudio: 'السماعات', devSpeaker: 'السبيكر', devPrinter: 'الطابعات', devDrone: 'الدرون',
@@ -119,9 +126,12 @@ const LOCAL_TEXT = {
     pageSub: 'Ateliers de confiance, prix clairs et suivi en direct de la collecte à la livraison.',
     summaryNote: 'Vous validez le prix avant toute réparation.',
     pickShop: 'Choisir', statOrders: 'Commandes', statRepairs: 'Réparations',
-    heroA: 'Cassé, éteint ou mouillé ?', heroB: 'On lui redonne vie.', heroCta: 'Démarrer ma réparation',
-    heroSub: "Choisissez un atelier de confiance, validez un prix clair et suivez votre appareil en direct jusqu'à votre porte.",
-    perkPrice: 'Prix clairs', perkTrack: 'Suivi en direct', perkShops: 'Ateliers vérifiés',
+    heroL1: 'Réparez.', heroL2: 'Restaurez.', heroL3: 'Adorez.',
+    heroTag: "Tech Restore : en panne aujourd'hui, comme neuf demain.",
+    heroSub: 'Écrans cassés, batteries fatiguées, fichiers perdus. On redonne vie à vos appareils, vite, au juste prix et avec un suivi à chaque étape.',
+    perkDiag: 'Diagnostic', perkDiagD: 'Trouvez la panne vite grâce à un diagnostic complet.',
+    perkBattery: 'Batterie', perkBatteryD: 'Batteries neuves pour une meilleure autonomie.',
+    perkData: 'Récupération de données', perkDataD: 'Récupérez photos et fichiers d’appareils endommagés.',
     devicesTitle: 'Appareils réparés', devPhone: 'Téléphones', devTablet: 'Tablettes', devLaptop: 'Portables',
     devComputer: 'Ordinateurs', devWatch: 'Montres connectées', devConsole: 'Consoles',
     devTv: 'TV connectées', devCamera: 'Appareils photo', devAudio: 'Casques', devSpeaker: 'Enceintes', devPrinter: 'Imprimantes', devDrone: 'Drones',
@@ -257,6 +267,18 @@ const DEVICE_STRIP = Object.freeze([
   { key: 'devSpeaker', art: 'speaker' },
   { key: 'devPrinter', art: 'printer' },
 ]);
+
+const HERO_PERKS = Object.freeze([
+  { key: 'perkDiag', desc: 'perkDiagD', badge: 'bg-[#fbbf24] text-[#3b2300]' },
+  { key: 'perkBattery', desc: 'perkBatteryD', badge: 'bg-[#fb7185] text-[#4c0519]' },
+  { key: 'perkData', desc: 'perkDataD', badge: 'bg-[color:var(--tx)] text-[color:var(--sf)]' },
+]);
+
+const HERO_SCREWS = Object.freeze([
+  [70, 70, -20], [490, 24, -30],
+]);
+
+const HERO_RIBS = Object.freeze([122, 146, 170, 194, 218, 242]);
 
 const STEP_DEFS = [
   { labelKey: 'describe', icon: FiFileText },
@@ -780,56 +802,91 @@ const ArtFrame = memo(({ svgRef, className = '', children }) => (
   </svg>
 ));
 
-const HeroArt = memo(({ className = '' }) => (
-  <svg viewBox="0 0 520 380" role="presentation" aria-hidden="true" focusable="false" fill="none" className={`rp-art pointer-events-none select-none ${className}`}>
-    <circle cx="260" cy="184" r="164" fill="var(--sf2)" />
-    <circle className="rp-orbit" cx="260" cy="184" r="128" stroke="var(--acc)" strokeOpacity=".5" strokeWidth="2.5" strokeDasharray="4 7" />
-    <ellipse cx="260" cy="366" rx="150" ry="9" fill="var(--tx)" opacity=".12" />
-    <Sparkle x={92} y={66} s={1.7} />
-    <Sparkle x={448} y={58} s={1.2} delay={0.8} fill="var(--sf)" />
-    <Sparkle x={474} y={304} s={1.5} delay={1.4} />
-    <circle cx="66" cy="262" r="7" fill="var(--sf)" stroke="var(--tx)" strokeWidth="3" />
-    <g stroke="var(--tx)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
-      <g className="rp-float">
-        <rect x="204" y="40" width="112" height="256" rx="26" fill="var(--sf)" />
-        <rect x="218" y="66" width="84" height="204" rx="14" fill="var(--sf2)" strokeWidth="3.5" />
-        <circle cx="260" cy="146" r="44" fill="var(--sf)" strokeWidth="3.5" />
-        <g transform="translate(235.5 122.5) scale(1.02)" fill="var(--i1)" strokeWidth="3">
-          <path d="M33 6a10 10 0 0 0-9 13L7 36a4 4 0 0 0 5 5l17-17a10 10 0 0 0 13-9l-6 5-5-1-1-5Z" />
+const HeroTools = memo(({ className = '' }) => (
+  <svg viewBox="0 0 560 400" role="presentation" aria-hidden="true" focusable="false" className={`pointer-events-none select-none ${className}`}>
+    <ellipse cx="300" cy="392" rx="190" ry="6" fill="var(--tx)" opacity=".1" />
+    <g fill="#0b8f56">
+      {HERO_SCREWS.map(([x, y, r]) => (
+        <g key={`${x}-${y}`} transform={`translate(${x} ${y}) rotate(${r})`}>
+          <path d="M-10 -4h20v8h-7v22h-6v-22h-7z" />
         </g>
-        <rect x="232" y="214" width="56" height="12" rx="6" fill="var(--sf)" strokeWidth="3" />
-        <rect x="232" y="214" width="38" height="12" rx="6" fill="var(--i1)" strokeWidth="3" />
-        <path d="M234 244h40M234 256h24" strokeWidth="4" opacity=".35" />
-        <path d="M244 50h32" strokeWidth="4" opacity=".35" />
+      ))}
+    </g>
+    <g className="rp-float-b">
+      <g transform="rotate(-22 120 140)">
+        <rect x="110" y="130" width="20" height="76" rx="8" fill="#fb7185" />
+        <path d="M116 150v46M124 150v46" stroke="#e11d48" strokeWidth="3" />
+        <rect x="117" y="40" width="6" height="94" rx="3" fill="#1fd472" />
       </g>
-      <g className="rp-float-b">
-        <rect x="40" y="108" width="148" height="92" rx="20" fill="var(--sf)" />
-        <circle cx="78" cy="144" r="17" fill="var(--i1)" strokeWidth="3.5" />
-        <path d="M70 144l6 6 11-13" strokeWidth="3.8" />
-        <path d="M106 134h66M106 150h42" strokeWidth="4" opacity=".35" />
-        <rect x="58" y="172" width="112" height="10" rx="5" fill="var(--sf2)" strokeWidth="3" />
-        <rect x="58" y="172" width="78" height="10" rx="5" fill="var(--i1)" strokeWidth="3" />
+      <g transform="rotate(20 185 150)">
+        <rect x="174" y="150" width="22" height="84" rx="9" fill="#fbbf24" />
+        <path d="M180 170v50M190 170v50" stroke="#f59e0b" strokeWidth="3" />
+        <rect x="182" y="60" width="6" height="94" rx="3" fill="#0b8f56" />
+        <path d="M182 60h6l-3-12z" fill="#0b8f56" />
       </g>
-      <g className="rp-float">
-        <rect x="336" y="74" width="148" height="90" rx="20" fill="var(--sf)" />
-        <g transform="translate(356 92) scale(.95)" strokeWidth="3.2">
-          <path d="M6 8h18l18 18-14 14L10 22Z" fill="var(--i1)" />
-          <circle cx="17" cy="17" r="3" fill="var(--sf)" />
-        </g>
-        <path d="M404 106h62M404 122h38" strokeWidth="4" opacity=".35" />
-        <rect x="356" y="138" width="110" height="12" rx="6" fill="var(--i1)" strokeWidth="3" />
-      </g>
-      <g className="rp-float-b">
-        <path d="M410 226l46 18v28c0 22-18 38-46 48-28-10-46-26-46-48v-28Z" fill="var(--sf)" />
-        <path d="M410 250l30 12v18c0 14-12 25-30 32-18-7-30-18-30-32v-18Z" fill="var(--i1)" strokeWidth="3" />
-        <path d="M396 282l10 10 19-22" strokeWidth="5" />
-      </g>
-      <g className="rp-float">
-        <circle cx="112" cy="290" r="40" strokeWidth="10" strokeDasharray="10 9.9" />
-        <circle cx="112" cy="290" r="30" fill="var(--sf)" strokeWidth="4" />
-        <circle cx="112" cy="290" r="11" fill="var(--i1)" strokeWidth="3.5" />
+      <g transform="rotate(28 470 120)">
+        <rect x="460" y="40" width="20" height="74" rx="8" fill="#0b8f56" />
+        <rect x="458" y="100" width="24" height="8" fill="#052e1e" />
+        <rect x="466" y="112" width="8" height="46" fill="#9fb8aa" />
+        <path d="M466 158h8l-4 16z" fill="#e9fff2" />
       </g>
     </g>
+    <path d="M205 96L232 66H408L435 96V280H205Z" fill="#1fd472" />
+    <path d="M205 96L232 66H408L435 96Z" fill="#39ff88" />
+    <rect x="262" y="48" width="116" height="34" rx="8" fill="#0b8f56" />
+    <rect x="284" y="56" width="72" height="14" rx="3" fill="#e9fff2" />
+    <g fill="#0b8f56" opacity=".55">
+      {HERO_RIBS.map((y) => <rect key={y} x="222" y={y} width="196" height="6" rx="3" />)}
+    </g>
+    <rect x="415" y="96" width="20" height="184" fill="#0b8f56" opacity=".35" />
+    <g className="rp-float">
+      <path d="M533 226C533 250 520 262 506 262" stroke="#fb7185" strokeWidth="4" fill="none" strokeLinecap="round" />
+      <rect x="522" y="196" width="22" height="30" rx="4" fill="#052e1e" />
+      <rect x="528" y="200" width="4" height="12" fill="#fbbf24" />
+      <rect x="535" y="200" width="4" height="12" fill="#fb7185" />
+      <rect x="398" y="196" width="108" height="108" rx="10" fill="#d4f7e2" />
+      <circle cx="452" cy="250" r="46" fill="#0b8f56" />
+      <circle cx="452" cy="250" r="36" fill="#fbbf24" />
+      <path d="M452 250V214A36 36 0 0 1 488 250Z" fill="#f59e0b" />
+      <path d="M452 250V286A36 36 0 0 1 416 250Z" fill="#f59e0b" />
+      <circle cx="452" cy="250" r="9" fill="#052e1e" />
+      <g fill="#0b8f56">
+        <circle cx="408" cy="206" r="3" />
+        <circle cx="496" cy="206" r="3" />
+        <circle cx="408" cy="294" r="3" />
+        <circle cx="496" cy="294" r="3" />
+      </g>
+    </g>
+    <g className="rp-float-b">
+      <circle cx="140" cy="272" r="66" fill="#ccf7de" stroke="#0b8f56" strokeWidth="14" />
+      <path d="M100 252a44 44 0 0 1 36-30" stroke="#ffffff" strokeWidth="6" strokeLinecap="round" fill="none" />
+      <path d="M182 314L198 330" stroke="#0b8f56" strokeWidth="22" strokeLinecap="round" />
+      <path d="M198 330L236 364" stroke="#fb7185" strokeWidth="16" strokeLinecap="round" />
+    </g>
+    <g>
+      <rect x="226" y="322" width="120" height="20" rx="10" fill="#cfeedd" />
+      <path d="M246 332h80" stroke="#0b8f56" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="360" cy="332" r="28" fill="#cfeedd" />
+      <circle cx="360" cy="332" r="12" fill="var(--sf)" />
+      <rect x="368" y="326" width="30" height="12" fill="var(--sf)" />
+      <rect x="214" y="320" width="30" height="24" rx="8" fill="#fb7185" />
+    </g>
+  </svg>
+));
+
+const CircuitLines = memo(({ className = '' }) => (
+  <svg
+    viewBox="0 0 140 110" aria-hidden="true" focusable="false" fill="none" stroke="var(--bd)" strokeWidth="2"
+    strokeLinecap="round" strokeLinejoin="round" className={`pointer-events-none absolute hidden sm:block ${className}`}
+  >
+    <path d="M0 10H98" />
+    <circle cx="108" cy="10" r="5" />
+    <path d="M0 40H64L78 26H120" />
+    <circle cx="130" cy="26" r="5" />
+    <path d="M0 70H98" />
+    <circle cx="108" cy="70" r="5" />
+    <path d="M0 100H60L74 86H118" />
+    <circle cx="128" cy="86" r="5" />
   </svg>
 ));
 
@@ -1068,26 +1125,37 @@ const Rating = memo(({ value, fallback }) => (
   </span>
 ));
 
-const Hero = memo(({ t, onStart }) => (
-  <section aria-labelledby="repair-hero-title" className="relative overflow-hidden bg-[color:var(--pg)]">
-    <div aria-hidden="true" className="pointer-events-none absolute -end-28 -top-20 h-[30rem] w-[30rem] rounded-full bg-[color:var(--sf)] opacity-80" />
-    <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 start-[28%] h-80 w-80 rounded-full bg-[color:var(--sf)] opacity-70" />
-    <div className="relative mx-auto grid w-full max-w-[1400px] items-center gap-8 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:px-8 lg:py-20">
-      <div data-hero className="relative min-w-0 max-w-xl">
-        <h1 id="repair-hero-title" className="text-4xl font-bold leading-[1.15] tracking-[-0.02em] rtl:tracking-normal sm:text-5xl lg:text-6xl">
-          <span className="block">{t('heroA')}</span>
-          <span className="block text-[color:var(--acc)]">{t('heroB')}</span>
-        </h1>
-        <p className="mt-6 max-w-md text-sm font-medium leading-relaxed text-[color:var(--mu)] sm:text-base">{t('heroSub')}</p>
-        <button
-          type="button" onClick={onStart}
-          className={`mt-7 inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md bg-[color:var(--tx)] px-7 text-sm font-bold text-[color:var(--sf)] transition-opacity duration-150 hover:opacity-85 motion-reduce:transition-none ${FOCUS}`}
-        >
-          {t('heroCta')}
-        </button>
-      </div>
-      <div data-hero className="relative flex min-w-0 justify-center lg:justify-end">
-        <HeroArt className="h-72 w-auto max-w-full sm:h-96 lg:h-[27rem]" />
+const Hero = memo(({ t }) => (
+  <section aria-labelledby="repair-hero-title" className="w-full">
+    <div className="relative w-full overflow-hidden bg-[color:var(--sf)]">
+      <CircuitLines className="bottom-6 start-0 h-28 w-36 sm:h-32 sm:w-44 rtl:-scale-x-100" />
+      <CircuitLines className="end-0 top-8 h-28 w-36 rotate-180 sm:h-32 sm:w-44 rtl:-scale-x-100" />
+
+      <div className="relative grid w-full items-center gap-10 px-6 py-12 sm:px-10 sm:py-16 lg:grid-cols-2 lg:gap-12 lg:px-16 lg:py-20 xl:px-24">
+        <div data-hero className="min-w-0 max-w-2xl">
+          <h1
+            id="repair-hero-title"
+            className="text-5xl font-extrabold uppercase leading-[1.02] tracking-[-0.02em] text-[color:var(--tx)] rtl:tracking-normal sm:text-6xl lg:text-7xl xl:text-8xl"
+          >
+            <span className="block">{t('heroL1')}</span>
+            <span className="block">{t('heroL2')}</span>
+            <span className="block">{t('heroL3')}</span>
+          </h1>
+          <p className="mt-8 text-xl font-bold leading-snug text-[color:var(--acc)] sm:text-2xl">{t('heroTag')}</p>
+          <p className="mt-4 max-w-lg text-sm font-medium leading-relaxed text-[color:var(--mu)] sm:text-base">{t('heroSub')}</p>
+        </div>
+
+        <div data-hero className="min-w-0">
+          <HeroTools className="mx-auto h-auto w-full max-w-[38rem]" />
+          <div className="mx-auto mt-6 grid max-w-[38rem] grid-cols-1 gap-6 rounded-3xl bg-[color:var(--sf2)] p-6 text-[color:var(--tx)] sm:grid-cols-3">
+            {HERO_PERKS.map(({ key, desc, badge }) => (
+              <div key={key} className="min-w-0">
+                <span className={`inline-block max-w-full truncate rounded-md px-3 py-1 text-xs font-bold ${badge}`}>{t(key)}</span>
+                <p className="mt-3 text-xs font-medium leading-snug text-[color:var(--mu)]">{t(desc)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -1651,7 +1719,6 @@ const RepairRequestContent = memo(({ darkMode }) => {
   }, []);
 
   const onTrap = useCallback((v) => { trapRef.current = v; }, []);
-  const startForm = useCallback(() => scrollToEl(formRef.current), []);
 
   const categoriesQ = useQuery({
     queryKey: ['categories'],
@@ -1789,7 +1856,7 @@ const RepairRequestContent = memo(({ darkMode }) => {
       <Toaster darkMode={darkMode} />
 
       <main aria-busy={isPending}>
-        <Hero t={t} onStart={startForm} />
+        <Hero t={t} />
         <DeviceStrip t={t} />
 
         <div className="w-full px-4 pb-10 pt-8 sm:px-6 lg:px-8">

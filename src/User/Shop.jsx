@@ -1,11 +1,10 @@
 import React, {
-  useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, useId, memo, lazy, Suspense, useDeferredValue, useSyncExternalStore,
+  useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback, memo, lazy, Suspense, useDeferredValue, useId,
 } from "react";
 import { Link, useNavigate, useNavigationType, useParams } from "react-router-dom";
 import {
-  FiSearch, FiTrash2, FiEdit3, FiMessageCircle, FiShoppingCart, FiX, FiSliders,
-  FiChevronLeft, FiChevronRight, FiCheck, FiChevronDown, FiArrowUp,
-  FiCalendar, FiClock, FiCornerDownRight, FiPercent,
+  FiTrash2, FiEdit3, FiMessageCircle, FiShoppingCart, FiSliders, FiX,
+  FiChevronLeft, FiChevronRight, FiArrowUp, FiCornerDownRight,
 } from "react-icons/fi";
 import { RiStarFill, RiVerifiedBadgeLine } from "react-icons/ri";
 import { LazyMotion, MotionConfig, domAnimation, m, AnimatePresence } from "framer-motion";
@@ -23,10 +22,15 @@ import { writeLogo } from "../common/utils/imageCache";
 import { useAppLanguage, languageDirection } from "../common/utils/useAppLanguage";
 import { EXTRAS_CSS, Toaster, toast } from "../components/user/UiExtras";
 import { ProductCard, ProductCardSkeleton } from "../components/user/ProductCard";
+import ShopBackdrop from "../components/user/ShopBackdrop";
 import {
   CONDITIONS, priceStep, clamp, clean, loadSwal,
   useBackToTop, useModalLock, useHScroll,
 } from "../components/user/ListingKit";
+import {
+  SearchField, Dropdown, Pill, Chip, CountBadge, Pager, ProductFilters, ProductFilterGroups, FilterToolbar,
+  useIsDesktop, useLenisPause, fold,
+} from "../components/user/FilterKit";
 import enTranslations from "../locales/en/translation.json";
 import arTranslations from "../locales/ar/translation.json";
 import frTranslations from "../locales/fr/translation.json";
@@ -42,19 +46,18 @@ const SAVED_MAX = 500;
 const PER_PAGE = 20;
 const PRODUCTS_PAGE = 100;
 const PRODUCTS_PAGES_MAX = 30;
-const HISTOGRAM_BINS = 16;
 const SHOP_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const ID_RE = /^[\w-]{1,64}$/;
-const STICKY_OFFSET = 144;
+const SCROLL_OFFSET = 24;
 const GALLERY_MAX = 9;
 const PRIORITY_IMAGES = 5;
 const MAX_PRECONNECT = 3;
 const LOGO_RETRIES = 3;
 const LOGO_LOADED_MAX = 200;
-const SEARCH_DEBOUNCE = 300;
-const QUERY_MAX = 100;
-const DESKTOP_Q = "(min-width: 1024px)";
+const BRAND_MAX = 200;
+const SEARCH_MAX = 80;
 const EMPTY_LIST = [];
+const HIDE_FILTERS = ["sort", "freeShipping", "shops", "places"];
 const ACTIVITY_SOURCES = { orders: "/api/users/orders", repairs: "/api/users/repair-request" };
 const ACTIVITY_DONE = { orders: "DELIVERED", repairs: "DEVICE_DELIVERED" };
 const ACTIVITY_PAGE_SIZE = 1000;
@@ -65,7 +68,11 @@ const ACTIVITY_STALE = 5 * 60 * 1000;
 const ACTIVITY_ID_RE = /^[\w-]{1,64}$/;
 const DS = { ease: "power3.out", dur: 0.28 };
 const CLEAR_PROPS = "transform,opacity,visibility";
-const CTRL_RE = /[\p{Cc}\p{Cf}<>`\\]/gu;
+const SHEET_IN = 0.42;
+const SHEET_OUT = 0.28;
+const SHEET_DRAG_CLOSE = 110;
+const SHEET_VELOCITY_CLOSE = 0.6;
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 const SH_CSS = `
 ${EXTRAS_CSS}
@@ -78,17 +85,7 @@ ${EXTRAS_CSS}
 .sh[lang=ar] :is(h1,h2,h3){line-height:1.45}
 .sh :is(h1,h2,h3){text-wrap:balance}
 .sh :is(p,dd){text-wrap:pretty}
-.sh button,.sh input,.sh textarea{font-family:inherit}
-.sh-field input::placeholder{color:var(--mu)}
-.sh-field:focus-within{outline:3px solid var(--ring);outline-offset:2px}
-.sh-search-box{background:var(--sf);border-color:var(--ln);transition:border-color .2s ease,box-shadow .2s ease,transform .12s ease,background-color .2s ease}
-@media (hover:hover){.sh-search-box:hover{border-color:var(--bd)}}
-.sh-search-box:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
-.sh-search-box:active{transform:scale(.995)}
-.sh-search-ico{transition:transform .2s cubic-bezier(.22,1,.36,1)}
-.sh-search-box:focus-within .sh-search-ico{transform:scale(1.08)}
-.sh-search-box input::placeholder{color:var(--mu);opacity:.8;transition:opacity .2s ease}
-.sh-search-box:focus-within input::placeholder{opacity:.45}
+.sh button,.sh input,.sh textarea,.sh select{font-family:inherit}
 html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
@@ -124,24 +121,12 @@ html.lenis,html.lenis body{height:auto}
 .sh-sb::-webkit-scrollbar{width:8px;height:8px}
 .sh-sb::-webkit-scrollbar-thumb{background:var(--bd);border-radius:999px}
 .sh-sb::-webkit-scrollbar-track{background:transparent}
-.sh-search::-webkit-search-cancel-button,.sh-search::-webkit-search-decoration{display:none;-webkit-appearance:none}
-.sh-bin{background:var(--nba)}
-.sh-bin-on{background:#39ff88}
-.sh-range{position:absolute;inset:0;width:100%;height:20px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;pointer-events:none}
-.sh-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;box-sizing:border-box;pointer-events:auto;width:20px;height:20px;border-radius:999px;background:#39ff88;border:2px solid var(--sf);outline:1px solid var(--bd);cursor:grab}
-.sh-range::-moz-range-thumb{box-sizing:border-box;pointer-events:auto;width:20px;height:20px;border-radius:999px;background:#39ff88;border:2px solid var(--sf);outline:1px solid var(--bd);cursor:grab}
 .sh-lazy{content-visibility:auto;contain-intrinsic-size:auto 520px}
 .sh-pat-hero{background-color:var(--hero-a);background-image:radial-gradient(var(--hero-dot) 1.5px,transparent 2px),linear-gradient(135deg,var(--hero-a),var(--hero-b));background-size:22px 22px,auto;color:var(--hero-tx)}
-.sh-pat-tk{background-image:radial-gradient(var(--bone-b) 1.2px,transparent 1.7px);background-size:16px 16px}
-.sh-pat-stub{background-image:radial-gradient(rgba(5,46,30,.18) 1.5px,transparent 2px);background-size:12px 12px}
-.sh-ticket{--stub:6.5rem;position:relative;display:flex;width:100%;height:100%;min-height:180px;cursor:pointer;border-radius:16px;background:var(--card);color:var(--txt);border:1px solid var(--ln);transition:transform .2s cubic-bezier(.22,1,.36,1),border-color .2s ease}
-@media (hover:hover){.sh-ticket:hover{transform:translateY(-3px);border-color:var(--bd)}}
-.sh-ticket:active{transform:translateY(1px)}
-.sh-ticket:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
-@media (min-width:640px){.sh-ticket{--stub:8rem}}
-.sh-stub{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:var(--stub);border-inline-end:1px dashed var(--bd);border-start-start-radius:15px;border-end-start-radius:15px}
-.sh-code{flex:none;align-self:stretch;width:12px;margin-block:14px;margin-inline:2px 12px;opacity:.3;background:repeating-linear-gradient(to bottom,var(--tx) 0 2px,transparent 2px 4px,var(--tx) 4px 5px,transparent 5px 9px,var(--tx) 9px 12px,transparent 12px 14px)}
-@media (prefers-reduced-motion:reduce){.sh-sk,.sh-rise,.sh-in,.sh-pop,.sh-fade,.sh-bounce,.sh-float,.sh-twinkle,.sh-orbit,.ct-pop,.ct-in{animation:none!important}.sh-ticket,.sh-search-box,.sh-search-ico{transition:none}.sh-progress{display:none}}
+.sh-layer{will-change:opacity;contain:layout paint style}
+.sh-sheet{will-change:transform;contain:layout paint;backface-visibility:hidden;padding-bottom:env(safe-area-inset-bottom)}
+.sh-sheet-head{touch-action:none;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){.sh-sk,.sh-rise,.sh-in,.sh-pop,.sh-fade,.sh-bounce,.sh-float,.sh-twinkle,.sh-orbit,.ct-pop,.ct-in{animation:none!important}.sh-progress{display:none}}
 `;
 
 let stylesInjected = false;
@@ -300,11 +285,6 @@ const SHOP_TRANSLATIONS = {
   ar: arTranslations.shop || arTranslations.hero?.shopPage,
   fr: frTranslations.shop || frTranslations.hero?.shopPage,
 };
-const OFFER_TRANSLATIONS = {
-  en: enTranslations.offersPage,
-  ar: arTranslations.offersPage || arTranslations.hero?.offersPage,
-  fr: frTranslations.offersPage || frTranslations.hero?.offersPage,
-};
 const EXTRA = {
   en: {
     crumbHome: "Home", crumbBreadcrumb: "Breadcrumb", shopBadge: "Shop profile",
@@ -312,14 +292,13 @@ const EXTRA = {
     prevPage: "Previous page", nextPage: "Next page", pageN: "Page {n}", pagination: "Pagination", productsPagination: "Products pagination",
     imageUnavailable: "Image unavailable", noAddress: "No address listed",
     addressLabel: "Address", phoneLabel: "Phone", shopReply: "Shop reply",
-    shopOffers: "Shop offers", shopOffersSubtitle: "Current deals from this shop", viewAllOffers: "View all offers",
+    shopDeals: "Discounted products", shopDealsSubtitle: "Products on sale from this shop",
     save: "Save product", saved: "Saved", savedOnly: "Saved only",
-    all: "All", moreFilters: "More filters", priceMin: "Min", priceMax: "Max", minPriceAria: "Minimum price", maxPriceAria: "Maximum price",
-    errorInvalidNumber: "Enter a valid number", errorNegative: "Price can't be negative", errorMinGreater: "Min can't be above max",
-    errorMaxLess: "Max can't be below min", errorMaxPrice: "Max price is {{max}}",
+    all: "All", moreFilters: "More filters", minPriceAria: "Minimum price", maxPriceAria: "Maximum price",
+    availability: "Availability", brand: "Brand", ratingSuffix: "& up", searchBrands: "Search brands",
+    showMore: "Show more", showLess: "Show less", noResultsShort: "No results",
     youSave: "Save {{value}}", originalPrice: "Original price", discountedPrice: "Price after discount",
     onlyLeft: "Only {{count}} left in stock", scrollBack: "Scroll back", scrollForward: "Scroll forward",
-    offerActive: "Active", offerInactive: "Inactive", offerEnds: "Ends {{date}}",
     off: "off", prevImage: "Previous image", nextImage: "Next image", imageOf: "Image {{i}} of {{n}}",
     condNew: "New", condUsed: "Used", condRefurb: "Refurbished",
   },
@@ -329,14 +308,13 @@ const EXTRA = {
     prevPage: "الصفحة السابقة", nextPage: "الصفحة التالية", pageN: "صفحة {n}", pagination: "التنقل بين الصفحات", productsPagination: "التنقل بين صفحات المنتجات",
     imageUnavailable: "الصورة غير متاحة", noAddress: "لا يوجد عنوان مسجل",
     addressLabel: "العنوان", phoneLabel: "الهاتف", shopReply: "رد المتجر",
-    shopOffers: "عروض المتجر", shopOffersSubtitle: "أحدث العروض الحالية من هذا المتجر", viewAllOffers: "عرض كل العروض",
+    shopDeals: "منتجات عليها خصم", shopDealsSubtitle: "منتجات مخفضة من هذا المتجر",
     save: "حفظ المنتج", saved: "تم الحفظ", savedOnly: "المحفوظة فقط",
-    all: "الكل", moreFilters: "فلاتر إضافية", priceMin: "الأدنى", priceMax: "الأقصى", minPriceAria: "السعر الأدنى", maxPriceAria: "السعر الأقصى",
-    errorInvalidNumber: "أدخل رقمًا صحيحًا", errorNegative: "لا يمكن أن يكون السعر سالبًا", errorMinGreater: "الحد الأدنى لا يمكن أن يتجاوز الأقصى",
-    errorMaxLess: "الحد الأقصى لا يمكن أن يقل عن الأدنى", errorMaxPrice: "أقصى سعر هو {{max}}",
+    all: "الكل", moreFilters: "فلاتر إضافية", minPriceAria: "السعر الأدنى", maxPriceAria: "السعر الأقصى",
+    availability: "التوفر", brand: "العلامة التجارية", ratingSuffix: "فأكثر", searchBrands: "ابحث في العلامات",
+    showMore: "عرض المزيد", showLess: "عرض أقل", noResultsShort: "لا توجد نتائج",
     youSave: "وفّر {{value}}", originalPrice: "السعر الأصلي", discountedPrice: "السعر بعد الخصم",
     onlyLeft: "متبقي {{count}} فقط في المخزون", scrollBack: "السابق", scrollForward: "التالي",
-    offerActive: "نشط", offerInactive: "غير نشط", offerEnds: "ينتهي {{date}}",
     off: "خصم", prevImage: "الصورة السابقة", nextImage: "الصورة التالية", imageOf: "الصورة {{i}} من {{n}}",
     condNew: "جديد", condUsed: "مستعمل", condRefurb: "مجدّد",
   },
@@ -346,14 +324,13 @@ const EXTRA = {
     prevPage: "Page précédente", nextPage: "Page suivante", pageN: "Page {n}", pagination: "Pagination", productsPagination: "Pagination des produits",
     imageUnavailable: "Image indisponible", noAddress: "Aucune adresse indiquée",
     addressLabel: "Adresse", phoneLabel: "Téléphone", shopReply: "Réponse de la boutique",
-    shopOffers: "Offres de la boutique", shopOffersSubtitle: "Les offres du moment de cette boutique", viewAllOffers: "Voir toutes les offres",
+    shopDeals: "Produits en promotion", shopDealsSubtitle: "Produits en promotion de cette boutique",
     save: "Enregistrer le produit", saved: "Enregistré", savedOnly: "Enregistrés uniquement",
-    all: "Tous", moreFilters: "Plus de filtres", priceMin: "Min", priceMax: "Max", minPriceAria: "Prix minimum", maxPriceAria: "Prix maximum",
-    errorInvalidNumber: "Saisissez un nombre valide", errorNegative: "Le prix ne peut pas être négatif", errorMinGreater: "Le min ne peut pas dépasser le max",
-    errorMaxLess: "Le max ne peut pas être inférieur au min", errorMaxPrice: "Le prix max est {{max}}",
+    all: "Tous", moreFilters: "Plus de filtres", minPriceAria: "Prix minimum", maxPriceAria: "Prix maximum",
+    availability: "Disponibilité", brand: "Marque", ratingSuffix: "et plus", searchBrands: "Rechercher une marque",
+    showMore: "Afficher plus", showLess: "Afficher moins", noResultsShort: "Aucun résultat",
     youSave: "Économisez {{value}}", originalPrice: "Prix d'origine", discountedPrice: "Prix après remise",
     onlyLeft: "Plus que {{count}} en stock", scrollBack: "Précédent", scrollForward: "Suivant",
-    offerActive: "Actif", offerInactive: "Inactif", offerEnds: "Se termine le {{date}}",
     off: "de remise", prevImage: "Image précédente", nextImage: "Image suivante", imageOf: "Image {{i}} sur {{n}}",
     condNew: "Neuf", condUsed: "Occasion", condRefurb: "Reconditionné",
   },
@@ -366,7 +343,6 @@ const getShopTranslation = (language, key, fallbackOrParams) => {
   }
   return raw;
 };
-const getOfferTranslation = (language, key) => OFFER_TRANSLATIONS[language]?.[key] || OFFER_TRANSLATIONS.en?.[key] || key;
 
 const LOCALE_MAP = { en: "en-GB", ar: "ar-EG", fr: "fr-FR" };
 
@@ -379,20 +355,7 @@ const NUMBER_FORMAT = new Intl.NumberFormat(undefined, { minimumFractionDigits: 
 const COMPACT_FORMAT = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const money = (n, currency) => `${currency} ${NUMBER_FORMAT.format(Number(n) || 0)}`;
 const round2 = (n) => Math.round(n * 100) / 100;
-const pad = (n) => String(n).padStart(2, "0");
 const validId = (v) => (typeof v === "string" || typeof v === "number") && ID_RE.test(String(v));
-
-const fold = (s) => String(s ?? "")
-  .normalize("NFKD")
-  .replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, "")
-  .toLowerCase();
-
-const sanitizeQuery = (v) => String(v ?? "")
-  .normalize("NFKC")
-  .replace(CTRL_RE, "")
-  .replace(/\s+/g, " ")
-  .replace(/^\s+/, "")
-  .slice(0, QUERY_MAX);
 
 const computeFinal = (price, type, value) => {
   if (!(price > 0) || !(value > 0) || !type) return price;
@@ -411,7 +374,7 @@ const cleanImage = (v) => {
   let s = imageValue(v);
   if (typeof s !== "string") return "";
   s = s.trim().replace(/^["']+|["']+$/g, "");
-  if (!s || s.length > 2048 || /[\u0000-\u001f\u007f<>`]/.test(s)) return "";
+  if (!s || s.length > 2048 || /[\u0000-\u001f\u007f<>`\\]/.test(s)) return "";
   if (/^https?%3A/i.test(s)) {
     try { s = decodeURIComponent(s); } catch { return ""; }
   }
@@ -520,6 +483,7 @@ const normalizeProduct = (p) => {
   const rating = clamp(Number(p.rating ?? p.averageRating) || 0, 0, 5);
   const reviews = clamp(Number(p.reviewCount ?? p.reviewsCount ?? p.ratingCount) || 0, 0, 1e9);
   const catName = clean(p.categoryName || (typeof p.category === "string" ? p.category : p.category?.name), 60);
+  const brand = typeof p.brand === "string" ? clean(p.brand, 40) : "";
   return {
     ...p,
     name: clean(p.name, 120),
@@ -540,8 +504,9 @@ const normalizeProduct = (p) => {
     _snippet: clean(p.description, 140),
     _cond: String(p.condition ?? p.productCondition ?? "").trim().toUpperCase().slice(0, 20),
     _final: finalPrice,
-    _text: fold(`${p.name || ""} ${p.description || ""} ${p.brand || ""} ${catName}`),
+    _text: fold(`${p.name || ""} ${p.description || ""} ${brand} ${catName}`),
     _cat: catName,
+    _brand: brand,
     _ts: Date.parse(p.createdAt) || 0,
   };
 };
@@ -686,82 +651,13 @@ const REVIEWS_PER_PAGE = 6;
 const TOAST_MS = 2800;
 const STARS = [1, 2, 3, 4, 5];
 const RATING_BARS = [5, 4, 3, 2, 1];
-const SOON_DAYS = 3;
-const OFFERS_SHOWN = 12;
+const DEALS_SHOWN = 12;
 const STAGGER = Array.from({ length: 12 }, (_, i) => ({ "--i": i }));
 
-const fmtCache = {};
-const dateFmt = (language, withYear) => {
-  const loc = LOCALE_MAP[language] || "en-GB";
-  const k = `${loc}:${withYear}`;
-  fmtCache[k] ||= new Intl.DateTimeFormat(loc, withYear ? { day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" });
-  return fmtCache[k];
-};
-const rtfCache = {};
-const rtf = (language) => {
-  const loc = LOCALE_MAP[language] || "en-GB";
-  rtfCache[loc] ||= new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
-  return rtfCache[loc];
-};
-const toDate = (v) => {
-  if (v == null || v === "") return null;
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? null : d;
-};
-const daysLeftNum = (end) => {
-  const e = toDate(end);
-  if (!e) return null;
-  const diff = Math.ceil((e - new Date()) / 86400000);
-  return diff < 0 ? null : diff;
-};
-const formatRange = (start, end, language) => {
-  const s = toDate(start);
-  const e = toDate(end);
-  if (!s || !e) return "";
-  return `${dateFmt(language, false).format(s)} — ${dateFmt(language, true).format(e)}`;
-};
-const normType = (type) => {
-  const s = String(type ?? "").toUpperCase();
-  if (s === "PERCENTAGE" || s === "PERCENT") return "PERCENTAGE";
-  if (s === "FIXED_AMOUNT" || s === "FIXED_VALUE" || s === "FIXED") return "FIXED_AMOUNT";
-  return "";
-};
-const normalizeOffer = (o) => {
-  const type = normType(o.discountType);
-  const isPct = type === "PERCENTAGE";
-  const raw = clamp(Number(o.discountValue) || 0, 0, 1e9);
-  return {
-    id: String(o.id),
-    name: clean(String(o.name ?? ""), 120),
-    description: o.description ? clean(String(o.description), 600) : "",
-    discountType: type,
-    discountValue: isPct ? Math.min(raw, 100) : raw,
-    startDate: o.startDate || null,
-    endDate: o.endDate || null,
-    status: o.status === "ACTIVE" ? "ACTIVE" : "INACTIVE",
-    shopId: o.shopId != null ? String(o.shopId) : "",
-    shopName: o.shopName ? clean(String(o.shopName), 80) : "",
-  };
-};
 const normalizeReview = (r) => {
   if (!r || typeof r !== "object" || !validId(r.id)) return null;
   return { ...r, rating: Math.round(clamp(Number(r.rating) || 0, 0, 5)) };
 };
-const EMPTY_OFFER = { discountType: "", discountValue: 0, status: "INACTIVE" };
-const useOfferMeta = (offer, language, currency) =>
-  useMemo(() => {
-    const days = daysLeftNum(offer.endDate);
-    const isPct = offer.discountType === "PERCENTAGE";
-    const isFixed = offer.discountType === "FIXED_AMOUNT";
-    return {
-      isPct,
-      isFixed,
-      remaining: days === null ? null : rtf(language).format(days, "day"),
-      urgent: days !== null && days <= SOON_DAYS,
-      range: formatRange(offer.startDate, offer.endDate, language),
-      amount: isPct ? `${offer.discountValue}%` : isFixed ? money(offer.discountValue, currency) : String(offer.discountValue),
-    };
-  }, [offer, language, currency]);
 
 const readSaved = () => {
   try {
@@ -803,20 +699,13 @@ const PANEL_MOTION = {
   animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.28, ease: EASE } },
   exit: { opacity: 0, y: 14, scale: 0.98, transition: { duration: 0.16, ease: "easeIn" } },
 };
-const drawerMotion = (rtl) => {
-  const off = rtl ? "100%" : "-100%";
-  return {
-    initial: { x: off },
-    animate: { x: 0, transition: { duration: 0.28, ease: EASE } },
-    exit: { x: off, transition: { duration: 0.2, ease: "easeIn" } },
-  };
-};
 const GPU = { willChange: "transform, opacity" };
 
 const prefersReducedMotion = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const getLenis = () => (typeof window === "undefined" ? null : window[LENIS_KEY] || null);
+const saveDataOn = () => typeof navigator !== "undefined" && navigator.connection?.saveData === true;
 
-const scrollToId = (id, offset = -STICKY_OFFSET) => {
+const scrollToId = (id, offset = -SCROLL_OFFSET) => {
   const el = document.getElementById(id);
   if (!el) return;
   const top = el.getBoundingClientRect().top + window.scrollY + offset;
@@ -861,31 +750,8 @@ const useLenis = () => {
 
 const useOverlay = (active, onClose) => {
   useModalLock(active, onClose);
-  useEffect(() => {
-    if (!active) return undefined;
-    getLenis()?.stop();
-    return () => { getLenis()?.start(); };
-  }, [active]);
+  useLenisPause(active);
 };
-
-const useDebounced = (value, delay) => {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    if (!value) { setDebounced(value); return undefined; }
-    const h = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(h);
-  }, [value, delay]);
-  return debounced;
-};
-
-const subscribeDesktop = (cb) => {
-  const mq = window.matchMedia(DESKTOP_Q);
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-};
-const getDesktop = () => window.matchMedia(DESKTOP_Q).matches;
-const getFalse = () => false;
-const useIsDesktop = () => useSyncExternalStore(subscribeDesktop, getDesktop, getFalse);
 
 const useScrollProgress = (ready) => {
   useEffect(() => {
@@ -960,6 +826,21 @@ const Reveal = memo(({ as: Tag = "div", className = "", children, ...rest }) => 
   return <Tag ref={ref} className={className} {...rest}>{children}</Tag>;
 });
 
+const DeferredBackdrop = memo(({ rows = 4 }) => {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (saveDataOn()) return undefined;
+    const run = () => setReady(true);
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(run, { timeout: 1200 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(run, 400);
+    return () => window.clearTimeout(id);
+  }, []);
+  return ready ? <ShopBackdrop contained compact rows={rows} /> : null;
+});
+
 const telHref = (phone) => `tel:${String(phone).replace(/[^\d+]/g, "").slice(0, 20)}`;
 
 const isDuplicateReview = (err) => {
@@ -1003,12 +884,6 @@ const ILLO = {
     </>
   ),
   wrench: <path d="M33 6a10 10 0 0 0-9 13L7 36a4 4 0 0 0 5 5l17-17a10 10 0 0 0 13-9l-6 5-5-1-1-5Z" fill="#39ff88" />,
-  tag: (
-    <>
-      <path d="M6 8a2 2 0 0 1 2-2h15l19 19a3 3 0 0 1 0 4L29 41a3 3 0 0 1-4 0L6 23Z" fill="#39ff88" />
-      <circle cx="15" cy="15" r="3" fill="var(--card)" />
-    </>
-  ),
   store: (
     <>
       <path d="M7 20h34v21H7Z" fill="var(--card)" />
@@ -1038,33 +913,11 @@ const ILLO = {
       <path d="M21 37h6" />
     </>
   ),
-  coin: (
-    <>
-      <circle cx="24" cy="24" r="17" fill="#fbbf24" />
-      <circle cx="24" cy="24" r="10" fill="var(--card)" />
-      <path d="M24 18v12M20.500 21.500h7M20.500 26.500h7" />
-    </>
-  ),
-  shield: (
-    <>
-      <path d="M24 5l15 6v11c0 10-7 17-15 21-8-4-15-11-15-21V11Z" fill="var(--card)" />
-      <path d="M24 5l15 6v11c0 10-7 17-15 21Z" fill="#39ff88" />
-      <path d="M17 24l5 5 9-10" fill="none" />
-    </>
-  ),
   price: (
     <>
       <path d="M6 10a4 4 0 0 1 4-4h14l18 18a4 4 0 0 1 0 6L30 42a4 4 0 0 1-6 0L6 24Z" fill="#39ff88" />
       <circle cx="15" cy="15" r="3" fill="var(--card)" />
       <path d="M27 21v14M32 24c-1.500-2-9-2-9 2s9 2.500 9 6.500-8 4-10 1.500" fill="none" />
-    </>
-  ),
-  grid: (
-    <>
-      <rect x="7" y="7" width="15" height="15" rx="4" fill="#39ff88" />
-      <rect x="26" y="7" width="15" height="15" rx="4" fill="var(--card)" />
-      <rect x="7" y="26" width="15" height="15" rx="4" fill="var(--card)" />
-      <rect x="26" y="26" width="15" height="15" rx="4" fill="#fbbf24" />
     </>
   ),
 };
@@ -1127,32 +980,6 @@ const StateArt = memo(({ variant }) => (
   </svg>
 ));
 
-const ShopHeroArt = memo(() => (
-  <svg viewBox="0 0 240 200" className="h-full w-full" aria-hidden="true" focusable="false" fill="none" stroke="var(--hero-tx)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
-    <ellipse cx="120" cy="188" rx="86" ry="7" fill="var(--hero-tx)" stroke="none" opacity=".12" />
-    <g className="sh-float">
-      <path d="M52 92h136v90H52Z" fill="#ffffff" />
-      <path d="M40 56h160l10 36H30Z" fill="#fbbf24" />
-      <path d="M70 56l-6 36M100 56l-3 36M130 56l3 36M160 56l6 36" strokeWidth="3" />
-      <path d="M96 182v-52h48v52" fill="#ecfdf5" />
-      <path d="M120 130v52" strokeWidth="3" />
-      <rect x="64" y="108" width="22" height="22" rx="4" fill="#39ff88" />
-      <rect x="154" y="108" width="22" height="22" rx="4" fill="#39ff88" />
-    </g>
-    <path d="M26 40l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" className="sh-twinkle" fill="#ffffff" strokeWidth="2.5" />
-    <path d="M208 30l2.500 6 6 2.500-6 2.500-2.500 6-2.500-6-6-2.500 6-2.500z" className="sh-twinkle" fill="#ffffff" strokeWidth="2.5" />
-  </svg>
-));
-
-const GiftArt = memo(({ className = "" }) => (
-  <svg viewBox="0 0 64 56" className={className} aria-hidden="true" focusable="false" fill="none" stroke="#052e1e" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
-    <rect x="9" y="24" width="46" height="28" rx="4" fill="#fff" />
-    <rect x="5" y="15" width="54" height="12" rx="3" fill="#fbbf24" />
-    <path d="M32 15v37" />
-    <path d="M32 15c-4-9-16-9-14-3 1 4 9 4 14 3ZM32 15c4-9 16-9 14-3-1 4-9 4-14 3Z" fill="#fff" />
-  </svg>
-));
-
 const Sk = ({ className = "" }) => <div aria-hidden="true" className={`sh-sk rounded-xl ${className}`} />;
 
 const SectionTitle = memo(({ title, subtitle, art, children }) => (
@@ -1185,16 +1012,6 @@ const ReviewSkeleton = memo(() => (
   </div>
 ));
 
-const OfferSkeleton = memo(() => (
-  <div aria-hidden="true" className="sh-ticket pointer-events-none w-[88%] flex-shrink-0 sm:w-[23rem]">
-    <div className="sh-stub gap-3 px-2 py-4"><Sk className="h-8 w-16" /><Sk className="h-10 w-14" /></div>
-    <div className="flex min-w-0 flex-1 flex-col gap-2.5 py-4 pe-3 ps-4">
-      <div className="flex items-center justify-between"><Sk className="h-6 w-8" /><Sk className="h-6 w-16" /></div>
-      <Sk className="h-4 w-4/5" /><Sk className="h-3.5 w-full" /><Sk className="mt-auto h-4 w-full" />
-    </div>
-  </div>
-));
-
 const Frame = ({ darkMode, dir, language, children }) => (
   <div dir={dir} lang={language} className={`sh ${darkMode ? "sh-dark" : ""} min-h-screen [overflow-x:clip]`}>
     {children}
@@ -1217,7 +1034,6 @@ const PageSkeleton = memo(({ darkMode, dir, language, label }) => (
         </div>
       </div>
       <div className={`${WRAP} space-y-6 py-8`}>
-        <div className="flex gap-3 overflow-hidden">{Array.from({ length: 3 }).map((_, i) => <OfferSkeleton key={i} />)}</div>
         <ProductGridSkeleton count={8} label={label} />
       </div>
     </div>
@@ -1290,10 +1106,8 @@ const ShopHeader = memo(({ shop, logo, title, stats, avgRating, reviewCount, onV
   return (
     <header className="relative">
       <div className={`${NAV_GAP} sh-pat-hero relative h-44 overflow-hidden border-b border-solid border-[color:var(--ln)] sm:h-60`}>
-        <div aria-hidden="true" className="pointer-events-none absolute bottom-0 end-4 hidden h-44 w-44 sm:block lg:end-16 lg:h-52 lg:w-52">
-          <ShopHeroArt />
-        </div>
-        <div className={`${WRAP} relative pt-5 sm:pt-6`}>
+        <DeferredBackdrop rows={4} />
+        <div className={`${WRAP} relative z-10 pt-5 sm:pt-6`}>
           <nav aria-label={t("crumbBreadcrumb")} className={`flex flex-wrap items-center gap-1.5 ${T.caption}`}>
             <Link to="/" className={`rounded-md underline decoration-2 underline-offset-4 hover:no-underline ${FOCUS}`}>{t("crumbHome")}</Link>
             <FiChevronRight aria-hidden="true" className="h-3 w-3 flex-shrink-0 rtl:rotate-180" />
@@ -1412,99 +1226,6 @@ const HRail = memo(({ title, subtitle, count, onViewAll, viewAllLabel, itemCount
   );
 });
 
-const OfferStatus = memo(({ remaining, urgent }) => (
-  remaining ? (
-    <p className={`flex items-center gap-1 ${T.caption} ${urgent ? "text-[color:var(--sale)]" : MUTED}`}>
-      <FiClock aria-hidden="true" className="h-3 w-3" />{remaining}
-    </p>
-  ) : null
-));
-
-const ShopOfferTicket = memo(({ offer, language, currency, onOpen, ot, t }) => {
-  const meta = useOfferMeta(offer, language, currency);
-  const open = useCallback(() => onOpen(offer), [onOpen, offer]);
-  const active = offer.status === "ACTIVE";
-  const end = toDate(offer.endDate);
-  return (
-    <article
-      onClick={open}
-      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); }}
-      tabIndex={0}
-      aria-label={offer.name}
-      className="sh-ticket"
-    >
-      <div className={`sh-stub px-2 pb-3 pt-4 ${active ? "sh-pat-stub bg-[#39ff88] text-[#052e1e]" : "sh-pat-tk bg-[color:var(--sf2)] text-[color:var(--tx)]"}`}>
-        <div className="flex flex-col items-center leading-none" dir="ltr">
-          <div className="flex items-baseline gap-0.5">
-            {meta.isFixed && <span className="text-xs font-bold">{currency}</span>}
-            <span className="text-3xl font-extrabold tabular-nums tracking-tight">{NUMBER_FORMAT.format(offer.discountValue)}</span>
-            {meta.isPct && <FiPercent aria-hidden="true" className="h-5 w-5 self-center" strokeWidth={3} />}
-          </div>
-          <span className="mt-1 text-[11px] font-bold">{ot("off")}</span>
-        </div>
-        <GiftArt className="h-12 w-auto sm:h-14" />
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-e-[15px] py-3 pe-2 ps-4 sm:py-4 sm:ps-5">
-        <div className="flex items-center justify-between gap-2">
-          <span dir="ltr" className={`inline-flex h-6 items-center rounded-md px-2 text-[11px] font-bold tabular-nums ${CHIP_SOFT}`}>#{pad(1 + (offer.index || 0))}</span>
-          <span className={`inline-flex h-6 items-center rounded-md px-2 text-[11px] font-bold ${active ? CHIP : "border border-solid border-[#e11d48] bg-[#e11d48] text-white"}`}>{active ? t("offerActive") : t("offerInactive")}</span>
-        </div>
-        <h3 className="line-clamp-2 text-sm font-bold leading-snug">{offer.name}</h3>
-        <p className={`line-clamp-2 min-h-[2.5rem] ${T.caption} font-medium ${MUTED}`}>{offer.description || ot("descriptionFallback")}</p>
-        <div className={`mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-dashed border-[color:var(--bd)] pt-2.5 ${T.micro}`}>
-          <OfferStatus remaining={meta.remaining} urgent={meta.urgent} />
-          {end && (
-            <span className={`flex items-center gap-1 font-semibold ${MUTED}`}>
-              <FiCalendar aria-hidden="true" className="h-3 w-3 flex-shrink-0" />
-              <span dir="ltr">{t("offerEnds", { date: dateFmt(language, true).format(end) })}</span>
-            </span>
-          )}
-        </div>
-      </div>
-
-      <span className="sh-code" aria-hidden="true" />
-    </article>
-  );
-});
-
-const OfferInfoRow = ({ art, label, value }) => (
-  <div className={`flex items-center gap-3 p-3 ${PANEL}`}>
-    <IconTile name={art} className="h-9 w-9" />
-    <div className="min-w-0 flex-1">
-      <p className={`${T.micro} ${MUTED}`}>{label}</p>
-      <p className={`truncate ${T.strong}`}>{value}</p>
-    </div>
-  </div>
-);
-
-const ShopOfferModal = memo(({ offer, language, currency, onClose, onViewProducts, ot, t }) => {
-  useOverlay(true, onClose);
-  const meta = useOfferMeta(offer || EMPTY_OFFER, language, currency);
-  return (
-    <div className="fixed inset-0 z-[1100] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={offer?.name || ot("offerDetails")}>
-      <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={onClose} />
-      <m.div {...PANEL_MOTION} data-lenis-prevent="" style={GPU} className={`sh-sb relative max-h-[92vh] w-full transform-gpu overflow-y-auto overscroll-contain sm:max-w-md ${MODAL}`}>
-        <div className="sh-pat-hero relative rounded-t-3xl p-5 pe-16">
-          <p dir="ltr" className="text-4xl font-extrabold leading-none tabular-nums">{offer?.discountValue}{meta.isPct ? "%" : ""} <span className="text-sm font-bold">{ot("off")}</span></p>
-          <h2 className="mt-2 line-clamp-2 text-base font-bold sm:text-lg">{offer?.name || ot("offerDetails")}</h2>
-          <button type="button" onClick={onClose} aria-label={t("close")} className={`${ICON_RND} absolute end-3 top-3`}><FiX aria-hidden="true" className="h-4 w-4" /></button>
-        </div>
-        <div className="space-y-3 p-4 sm:p-5">
-          <OfferStatus remaining={meta.remaining} urgent={meta.urgent} />
-          {offer?.description && <p className={`${T.body} ${MUTED}`}>{offer.description}</p>}
-          <OfferInfoRow art="tag" label={ot("youSave")} value={meta.amount} />
-          {meta.range && <OfferInfoRow art="box" label={ot("validPeriod")} value={meta.range} />}
-          <div className="grid grid-cols-2 gap-3 pt-2">
-            <button type="button" onClick={onClose} className={BTN_SECONDARY}>{t("close")}</button>
-            <button type="button" onClick={() => { onClose(); onViewProducts(); }} className={BTN_PRIMARY}><FiShoppingCart aria-hidden="true" className="h-4 w-4" />{t("viewProducts")}</button>
-          </div>
-        </div>
-      </m.div>
-    </div>
-  );
-});
-
 const StarRating = memo(({ value, onChange, size = "h-8 w-8 sm:h-9 sm:w-9", t }) => (
   <div className="flex gap-1 sm:gap-2" role="radiogroup" aria-label={t("rating")}>
     {STARS.map((star) => (
@@ -1574,6 +1295,192 @@ const EditReviewModal = memo(({ review, t, onClose, onSave }) => {
   );
 });
 
+const FilterSheet = memo(({ onClose, title, icon, closeLabel, clearLabel, applyLabel, hasFilters, onClear, children }) => {
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const panelRef = useRef(null);
+  const backdropRef = useRef(null);
+  const closingRef = useRef(false);
+  const dragRef = useRef(null);
+  const returnRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    returnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (panel) panel.focus({ preventScroll: true });
+    if (!panel || !backdrop || prefersReducedMotion()) return undefined;
+    gsap.set(panel, { yPercent: 100 });
+    gsap.set(backdrop, { opacity: 0 });
+    const tl = gsap.timeline();
+    tl.to(backdrop, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0)
+      .to(panel, { yPercent: 0, duration: SHEET_IN, ease: "power4.out", clearProps: "transform" }, 0);
+    return () => { tl.kill(); };
+  }, []);
+
+  useEffect(() => () => {
+    const el = returnRef.current;
+    if (el && document.contains(el)) el.focus({ preventScroll: true });
+  }, []);
+
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!panel || !backdrop || prefersReducedMotion()) { onClose(); return; }
+    gsap.killTweensOf([panel, backdrop]);
+    gsap.to(backdrop, { opacity: 0, duration: SHEET_OUT, ease: "power1.in" });
+    gsap.to(panel, { yPercent: 100, duration: SHEET_OUT, ease: "power3.in", onComplete: onClose });
+  }, [onClose]);
+
+  useOverlay(true, close);
+
+  const onPointerDown = useCallback((e) => {
+    if (closingRef.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.target instanceof Element && e.target.closest("button")) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    gsap.killTweensOf(panel);
+    dragRef.current = { id: e.pointerId, startY: e.clientY, lastY: e.clientY, lastT: e.timeStamp, v: 0, dy: 0 };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { }
+  }, []);
+
+  const onPointerMove = useCallback((e) => {
+    const d = dragRef.current;
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!d || d.id !== e.pointerId || !panel || !backdrop) return;
+    const dy = Math.max(0, e.clientY - d.startY);
+    const dt = e.timeStamp - d.lastT;
+    if (dt > 0) d.v = (e.clientY - d.lastY) / dt;
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+    d.dy = dy;
+    gsap.set(panel, { y: dy });
+    gsap.set(backdrop, { opacity: 1 - Math.min(1, dy / (panel.offsetHeight || 1)) });
+  }, []);
+
+  const onPointerEnd = useCallback((e) => {
+    const d = dragRef.current;
+    const panel = panelRef.current;
+    const backdrop = backdropRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { }
+    if (!panel || !backdrop) return;
+    if (d.dy > SHEET_DRAG_CLOSE || d.v > SHEET_VELOCITY_CLOSE) { close(); return; }
+    gsap.to(panel, { y: 0, duration: 0.3, ease: "power3.out", clearProps: "transform" });
+    gsap.to(backdrop, { opacity: 1, duration: 0.3, ease: "power1.out" });
+  }, [close]);
+
+  const onKeyDown = useCallback((e) => {
+    if (e.key !== "Tab") return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const nodes = panel.querySelectorAll(FOCUSABLE);
+    if (!nodes.length) { e.preventDefault(); return; }
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === panel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-[1100] flex items-end justify-center" role="presentation">
+      <div ref={backdropRef} className="sh-layer absolute inset-0 bg-[color:var(--scrim)]" onClick={close} aria-hidden="true" />
+      <div
+        ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}
+        className="sh-sheet relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-t-3xl border border-b-0 border-solid border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] outline-none sm:max-w-lg"
+      >
+        <div
+          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}
+          className="sh-sheet-head flex-shrink-0 cursor-grab border-b border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] active:cursor-grabbing"
+        >
+          <div className="flex justify-center pt-2.5">
+            <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-[color:var(--bd)]" />
+          </div>
+          <div className="flex items-center gap-3 px-4 pb-3 pt-2">
+            {icon}
+            <h2 id={titleId} className={`min-w-0 flex-1 truncate ${T.title}`}>{title}</h2>
+            <button type="button" onClick={close} aria-label={closeLabel} className={ICON_RND}>
+              <FiX aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div data-lenis-prevent="" className="sh-sb min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          {children}
+        </div>
+
+        <footer className={`grid flex-shrink-0 gap-3 border-t border-solid border-[color:var(--ln)] bg-[color:var(--sf)] p-3 ${hasFilters ? "grid-cols-[auto_1fr]" : "grid-cols-1"}`}>
+          {hasFilters && (
+            <button type="button" onClick={onClear} className={BTN_SECONDARY}>{clearLabel}</button>
+          )}
+          <button type="button" onClick={close} className={BTN_PRIMARY}>{applyLabel}</button>
+        </footer>
+      </div>
+    </div>
+  );
+});
+
+const ProductRail = memo(({ items, saved, onSave, onAddToCart, t, isRTL }) => items.map((p, i) => (
+  <div key={p.id} className="sh-rise w-[170px] flex-shrink-0 snap-start pb-2 sm:w-[210px]" style={STAGGER[i % 12]}>
+    <ProductCard product={p} t={t} isRTL={isRTL} isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart} />
+  </div>
+)));
+
+const CategorySlider = memo(({ category, items, saved, onSave, onAddToCart, t, isRTL }) => {
+  const navigate = useNavigate();
+  const goToCategory = useCallback(() => navigate(`/products/category/${encodeURIComponent(category.id)}`), [navigate, category.id]);
+  if (!items.length) return null;
+  return (
+    <Reveal className="sh-lazy">
+      <HRail
+        contained title={category.name} count={items.length} onViewAll={goToCategory} viewAllLabel={t("viewAll")}
+        itemCount={items.length} isRTL={isRTL} t={t}
+      >
+        <ProductRail items={items} saved={saved} onSave={onSave} onAddToCart={onAddToCart} t={t} isRTL={isRTL} />
+      </HRail>
+    </Reveal>
+  );
+});
+
+const ChatCTABanner = memo(({ onOpenChat, t }) => (
+  <Reveal as="section" aria-label={t("chatBannerTitle")} className="sh-lazy py-8 sm:py-12">
+    <div className={WRAP}>
+      <div onMouseEnter={prefetchChatModal} className="sh-pat-hero relative flex flex-col items-center gap-5 overflow-hidden rounded-2xl border border-solid border-[color:var(--ln)] p-6 text-center sm:flex-row sm:gap-8 sm:p-10 sm:text-start">
+        <DeferredBackdrop rows={4} />
+        <span aria-hidden="true" className="relative z-10 flex h-20 w-20 flex-shrink-0 items-center justify-center sm:h-24 sm:w-24">
+          <svg viewBox="0 0 96 96" className="sh-float h-full w-full" fill="none" stroke="var(--hero-tx)" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round">
+            <path d="M14 22a8 8 0 0 1 8-8h52a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8H44l-18 16V66h-4a8 8 0 0 1-8-8Z" fill="#ffffff" />
+            <circle cx="34" cy="40" r="4" fill="#39ff88" />
+            <circle cx="48" cy="40" r="4" fill="#fbbf24" />
+            <circle cx="62" cy="40" r="4" fill="#39ff88" />
+          </svg>
+        </span>
+        <div className="relative z-10 min-w-0 flex-1">
+          <h3 className="text-xl font-extrabold leading-snug sm:text-3xl">{t("chatBannerTitle")}</h3>
+          <p className="mt-3 text-sm font-medium opacity-85 sm:text-base">{t("chatBannerDescription")}</p>
+        </div>
+        <button type="button" onClick={onOpenChat} className={`${BTN_PRIMARY} relative z-10 w-full flex-shrink-0 sm:w-auto`}>
+          <FiMessageCircle aria-hidden="true" className="h-4 w-4" />{t("startChat")}
+        </button>
+      </div>
+    </div>
+  </Reveal>
+));
+
+const EmptyState = memo(({ variant, title, text, children, compact = false }) => (
+  <div className={`sh-in flex flex-col items-center gap-3 px-4 text-center ${CARD} ${compact ? "py-8 sm:py-10" : "py-12 sm:py-16"}`}>
+    <StateArt variant={variant} />
+    <h3 className={T.h2}>{title}</h3>
+    {text && <p className={`max-w-md ${T.body} ${MUTED}`}>{text}</p>}
+    {children}
+  </div>
+));
+
 const ReviewCard = memo(({ review: r, mine, dateLocale, shopName, t, onEdit, onDelete }) => {
   const when = Date.parse(r.createdAt);
   const name = clean(r.userName, 60);
@@ -1624,401 +1531,9 @@ const ReviewCard = memo(({ review: r, mine, dateLocale, shopName, t, onEdit, onD
   );
 });
 
-const CategorySlider = memo(({ category, items, saved, onSave, onAddToCart, t, isRTL }) => {
-  const navigate = useNavigate();
-  const goToCategory = useCallback(() => navigate(`/products/category/${encodeURIComponent(category.id)}`), [navigate, category.id]);
-  if (!items.length) return null;
-  return (
-    <Reveal className="sh-lazy">
-      <HRail
-        contained title={category.name} count={items.length} onViewAll={goToCategory} viewAllLabel={t("viewAll")}
-        itemCount={items.length} isRTL={isRTL} t={t}
-      >
-        {items.map((p, i) => (
-          <div key={p.id} className="sh-rise w-[170px] flex-shrink-0 snap-start pb-2 sm:w-[210px]" style={STAGGER[i % 12]}>
-            <ProductCard product={p} t={t} isRTL={isRTL} isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart} />
-          </div>
-        ))}
-      </HRail>
-    </Reveal>
-  );
-});
-
-const OptionRow = memo(({ type, label, count, selected, onClick }) => (
-  <button
-    type="button" role={type === "check" ? "checkbox" : "radio"} aria-checked={selected} onClick={onClick}
-    className={`flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-solid px-3 text-start ${T.strong} transition-colors duration-150 motion-reduce:transition-none ${FOCUS} ${
-      selected ? "border-[#39ff88] bg-[#39ff88] !font-bold text-[#052e1e]" : "border-transparent hover:bg-[color:var(--sf)]"
-    }`}
-  >
-    <span aria-hidden="true" className={`inline-flex h-4 w-4 flex-none items-center justify-center border-2 border-solid border-current ${type === "radio" ? "rounded-full" : "rounded-md"}`}>
-      {selected && (type === "check" ? <FiCheck className="h-3 w-3" strokeWidth={4} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />)}
-    </span>
-    <span className="min-w-0 flex-1 truncate">{label}</span>
-    {count !== undefined && <span className={`text-xs tabular-nums ${selected ? "opacity-80" : MUTED}`} dir="ltr">{count}</span>}
-  </button>
-));
-
-const FilterBlock = memo(({ title, art, isOpen, onToggle, children }) => (
-  <section className="border-b border-solid border-[color:var(--ln)] last:border-b-0">
-    <button type="button" onClick={onToggle} aria-expanded={isOpen} className={`flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-md py-3 text-start ${FOCUS}`}>
-      {art && <IconTile name={art} className="h-8 w-8" />}
-      <span className={`min-w-0 flex-1 truncate ${T.strong} !font-bold`}>{title}</span>
-      <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`} />
-    </button>
-    {isOpen && <div className="sh-pop min-w-0 pb-4">{children}</div>}
-  </section>
-));
-
-const NumField = memo(({ value, onCommit, label, t }) => {
-  const [draft, setDraft] = useState(String(value));
-  const [error, setError] = useState("");
-  useEffect(() => { setDraft(String(value)); }, [value]);
-  const commit = () => {
-    const n = Number(draft);
-    if (draft.trim() === "" || !Number.isFinite(n)) { setError(t("errorInvalidNumber")); setDraft(String(value)); return; }
-    const msg = onCommit(n);
-    if (msg) { setError(msg); setDraft(String(value)); } else setError("");
-  };
-  return (
-    <label className="min-w-0 flex-1">
-      <span className={`mb-1 block ${T.micro} !font-bold`}>{label}</span>
-      <div className={`sh-field flex min-h-11 items-center px-3 py-2 ${T.caption} ${FIELD} ${error ? "!border-rose-500" : ""}`} dir="ltr">
-        <span className={`me-1 ${MUTED}`}>{t("currency")}</span>
-        <input type="number" inputMode="numeric" min={0} value={draft} aria-invalid={!!error}
-          onChange={(e) => { setDraft(e.target.value); setError(""); }} onBlur={commit}
-          onKeyDown={(e) => e.key === "Enter" && commit()} className="w-full min-w-0 bg-transparent tabular-nums outline-none" />
-      </div>
-      {error && <p role="alert" className={`mt-1 ${T.micro} !font-semibold text-rose-500`}>{error}</p>}
-    </label>
-  );
-});
-
-const PriceRangeFilter = memo(({ bounds, value, onChange, histogram, t }) => {
-  const { max, step } = bounds;
-  const [lo, hi] = value;
-  const leftPct = (lo / max) * 100;
-  const rightPct = (hi / max) * 100;
-  const peak = Math.max(1, ...histogram);
-  const presets = useMemo(() => {
-    const snap = (v) => Math.round(v / step) * step;
-    const a = snap(max / 3);
-    const b = snap((max * 2) / 3);
-    if (!(a > 0 && b > a && b < max)) return [];
-    return [
-      { label: `< ${COMPACT_FORMAT.format(a)}`, r: [0, a] },
-      { label: `${COMPACT_FORMAT.format(a)} – ${COMPACT_FORMAT.format(b)}`, r: [a, b] },
-      { label: `> ${COMPACT_FORMAT.format(b)}`, r: [b, max] },
-    ];
-  }, [max, step]);
-
-  const commitMin = (n) => {
-    if (n < 0) return t("errorNegative");
-    if (n > hi) return t("errorMinGreater");
-    onChange([n, hi]);
-    return "";
-  };
-  const commitMax = (n) => {
-    if (n < 0) return t("errorNegative");
-    if (n < lo) return t("errorMaxLess");
-    if (n > max) return t("errorMaxPrice", { max: max.toLocaleString() });
-    onChange([lo, n]);
-    return "";
-  };
-
-  return (
-    <div className="min-w-0 space-y-4" dir="ltr">
-      <div className="flex h-12 items-end gap-[3px]" aria-hidden="true">
-        {histogram.map((c, i) => {
-          const binStart = (i / histogram.length) * max;
-          const binEnd = ((i + 1) / histogram.length) * max;
-          const inRange = binEnd > lo && binStart < hi;
-          return <div key={i} className={`flex-1 rounded-sm ${inRange ? "sh-bin-on" : "sh-bin"}`} style={{ height: `${Math.max(c ? 12 : 4, (c / peak) * 100)}%`, opacity: c ? 1 : 0.5 }} />;
-        })}
-      </div>
-      <div className="relative flex h-5 items-center">
-        <div className="absolute inset-x-0 h-1.5 rounded-full bg-[color:var(--nba)]" />
-        <div className="absolute h-1.5 rounded-full bg-[#39ff88]" style={{ left: `${leftPct}%`, right: `${100 - rightPct}%` }} />
-        <input type="range" aria-label={t("minPriceAria")} min={0} max={max} step={step} value={lo}
-          onChange={(e) => onChange([Math.max(0, Math.min(Number(e.target.value), hi - step)), hi])} className="sh-range" style={{ zIndex: lo > max - step * 3 ? 5 : 3 }} />
-        <input type="range" aria-label={t("maxPriceAria")} min={0} max={max} step={step} value={hi}
-          onChange={(e) => onChange([lo, Math.max(Number(e.target.value), lo + step)])} className="sh-range" style={{ zIndex: 4 }} />
-      </div>
-      <div className="flex flex-col gap-4 min-[380px]:flex-row min-[380px]:gap-6">
-        <NumField label={t("priceMin")} value={lo} onCommit={commitMin} t={t} />
-        <NumField label={t("priceMax")} value={hi} onCommit={commitMax} t={t} />
-      </div>
-      {presets.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {presets.map((p) => {
-            const on = lo === p.r[0] && hi === p.r[1];
-            return (
-              <button key={p.r.join("-")} type="button" onClick={() => onChange(p.r)} aria-pressed={on}
-                className={`${on ? BTN_PRIMARY : BTN_SECONDARY} ${BTN_SM}`}>
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-});
-
-const FilterPanel = memo((p) => {
-  const { t, conditionCounts, selectedConditions, toggleCondition, categoryOptions, selectedCategory, setSelectedCategory, totalCount,
-    priceBounds, priceValue, setPriceRange, histogram, inStockOnly, setInStockOnly, onSaleOnly, setOnSaleOnly, savedOnly, setSavedOnly,
-    open, setOpen, clearFilters, activeFiltersCount } = p;
-  const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
-  return (
-    <div className="w-full min-w-0 max-w-full overflow-x-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3">
-        <h3 className={`flex min-w-0 items-center gap-2 ${T.title}`}>
-          <FiSliders aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${ACC}`} /> <span className="truncate">{t("filters")}</span>
-        </h3>
-        {activeFiltersCount > 0 && <button type="button" onClick={clearFilters} className={`min-h-10 flex-shrink-0 rounded-md ${T.caption} underline underline-offset-4 ${ACC} ${FOCUS}`}>{t("resetAll")}</button>}
-      </div>
-
-      {priceBounds.max > 0 && (
-        <FilterBlock art="price" title={t("priceRange")} isOpen={open.price} onToggle={() => toggle("price")}>
-          <div className="min-w-0 space-y-4 px-0.5">
-            <PriceRangeFilter bounds={priceBounds} value={priceValue} onChange={setPriceRange} histogram={histogram} t={t} />
-          </div>
-        </FilterBlock>
-      )}
-
-      <FilterBlock art="shield" title={t("condition")} isOpen={open.cond} onToggle={() => toggle("cond")}>
-        <div className="min-w-0 break-words">
-          {CONDITIONS.map((c) => (
-            <OptionRow key={c} type="check" label={conditionLabel(t, c)} count={conditionCounts[c] || 0} selected={selectedConditions.includes(c)} onClick={() => toggleCondition(c)} />
-          ))}
-          <OptionRow type="check" label={t("inStockOnly")} selected={inStockOnly} onClick={() => setInStockOnly((v) => !v)} />
-        </div>
-      </FilterBlock>
-
-      {categoryOptions.length > 0 && (
-        <FilterBlock art="grid" title={t("category")} isOpen={open.cat} onToggle={() => toggle("cat")}>
-          <div data-lenis-prevent="" className="sh-sb max-h-44 min-w-0 overflow-y-auto overscroll-contain break-words pe-1 sm:max-h-52" role="radiogroup" aria-label={t("category")}>
-            <OptionRow type="radio" label={t("all")} count={totalCount} selected={selectedCategory === "all"} onClick={() => setSelectedCategory("all")} />
-            {categoryOptions.map(({ name, count }) => (
-              <OptionRow key={name} type="radio" label={name} count={count} selected={selectedCategory === name} onClick={() => setSelectedCategory(name)} />
-            ))}
-          </div>
-        </FilterBlock>
-      )}
-
-      <FilterBlock art="tag" title={t("moreFilters")} isOpen={open.more} onToggle={() => toggle("more")}>
-        <div className="min-w-0 break-words">
-          <OptionRow type="check" label={t("onSaleOnly")} selected={onSaleOnly} onClick={() => setOnSaleOnly((v) => !v)} />
-          <OptionRow type="check" label={t("savedOnly")} selected={savedOnly} onClick={() => setSavedOnly((v) => !v)} />
-        </div>
-      </FilterBlock>
-    </div>
-  );
-});
-
-const Chip = memo(({ active, onClick, icon: Icon, onRemove, children }) => (
-  <button
-    type="button" onClick={onClick} aria-pressed={active}
-    className={`${active ? BTN_PRIMARY : BTN_SECONDARY} !min-h-10 flex-shrink-0 whitespace-nowrap !px-3 !text-xs`}
-  >
-    {Icon && <Icon aria-hidden="true" className="h-4 w-4 flex-shrink-0" />}
-    <span className="max-w-[10rem] truncate">{children}</span>
-    {onRemove && <FiX aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />}
-  </button>
-));
-
-const SearchBar = memo(({ value, pending, onChange, onClear, inputRef, t }) => {
-  const onKeyDown = useCallback((e) => {
-    if (e.key === "Escape" && value) { e.preventDefault(); e.stopPropagation(); onClear(); }
-  }, [value, onClear]);
-  return (
-    <div role="search" className="sh-search-box relative flex h-12 min-w-0 flex-[1_1_14rem] items-center gap-2 rounded-full border border-solid ps-4 pe-2">
-      <span aria-hidden="true" className={`sh-search-ico flex h-5 w-5 flex-shrink-0 items-center justify-center ${ACC}`}>
-        <FiSearch className="h-5 w-5" />
-      </span>
-      <input
-        ref={inputRef} type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
-        value={value} maxLength={QUERY_MAX} onChange={onChange} onKeyDown={onKeyDown}
-        placeholder={t("searchProducts")} aria-label={t("searchProducts")}
-        className="sh-search min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-medium sm:text-sm"
-      />
-      {pending && <span role="status" aria-label={t("loading")} className="h-3.5 w-3.5 flex-shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
-      {value && (
-        <button type="button" onClick={onClear} aria-label={t("clear")} className={`sh-pop flex h-8 w-8 flex-shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 active:scale-90 ${HOVER_OK}:hover:bg-[color:var(--sf2)] ${FOCUS}`}>
-          <FiX aria-hidden="true" className="h-4 w-4" />
-        </button>
-      )}
-    </div>
-  );
-});
-
-const Dropdown = memo(({ value, onChange, options, ariaLabel }) => {
-  const uid = useId().replace(/:/g, "");
-  const rootRef = useRef(null);
-  const btnRef = useRef(null);
-  const listRef = useRef(null);
-  const [open, setOpen] = useState(false);
-  const selectedIndex = Math.max(0, options.findIndex((o) => o.value === value));
-  const [active, setActive] = useState(selectedIndex);
-  const current = options[selectedIndex];
-
-  const openMenu = useCallback(() => { setActive(selectedIndex); setOpen(true); }, [selectedIndex]);
-  const closeMenu = useCallback((refocus = true) => {
-    setOpen(false);
-    if (refocus) btnRef.current?.focus();
-  }, []);
-  const pick = useCallback((i) => {
-    const o = options[i];
-    if (o) onChange(o.value);
-    closeMenu();
-  }, [options, onChange, closeMenu]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    listRef.current?.focus({ preventScroll: true });
-    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    document.getElementById(`${uid}-o${active}`)?.scrollIntoView({ block: "nearest" });
-  }, [open, active, uid]);
-
-  const onButtonKey = useCallback((e) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); openMenu(); }
-  }, [openMenu]);
-
-  const onListKey = useCallback((e) => {
-    const last = options.length - 1;
-    switch (e.key) {
-      case "ArrowDown": e.preventDefault(); setActive((i) => Math.min(last, i + 1)); break;
-      case "ArrowUp": e.preventDefault(); setActive((i) => Math.max(0, i - 1)); break;
-      case "Home": e.preventDefault(); setActive(0); break;
-      case "End": e.preventDefault(); setActive(last); break;
-      case "Enter":
-      case " ": e.preventDefault(); pick(active); break;
-      case "Escape": e.preventDefault(); e.stopPropagation(); closeMenu(); break;
-      case "Tab": closeMenu(false); break;
-      default: break;
-    }
-  }, [options.length, active, pick, closeMenu]);
-
-  return (
-    <div ref={rootRef} className={`relative flex-shrink-0 ${open ? "z-50" : ""}`}>
-      <button
-        ref={btnRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${uid}-list`} aria-label={`${ariaLabel}: ${current?.label ?? ""}`}
-        onClick={() => (open ? closeMenu(false) : openMenu())} onKeyDown={onButtonKey}
-        className={`${FIELD} ${PRESS} ${FOCUS} inline-flex h-12 w-44 cursor-pointer items-center justify-between gap-2 ps-4 pe-3 ${T.strong} !font-bold ${HOVER_OK}:hover:border-[color:var(--bd)]`}
-      >
-        <span className="min-w-0 flex-1 truncate text-start">{current?.label}</span>
-        <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && (
-        <ul
-          id={`${uid}-list`} ref={listRef} role="listbox" tabIndex={-1} aria-label={ariaLabel} aria-activedescendant={`${uid}-o${active}`} onKeyDown={onListKey} data-lenis-prevent=""
-          className={`sh-pop sh-sb absolute start-0 top-full z-50 mt-2 max-h-72 w-60 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-1.5 outline-none ${CARD}`}
-        >
-          {options.map((o, i) => {
-            const selected = o.value === value;
-            return (
-              <li
-                key={o.value} id={`${uid}-o${i}`} role="option" aria-selected={selected}
-                onPointerEnter={() => setActive(i)} onClick={() => pick(i)}
-                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 ${T.strong} ${
-                  selected ? "bg-[#39ff88] !font-bold text-[#052e1e]" : i === active ? "bg-[color:var(--sf2)] !font-bold" : ""
-                }`}
-              >
-                <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                {selected && <FiCheck aria-hidden="true" className="h-4 w-4 flex-shrink-0" strokeWidth={3} />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-});
-
-const pageWindow = (cur, total) => {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const set = new Set([1, total, cur - 1, cur, cur + 1]);
-  if (cur <= 3) [2, 3, 4].forEach((x) => set.add(x));
-  if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach((x) => set.add(x));
-  const nums = [...set].filter((x) => x >= 1 && x <= total).sort((a, b) => a - b);
-  const out = [];
-  nums.forEach((x, i) => { if (i && x - nums[i - 1] > 1) out.push(`gap-${x}`); out.push(x); });
-  return out;
-};
-
-const PAGE_BTN = "!min-h-10 !min-w-[2.5rem] !px-2 text-xs tabular-nums";
-
-const Pagination = memo(({ page, total, onChange, label, t }) => {
-  const items = useMemo(() => pageWindow(page, total), [page, total]);
-  if (total <= 1) return null;
-  return (
-    <nav aria-label={label}>
-      <ul className="flex flex-wrap items-center justify-center gap-2">
-        <li>
-          <button type="button" className={`${BTN_SECONDARY} ${PAGE_BTN}`} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t("prevPage")}>
-            <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-          </button>
-        </li>
-        {items.map((x) => (typeof x === "number" ? (
-          <li key={x}>
-            <button type="button" onClick={() => onChange(x)} aria-label={t("pageN").replace("{n}", x)} aria-current={x === page ? "page" : undefined}
-              className={`${x === page ? BTN_PRIMARY : BTN_SECONDARY} ${PAGE_BTN}`}>{x}</button>
-          </li>
-        ) : <li key={x} aria-hidden="true" className="px-1 font-bold">…</li>))}
-        <li>
-          <button type="button" className={`${BTN_SECONDARY} ${PAGE_BTN}`} disabled={page >= total} onClick={() => onChange(page + 1)} aria-label={t("nextPage")}>
-            <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-          </button>
-        </li>
-      </ul>
-    </nav>
-  );
-});
-
-const ChatCTABanner = memo(({ onOpenChat, t }) => (
-  <Reveal as="section" aria-label={t("chatBannerTitle")} className="sh-lazy py-8 sm:py-12">
-    <div className={WRAP}>
-      <div onMouseEnter={prefetchChatModal} className="sh-pat-hero flex flex-col items-center gap-5 overflow-hidden rounded-2xl border border-solid border-[color:var(--ln)] p-6 text-center sm:flex-row sm:gap-8 sm:p-10 sm:text-start">
-        <span aria-hidden="true" className="flex h-20 w-20 flex-shrink-0 items-center justify-center sm:h-24 sm:w-24">
-          <svg viewBox="0 0 96 96" className="sh-float h-full w-full" fill="none" stroke="var(--hero-tx)" strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round">
-            <path d="M14 22a8 8 0 0 1 8-8h52a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8H44l-18 16V66h-4a8 8 0 0 1-8-8Z" fill="#ffffff" />
-            <circle cx="34" cy="40" r="4" fill="#39ff88" />
-            <circle cx="48" cy="40" r="4" fill="#fbbf24" />
-            <circle cx="62" cy="40" r="4" fill="#39ff88" />
-          </svg>
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-xl font-extrabold leading-snug sm:text-3xl">{t("chatBannerTitle")}</h3>
-          <p className="mt-3 text-sm font-medium opacity-85 sm:text-base">{t("chatBannerDescription")}</p>
-        </div>
-        <button type="button" onClick={onOpenChat} className={`${BTN_PRIMARY} w-full flex-shrink-0 sm:w-auto`}>
-          <FiMessageCircle aria-hidden="true" className="h-4 w-4" />{t("startChat")}
-        </button>
-      </div>
-    </div>
-  </Reveal>
-));
-
-const EmptyState = memo(({ variant, title, text, children, compact = false }) => (
-  <div className={`sh-in flex flex-col items-center gap-3 px-4 text-center ${CARD} ${compact ? "py-8 sm:py-10" : "py-12 sm:py-16"}`}>
-    <StateArt variant={variant} />
-    <h3 className={T.h2}>{title}</h3>
-    {text && <p className={`max-w-md ${T.body} ${MUTED}`}>{text}</p>}
-    {children}
-  </div>
-));
-
 const ShopContent = ({ darkMode, addToCart }) => {
   const language = useAppLanguage();
   const t = useCallback((key, fallback) => getShopTranslation(language, key, fallback), [language]);
-  const ot = useCallback((key) => getOfferTranslation(language, key), [language]);
   const { shopId: routeShopId } = useParams();
   const shopId = useMemo(() => (SHOP_ID_PATTERN.test(routeShopId || "") ? routeShopId : ""), [routeShopId]);
 
@@ -2046,9 +1561,10 @@ const ShopContent = ({ darkMode, addToCart }) => {
   const dateLocale = LOCALE_MAP[language] || "en-GB";
 
   const [saved, toggleSaved] = useSavedProducts();
-  const [searchInput, setSearchInput] = useState("");
-  const search = useDebounced(searchInput, SEARCH_DEBOUNCE);
+  const [search, setSearch] = useState("");
   const [conditions, setConditions] = useState([]);
+  const [brands, setBrands] = useState([]);
+  const [minRating, setMinRating] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [priceRange, setPriceRangeState] = useState(null);
   const [onSaleOnly, setOnSaleOnly] = useState(false);
@@ -2059,32 +1575,28 @@ const ShopContent = ({ darkMode, addToCart }) => {
   const [reviewPage, setReviewPage] = useState(1);
   const [editingReview, setEditingReview] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [offerDetail, setOfferDetail] = useState(null);
   const [openChat, setOpenChat] = useState(false);
-  const [open, setOpen] = useState({ price: true, cond: true, cat: true, more: true });
   const queryClientLocal = useQueryClient();
-  const searchRef = useRef(null);
+  const reviewBusyRef = useRef(false);
   const gridRef = useRef(null);
 
-  const reviewBusyRef = useRef(false);
   const showTop = useBackToTop();
   const closeSidebar = useCallback(() => setIsSidebarOpen(false), []);
   const openSidebar = useCallback(() => setIsSidebarOpen(true), []);
   const drawerActive = isSidebarOpen && !isDesktop;
-  useOverlay(drawerActive, closeSidebar);
   useEffect(() => { if (isDesktop) setIsSidebarOpen(false); }, [isDesktop]);
   useEffect(() => {
     if (!useAuthStore.getState().accessToken) recoverGoogleSession();
   }, []);
 
   const filters = useMemo(
-    () => ({ search, conditions, selectedCategory, priceRange, onSaleOnly, inStockOnly, savedOnly, sortBy }),
-    [search, conditions, selectedCategory, priceRange, onSaleOnly, inStockOnly, savedOnly, sortBy]
+    () => ({ search, conditions, brands, minRating, selectedCategory, priceRange, onSaleOnly, inStockOnly, savedOnly, sortBy }),
+    [search, conditions, brands, minRating, selectedCategory, priceRange, onSaleOnly, inStockOnly, savedOnly, sortBy]
   );
   const deferred = useDeferredValue(filters);
-  const isStale = deferred !== filters || searchInput !== search;
+  const isStale = deferred !== filters;
   const {
-    search: dSearch, conditions: dConds, selectedCategory: dCat, priceRange: dPrice,
+    search: dSearch, conditions: dConds, brands: dBrands, minRating: dRating, selectedCategory: dCat, priceRange: dPrice,
     onSaleOnly: dSale, inStockOnly: dStock, savedOnly: dSaved, sortBy: dSort,
   } = deferred;
 
@@ -2096,9 +1608,6 @@ const ShopContent = ({ darkMode, addToCart }) => {
 
   const closeChat = useCallback(() => setOpenChat(false), []);
   const closeEdit = useCallback(() => setEditingReview(null), []);
-  const openOfferDetail = useCallback((offer) => setOfferDetail(offer), []);
-  const closeOfferDetail = useCallback(() => setOfferDetail(null), []);
-  const goToOffers = useCallback(() => navigate("/offers"), [navigate]);
 
   const askLogin = useCallback(async () => {
     const Swal = await loadSwal();
@@ -2165,22 +1674,6 @@ const ShopContent = ({ darkMode, addToCart }) => {
   useEffect(() => {
     if (shopData && shopId) writeLogo(shopId, logo || null);
   }, [shopData, shopId, logo]);
-
-  const { data: shopOffers = EMPTY_LIST } = useQuery({
-    queryKey: ["shopOffers", shopId, userId ?? "anon"],
-    queryFn: async ({ signal }) => {
-      try {
-        const res = await api.get("/api/users/offers", { signal });
-        const raw = res.data?.content || res.data || [];
-        return (Array.isArray(raw) ? raw : [])
-          .filter((o) => o && o.id != null && o.shopId != null && String(o.shopId) === String(shopId))
-          .map(normalizeOffer)
-          .sort((a, b) => (a.status === "ACTIVE" ? 0 : 1) - (b.status === "ACTIVE" ? 0 : 1));
-      } catch { return []; }
-    },
-    enabled: !!shopId && isAuthenticated,
-    staleTime: 2 * 60 * 1000,
-  });
 
   const { data: reviews = EMPTY_LIST, isLoading: reviewsLoading } = useQuery({
     queryKey: ["reviews", shopId],
@@ -2315,14 +1808,11 @@ const ShopContent = ({ darkMode, addToCart }) => {
   const toggleCondition = useCallback((c) => setConditions((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])), []);
 
   const clearFilters = useCallback(() => {
-    setSearchInput(""); setConditions([]); setSelectedCategory("all"); setPriceRangeState(null);
+    setSearch(""); setConditions([]); setBrands([]); setMinRating(null); setSelectedCategory("all"); setPriceRangeState(null);
     setOnSaleOnly(false); setInStockOnly(false); setSavedOnly(false); setSortBy("relevance"); setProductPage(1);
   }, []);
   useEffect(() => { clearFilters(); }, [shopId, clearFilters]);
-  useEffect(() => { setReviewPage(1); setOfferDetail(null); }, [shopId]);
-
-  const onSearchChange = useCallback((e) => setSearchInput(sanitizeQuery(e.target.value)), []);
-  const clearSearch = useCallback(() => { setSearchInput(""); searchRef.current?.focus(); }, []);
+  useEffect(() => { setReviewPage(1); }, [shopId]);
 
   const priceBounds = useMemo(() => {
     const top = products.reduce((mx, p) => Math.max(mx, p._final), 0);
@@ -2337,16 +1827,30 @@ const ShopContent = ({ darkMode, addToCart }) => {
     return [lo, hi];
   }, [priceRange, priceBounds.max]);
   const setPriceRange = useCallback((r) => {
+    if (!Array.isArray(r)) { setPriceRangeState(null); return; }
     const hi = clamp(Number(r[1]) || 0, 0, priceBounds.max);
     const lo = Math.min(clamp(Number(r[0]) || 0, 0, priceBounds.max), hi);
     setPriceRangeState(lo <= 0 && hi >= priceBounds.max ? null : [lo, hi]);
   }, [priceBounds.max]);
 
-  const { categoryOptions, productsByCategory } = useMemo(() => {
+  const onFilterChange = useCallback((patch) => {
+    if (!patch || typeof patch !== "object") return;
+    if ("category" in patch) setSelectedCategory(typeof patch.category === "string" && patch.category ? patch.category.slice(0, 60) : "all");
+    if ("price" in patch) setPriceRange(patch.price);
+    if ("conditions" in patch) setConditions(Array.isArray(patch.conditions) ? patch.conditions.filter((c) => CONDITIONS.includes(c)) : []);
+    if ("brands" in patch) setBrands(Array.isArray(patch.brands) ? patch.brands.filter((b) => typeof b === "string").slice(0, BRAND_MAX) : []);
+    if ("rating" in patch) setMinRating(Number.isInteger(patch.rating) && patch.rating >= 1 && patch.rating <= 5 ? patch.rating : null);
+    if ("inStock" in patch) setInStockOnly(!!patch.inStock);
+    if ("hasDiscount" in patch) setOnSaleOnly(!!patch.hasDiscount);
+  }, [setPriceRange]);
+
+  const { categoryOptions, productsByCategory, brandOptions } = useMemo(() => {
     const cats = new Map();
+    const brandMap = new Map();
     const byCat = new Map();
     for (const p of products) {
       if (p._cat) cats.set(p._cat, (cats.get(p._cat) || 0) + 1);
+      if (p._brand) brandMap.set(p._brand, (brandMap.get(p._brand) || 0) + 1);
       const catId = p.categoryId ?? p.category?.id ?? p.category;
       if (catId != null) {
         const key = String(catId);
@@ -2356,6 +1860,10 @@ const ShopContent = ({ darkMode, addToCart }) => {
     }
     return {
       categoryOptions: [...cats.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+      brandOptions: [...brandMap.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, BRAND_MAX)
+        .map(([name, count]) => ({ value: name, label: name, count })),
       productsByCategory: byCat,
     };
   }, [products]);
@@ -2365,6 +1873,11 @@ const ShopContent = ({ darkMode, addToCart }) => {
     .filter((s) => s.items.length > 0)
     .slice(0, 6), [categories, productsByCategory]);
 
+  const dealProducts = useMemo(
+    () => products.filter((p) => p.saving > 0).sort((a, b) => b.discount - a.discount).slice(0, DEALS_SHOWN),
+    [products]
+  );
+
   const baseFiltered = useMemo(() => {
     const term = fold(dSearch).trim();
     return products.filter((p) => {
@@ -2372,10 +1885,12 @@ const ShopContent = ({ darkMode, addToCart }) => {
       if (dSale && !(p.saving > 0)) return false;
       if (dStock && p.stock != null && p.stock <= 0) return false;
       if (dSaved && !saved.has(p.id)) return false;
+      if (dRating && p.rating < dRating) return false;
+      if (dBrands.length && !dBrands.includes(p._brand)) return false;
       if (term && !p._text.includes(term)) return false;
       return true;
     });
-  }, [products, saved, dSearch, dCat, dSale, dStock, dSaved]);
+  }, [products, saved, dSearch, dCat, dSale, dStock, dSaved, dRating, dBrands]);
 
   const panelVisible = isDesktop || isSidebarOpen;
 
@@ -2385,16 +1900,6 @@ const ShopContent = ({ darkMode, addToCart }) => {
     for (const p of baseFiltered) if (p.condition) c[p.condition] = (c[p.condition] || 0) + 1;
     return c;
   }, [baseFiltered, panelVisible]);
-
-  const histogram = useMemo(() => {
-    const bins = Array(HISTOGRAM_BINS).fill(0);
-    if (!panelVisible || !priceBounds.max) return bins;
-    for (const p of baseFiltered) {
-      if (dConds.length && !dConds.includes(p.condition)) continue;
-      bins[Math.min(HISTOGRAM_BINS - 1, Math.floor((p._final / priceBounds.max) * HISTOGRAM_BINS))]++;
-    }
-    return bins;
-  }, [baseFiltered, dConds, priceBounds.max, panelVisible]);
 
   const filteredProducts = useMemo(() => {
     const lo = dPrice ? dPrice[0] : 0;
@@ -2449,8 +1954,9 @@ const ShopContent = ({ darkMode, addToCart }) => {
     [reviews, safeReviewPage]
   );
 
-  const activeFiltersCount = (search ? 1 : 0) + conditions.length + (selectedCategory !== "all" ? 1 : 0) + (priceRange ? 1 : 0) + (onSaleOnly ? 1 : 0) + (inStockOnly ? 1 : 0) + (savedOnly ? 1 : 0);
-  const browsing = activeFiltersCount === 0 && sortBy === "relevance";
+  const activeFiltersCount = (search ? 1 : 0) + conditions.length + brands.length + (minRating ? 1 : 0) + (selectedCategory !== "all" ? 1 : 0) + (priceRange ? 1 : 0) + (onSaleOnly ? 1 : 0) + (inStockOnly ? 1 : 0) + (savedOnly ? 1 : 0);
+  const hasFilters = activeFiltersCount > 0;
+  const browsing = !hasFilters && sortBy === "relevance";
 
   const scrollToProducts = useCallback(() => scrollToId("shop-products"), []);
   const scrollToTop = useCallback(() => scrollToTopSmooth(), []);
@@ -2462,6 +1968,11 @@ const ShopContent = ({ darkMode, addToCart }) => {
     setReviewPage(pg);
     scrollToId("shop-reviews-list", -96);
   }, []);
+  const showDeals = useCallback(() => {
+    setOnSaleOnly(true);
+    scrollToId("shop-products");
+  }, []);
+  const toggleSavedOnly = useCallback(() => setSavedOnly((v) => !v), []);
 
   const { avgRating, ratingCounts } = useMemo(() => {
     const c = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
@@ -2482,18 +1993,49 @@ const ShopContent = ({ darkMode, addToCart }) => {
     { value: activity.repairs == null ? "–" : formatStat(activity.repairs), label: t("statRepairs"), art: "wrench" },
   ], [products.length, avgRating, reviews.length, reviewWord, activity.orders, activity.repairs, t]);
 
-  const filterPanelProps = useMemo(() => (panelVisible ? {
-    t, conditionCounts, selectedConditions: conditions, toggleCondition, categoryOptions, selectedCategory, setSelectedCategory,
-    totalCount: products.length, priceBounds, priceValue, setPriceRange, histogram,
-    inStockOnly, setInStockOnly, onSaleOnly, setOnSaleOnly, savedOnly, setSavedOnly,
-    open, setOpen, clearFilters, activeFiltersCount,
-  } : null), [panelVisible, t, conditionCounts, conditions, toggleCondition, categoryOptions, selectedCategory, products.length, priceBounds, priceValue,
-    setPriceRange, histogram, inStockOnly, onSaleOnly, savedOnly, open, clearFilters, activeFiltersCount]);
+  const currency = t("currency");
+
+  const filterLabels = useMemo(() => ({
+    title: t("filters"),
+    category: t("category"),
+    allCategories: t("all"),
+    price: `${t("priceRange")} (${currency})`,
+    minPrice: t("minPriceAria"),
+    maxPrice: t("maxPriceAria"),
+    condition: t("condition"),
+    availability: t("availability"),
+    inStock: t("inStockOnly"),
+    hasDiscount: t("onSaleOnly"),
+    brand: t("brand"),
+    rating: t("rating"),
+    ratingSuffix: t("ratingSuffix"),
+    searchBrands: t("searchBrands"),
+    showMore: t("showMore"),
+    showLess: t("showLess"),
+    empty: t("noResultsShort"),
+    clear: t("clear"),
+  }), [t, currency]);
+
+  const filterValues = useMemo(() => ({
+    category: selectedCategory, price: priceRange, conditions, brands, rating: minRating, inStock: inStockOnly, hasDiscount: onSaleOnly,
+  }), [selectedCategory, priceRange, conditions, brands, minRating, inStockOnly, onSaleOnly]);
+
+  const filterFacets = useMemo(() => (panelVisible ? {
+    categories: categoryOptions.map(({ name, count }) => ({ value: name, label: name, count })),
+    conditions: CONDITIONS.map((c) => ({ value: c, label: conditionLabel(t, c), count: conditionCounts[c] || 0 })),
+    brands: brandOptions,
+  } : null), [panelVisible, categoryOptions, conditionCounts, brandOptions, t]);
+
+  const kitBounds = useMemo(() => [0, priceBounds.max || 1], [priceBounds.max]);
+
+  const kitProps = useMemo(() => (filterFacets ? {
+    filters: filterValues, onChange: onFilterChange, facets: filterFacets, labels: filterLabels,
+    priceBounds: kitBounds, priceStep: priceBounds.step, locale: dateLocale, hide: HIDE_FILTERS,
+  } : null), [filterValues, onFilterChange, filterFacets, filterLabels, kitBounds, priceBounds.step, dateLocale]);
 
   useScrollProgress(!!shop && !shopLoading);
 
   const frameProps = { darkMode, dir, language };
-  const currency = t("currency");
 
   if (shopId && (shopLoading || (!shopData && productsLoading))) return <PageSkeleton {...frameProps} label={t("loading")} />;
 
@@ -2504,6 +2046,22 @@ const ShopContent = ({ darkMode, addToCart }) => {
       </div>
     </Frame>
   );
+
+  const showSidebar = isDesktop && !!kitProps;
+
+  const activeChips = hasFilters ? (
+    <>
+      {selectedCategory !== "all" && <Chip active onClick={() => setSelectedCategory("all")}>{selectedCategory}</Chip>}
+      {conditions.map((c) => <Chip key={c} active onClick={() => toggleCondition(c)}>{conditionLabel(t, c)}</Chip>)}
+      {brands.map((b) => <Chip key={b} active onClick={() => setBrands((p) => p.filter((x) => x !== b))}>{b}</Chip>)}
+      {minRating && <Chip active onClick={() => setMinRating(null)}>{`${minRating}★ ${t("ratingSuffix")}`}</Chip>}
+      {priceRange && <Chip active onClick={() => setPriceRangeState(null)}>{`${money(priceValue[0], currency)} – ${money(priceValue[1], currency)}`}</Chip>}
+      {onSaleOnly && <Chip active onClick={() => setOnSaleOnly(false)}>{t("onSaleOnly")}</Chip>}
+      {inStockOnly && <Chip active onClick={() => setInStockOnly(false)}>{t("inStockOnly")}</Chip>}
+      {savedOnly && <Chip active onClick={() => setSavedOnly(false)}>{t("savedOnly")}</Chip>}
+      {search && <Chip active onClick={() => setSearch("")}>{`“${search.slice(0, 20)}”`}</Chip>}
+    </>
+  ) : null;
 
   return (
     <LazyMotion features={domAnimation} strict>
@@ -2518,104 +2076,102 @@ const ShopContent = ({ darkMode, addToCart }) => {
               avgRating={avgRating} reviewCount={reviews.length} onViewProducts={scrollToProducts} onChat={handleOpenChat} t={t}
             />
 
-            {shopOffers.length > 0 && (
-              <Reveal as="section" id="shop-offers" aria-label={t("shopOffers")} className={`sh-lazy ${WRAP} pt-8 sm:pt-10`}>
+            {dealProducts.length > 0 && (
+              <Reveal as="section" id="shop-deals" aria-label={t("shopDeals")} className={`sh-lazy ${WRAP} pt-8 sm:pt-10`}>
                 <HRail
-                  art="tag" title={t("shopOffers")} subtitle={t("shopOffersSubtitle")} count={shopOffers.length}
-                  onViewAll={goToOffers} viewAllLabel={t("viewAllOffers")} itemCount={shopOffers.length} isRTL={isRTL} t={t}
+                  art="price" title={t("shopDeals")} subtitle={t("shopDealsSubtitle")} count={dealProducts.length}
+                  onViewAll={showDeals} viewAllLabel={t("viewAll")} itemCount={dealProducts.length} isRTL={isRTL} t={t}
                 >
-                  {shopOffers.slice(0, OFFERS_SHOWN).map((o, i) => (
-                    <div key={o.id} className="sh-rise flex w-[88%] flex-shrink-0 snap-start pb-2 pe-2 sm:w-[23rem]" style={STAGGER[i % 12]}>
-                      <ShopOfferTicket offer={{ ...o, index: i }} language={language} currency={currency} onOpen={openOfferDetail} ot={ot} t={t} />
-                    </div>
-                  ))}
+                  <ProductRail items={dealProducts} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart} t={t} isRTL={isRTL} />
                 </HRail>
               </Reveal>
             )}
 
-            <section aria-label={t("allProducts")} className="mt-6">
-              <div className="sticky top-[var(--shop-sticky-top,0px)] z-30 border-y border-solid border-[color:var(--ln)] bg-[color:var(--sf)]">
-                <div className={`${WRAP} py-3`}>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <SearchBar value={searchInput} pending={searchInput !== search} onChange={onSearchChange} onClear={clearSearch} inputRef={searchRef} t={t} />
-                    <Dropdown value={sortBy} onChange={setSortBy} options={sortOptions} ariaLabel={t("sortBy")} />
-                    {!isDesktop && (
-                      <button type="button" onClick={openSidebar} aria-haspopup="dialog" aria-expanded={isSidebarOpen} className={`${BTN_PRIMARY} !h-12 flex-shrink-0 !px-4 sm:!px-5`}>
-                        <FiSliders aria-hidden="true" className="h-4 w-4" />
-                        <span className="hidden sm:inline">{t("filters")}</span>
-                        {activeFiltersCount > 0 && <span dir="ltr" className="tabular-nums">({activeFiltersCount})</span>}
-                      </button>
-                    )}
-                  </div>
-                </div>
+            {browsing && !productsLoading && categorySections.length > 0 && (
+              <div className={`${WRAP} space-y-6 pt-8 sm:space-y-8 sm:pt-10`}>
+                {categorySections.map(({ category, items }) => (
+                  <CategorySlider key={category.id} category={category} items={items} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart} t={t} isRTL={isRTL} />
+                ))}
               </div>
+            )}
 
-              <div className={`${WRAP} pb-10 pt-6`}>
-                <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-6">
-                  {isDesktop && filterPanelProps && (
-                    <aside aria-label={t("filters")} className="lg:sticky lg:top-[calc(var(--shop-sticky-top,0px)+5.5rem)]">
-                      <div data-lenis-prevent="" className={`sh-sb max-h-[calc(100vh-7.5rem)] overflow-y-auto overscroll-contain p-4 ${CARD}`}>
-                        <FilterPanel {...filterPanelProps} />
+            <section id="shop-products" aria-label={t("allProducts")} className="scroll-mt-6">
+              <div className={`${WRAP} pb-10 pt-8`}>
+                <div className={`grid gap-x-8 gap-y-4 ${showSidebar ? "lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start" : ""}`}>
+                  {showSidebar && (
+                    <div className="sticky top-6 self-start">
+                      <div data-lenis-prevent="" className="fk-scroll max-h-[calc(100vh-3rem)] overflow-y-auto overscroll-contain rounded-3xl">
+                        <ProductFilters {...kitProps} bodyClassName="p-5" />
                       </div>
-                    </aside>
+                    </div>
                   )}
 
                   <div className="min-w-0">
-                    {browsing && !productsLoading && categorySections.length > 0 && (
-                      <div className="mb-10 space-y-6 sm:space-y-8">
-                        {categorySections.map(({ category, items }) => (
-                          <CategorySlider key={category.id} category={category} items={items} saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart} t={t} isRTL={isRTL} />
-                        ))}
+                    <FilterToolbar
+                      count={filteredProducts.length}
+                      countLabel={t("productsFound")}
+                      hasFilters={hasFilters}
+                      onClearAll={clearFilters}
+                      clearAllLabel={t("clearAllFilters")}
+                      below={activeChips}
+                    >
+                      <div className="flex w-full flex-wrap items-center gap-3 lg:flex-nowrap">
+                        <SearchField
+                          tall value={search} onChange={setSearch} placeholder={t("searchProducts")} ariaLabel={t("searchProducts")}
+                          clearLabel={t("clear")} max={SEARCH_MAX}
+                        />
+                        <Dropdown
+                          tall value={sortBy} onChange={setSortBy} options={sortOptions} label={t("sortBy")}
+                          className="min-w-0 flex-1 lg:w-64 lg:flex-none"
+                        />
                       </div>
-                    )}
-
-                    <div id="shop-products" className="scroll-mt-36">
-                      <SectionTitle art="box" title={t("allProducts")} subtitle={t("allProductsSubtitle")}>
-                        <p className={`pb-1 ${T.body} ${MUTED}`} aria-live="polite">
-                          <b dir="ltr" className="tabular-nums text-[color:var(--tx)]">{filteredProducts.length}</b> {t("productsFound")}
-                        </p>
-                      </SectionTitle>
-
-                      {activeFiltersCount > 0 && (
-                        <div className="mb-5 flex flex-wrap items-center gap-3">
-                          {selectedCategory !== "all" && <Chip active onClick={() => setSelectedCategory("all")} onRemove>{selectedCategory}</Chip>}
-                          {conditions.map((c) => <Chip key={c} active onClick={() => toggleCondition(c)} onRemove>{conditionLabel(t, c)}</Chip>)}
-                          {priceRange && <Chip active onClick={() => setPriceRangeState(null)} onRemove>{`${money(priceValue[0], currency)} – ${money(priceValue[1], currency)}`}</Chip>}
-                          {onSaleOnly && <Chip active onClick={() => setOnSaleOnly(false)} onRemove>{t("onSaleOnly")}</Chip>}
-                          {inStockOnly && <Chip active onClick={() => setInStockOnly(false)} onRemove>{t("inStockOnly")}</Chip>}
-                          {savedOnly && <Chip active onClick={() => setSavedOnly(false)} onRemove>{t("savedOnly")}</Chip>}
-                          {search && <Chip active onClick={() => setSearchInput("")} onRemove>{`“${search.slice(0, 20)}”`}</Chip>}
-                          <button type="button" onClick={clearFilters} className={`min-h-10 rounded-md px-2 ${T.strong} !font-bold underline underline-offset-4 ${ACC} ${FOCUS}`}>{t("clearAllFilters")}</button>
+                      {(!isDesktop || saved.size > 0 || savedOnly) && (
+                        <div className="flex w-full flex-wrap items-center gap-3">
+                          {!isDesktop && (
+                            <Pill
+                              ariaHaspopup="dialog" active={hasFilters} onClick={openSidebar}
+                              icon={<FiSliders aria-hidden="true" className="h-4 w-4" />}
+                            >
+                              {t("filters")}
+                              {hasFilters && <> <CountBadge count={activeFiltersCount} /></>}
+                            </Pill>
+                          )}
+                          {(saved.size > 0 || savedOnly) && (
+                            <Pill pressed={savedOnly} active={savedOnly} onClick={toggleSavedOnly}>{t("savedOnly")}</Pill>
+                          )}
                         </div>
                       )}
+                    </FilterToolbar>
 
-                      <div aria-busy={isStale} className={`transition-opacity duration-300 ease-out motion-reduce:transition-none ${isStale ? "opacity-70" : "opacity-100"}`}>
-                        {productsLoading ? (
-                          <ProductGridSkeleton count={8} label={t("loading")} />
-                        ) : filteredProducts.length > 0 ? (
-                          <>
-                            <ul ref={gridRef} className={GRID}>
-                              {visibleProducts.map((product, i) => (
-                                <li key={product.id} data-card="" className="h-full min-w-0">
-                                  <ProductCard product={product} t={t} isRTL={isRTL} priority={i < PRIORITY_IMAGES} isSaved={saved.has(product.id)} onSave={toggleSaved} onAddToCart={handleAddToCart} />
-                                </li>
-                              ))}
-                            </ul>
-                            {filteredProducts.length > PER_PAGE && (
-                              <div className="flex flex-col items-center gap-3 pt-8">
-                                <Pagination page={safeProductPage} total={productPages} onChange={goToProductPage} label={t("productsPagination")} t={t} />
-                                <p className={`${T.caption} font-medium ${MUTED}`}>
-                                  <span dir="ltr">{rangeStart}–{rangeEnd}</span> / <span dir="ltr">{filteredProducts.length}</span> {t("productsFound")}
-                                </p>
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          <EmptyState variant="empty" title={t("noProducts")} text={t("adjustFilters")}>
-                            {activeFiltersCount > 0 && <button type="button" onClick={clearFilters} className={BTN_PRIMARY}>{t("clearFilters")}</button>}
-                          </EmptyState>
-                        )}
-                      </div>
+                    <div aria-busy={isStale} className={`transition-opacity duration-300 ease-out motion-reduce:transition-none ${isStale ? "opacity-70" : "opacity-100"}`}>
+                      {productsLoading ? (
+                        <ProductGridSkeleton count={8} label={t("loading")} />
+                      ) : filteredProducts.length > 0 ? (
+                        <>
+                          <ul ref={gridRef} className={GRID}>
+                            {visibleProducts.map((product, i) => (
+                              <li key={product.id} data-card="" className="h-full min-w-0">
+                                <ProductCard product={product} t={t} isRTL={isRTL} priority={i < PRIORITY_IMAGES} isSaved={saved.has(product.id)} onSave={toggleSaved} onAddToCart={handleAddToCart} />
+                              </li>
+                            ))}
+                          </ul>
+                          {filteredProducts.length > PER_PAGE && (
+                            <div className="flex flex-col items-center gap-3 pt-8">
+                              <Pager
+                                page={safeProductPage} totalPages={productPages} onChange={goToProductPage} pending={isStale}
+                                navLabel={t("productsPagination")} prevLabel={t("prevPage")} nextLabel={t("nextPage")}
+                              />
+                              <p className={`${T.caption} font-medium ${MUTED}`}>
+                                <span dir="ltr">{rangeStart}–{rangeEnd}</span> / <span dir="ltr">{filteredProducts.length}</span> {t("productsFound")}
+                              </p>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <EmptyState variant="empty" title={t("noProducts")} text={t("adjustFilters")}>
+                          {hasFilters && <button type="button" onClick={clearFilters} className={BTN_PRIMARY}>{t("clearFilters")}</button>}
+                        </EmptyState>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2685,7 +2241,10 @@ const ShopContent = ({ darkMode, addToCart }) => {
 
                 {!reviewsLoading && reviews.length > REVIEWS_PER_PAGE && (
                   <div className="flex flex-col items-center gap-3 pt-8">
-                    <Pagination page={safeReviewPage} total={reviewPages} onChange={goToReviewPage} label={t("reviewsPagination")} t={t} />
+                    <Pager
+                      page={safeReviewPage} totalPages={reviewPages} onChange={goToReviewPage}
+                      navLabel={t("reviewsPagination")} prevLabel={t("prevPage")} nextLabel={t("nextPage")}
+                    />
                     <p className={`${T.caption} font-medium ${MUTED}`}>
                       <span dir="ltr">{(safeReviewPage - 1) * REVIEWS_PER_PAGE + 1}–{Math.min(safeReviewPage * REVIEWS_PER_PAGE, reviews.length)}</span> / <span dir="ltr">{reviews.length}</span> {reviewWord(reviews.length)}
                     </p>
@@ -2695,37 +2254,28 @@ const ShopContent = ({ darkMode, addToCart }) => {
             </Reveal>
           </main>
 
-          <AnimatePresence>
-            {drawerActive && filterPanelProps && (
-              <div className="fixed inset-0 z-[1050]" role="dialog" aria-modal="true" aria-label={t("filters")}>
-                <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={closeSidebar} />
-                <m.div {...drawerMotion(isRTL)} style={GPU}
-                  className="absolute inset-y-0 start-0 flex w-[22rem] min-w-0 max-w-[90vw] transform-gpu flex-col border-e border-solid border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)] md:w-96">
-                  <div className="flex flex-none items-center justify-end px-3 pt-3">
-                    <button type="button" onClick={closeSidebar} aria-label={t("closeFilters")} className={ICON_RND}><FiX aria-hidden="true" className="h-5 w-5" /></button>
-                  </div>
-                  <div data-lenis-prevent="" className="sh-sb min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pe-5 pt-2"><FilterPanel {...filterPanelProps} /></div>
-                  <div className="border-t border-solid border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                    <button type="button" onClick={() => { closeSidebar(); scrollToProducts(); }} className={`${BTN_PRIMARY} w-full`}>{t("showProducts").replace("{count}", filteredProducts.length)}</button>
-                  </div>
-                </m.div>
-              </div>
-            )}
-          </AnimatePresence>
+          {drawerActive && kitProps && (
+            <FilterSheet
+              onClose={closeSidebar}
+              title={t("filters")}
+              icon={<FiSliders aria-hidden="true" className={`h-5 w-5 flex-shrink-0 ${ACC}`} />}
+              closeLabel={t("closeFilters")}
+              clearLabel={t("clearFilters")}
+              applyLabel={t("showProducts").replace("{count}", filteredProducts.length)}
+              hasFilters={hasFilters}
+              onClear={clearFilters}
+            >
+              <ProductFilterGroups {...kitProps} />
+            </FilterSheet>
+          )}
 
-          <div className="fixed bottom-5 end-4 z-40 flex flex-col gap-3 sm:end-6 lg:bottom-8 lg:end-8">
+          <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-40 flex flex-col gap-3 sm:bottom-6 sm:end-6 lg:bottom-8 lg:end-8">
             {showTop && <button type="button" onClick={scrollToTop} aria-label={t("backToTop")} title={t("backToTop")} className={`sh-pop ${ICON_RND} !h-11 !w-11`}><FiArrowUp aria-hidden="true" className="h-5 w-5" /></button>}
             <button type="button" onClick={handleOpenChat} onMouseEnter={prefetchChatModal} aria-label={t("chatWithShop")} title={t("chatWithShop")} className={`${ICON_RND} !h-12 !w-12 !border-[#39ff88] !bg-[#39ff88] !text-[#052e1e] sm:!h-14 sm:!w-14`}><FiMessageCircle aria-hidden="true" className="h-5 w-5 sm:h-6 sm:w-6" /></button>
           </div>
 
           <AnimatePresence>
             {editingReview && <EditReviewModal key={editingReview.id} review={editingReview} t={t} onClose={closeEdit} onSave={updateReview} />}
-          </AnimatePresence>
-
-          <AnimatePresence>
-            {offerDetail && (
-              <ShopOfferModal key={offerDetail.id} offer={offerDetail} language={language} currency={currency} onClose={closeOfferDetail} onViewProducts={scrollToProducts} ot={ot} t={t} />
-            )}
           </AnimatePresence>
 
           <Suspense fallback={null}>

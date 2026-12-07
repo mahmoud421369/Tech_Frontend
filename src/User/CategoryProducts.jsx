@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiClock, FiRefreshCw, FiSliders, FiHeart, FiArrowUp, FiPercent, FiList,
+  FiClock, FiRefreshCw, FiSliders, FiHeart, FiArrowUp, FiPercent, FiList, FiX,
 } from 'react-icons/fi';
 import { RiStoreLine } from 'react-icons/ri';
 import { gsap } from 'gsap';
@@ -24,15 +24,15 @@ import Navbar from '../components/user/Navbar';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
 import {
   LISTING_CSS, CONDITIONS, readStorage, priceStep, clean, loadSwal,
-  useBackToTop, PriceRangeSlider,
+  useBackToTop, useModalLock, PriceRangeSlider,
 } from '../components/user/ListingKit';
 import {
-  FOCUS, PRESS, HOVER_OK, ACCENT, prefersReduced, sanitizeQuery, fold,
-  useIsDesktop, useDebounced, FilterOption, FilterGroup, FilterSidebar, FilterDrawer,
+  FOCUS, PRESS, HOVER_OK, ACCENT, prefersReduced, fold,
+  useIsDesktop, useDebounced, useLenisPause, FilterOption, FilterGroup, FilterSidebar,
   Dropdown, Chip, CountBadge, ChipRail, SearchField, Pager, FilterToolbar,
 } from '../components/user/FilterKit';
 import ProductCard, {
-  ProductCardSkeleton, ID_RE, EMPTY_LIST, CLEAR_PROPS, DS, validId, safeImgSrc, pickCover,
+  ProductCardSkeleton, ID_RE, EMPTY_LIST, DS, validId, safeImgSrc, pickCover,
 } from '../components/user/ProductCard';
 import { resolveImageSrc } from '../common/utils/productutils';
 import { warmImages } from '../common/utils/imageCache';
@@ -76,7 +76,7 @@ const SEARCH_MAX = 80;
 const SEARCH_DEBOUNCE = 300;
 const CARD_GALLERY_MAX = 6;
 const DEALS_LIMIT = 4;
-const BUY_AGAIN_LIMIT = 4;
+const BUY_AGAIN_LIMIT = 5;
 const OFFERS_LIMIT = 6;
 const PRIORITY_CARDS = 4;
 const SOON_DAYS = 3;
@@ -98,11 +98,14 @@ const SORT_KEYS = Object.freeze([
   ['discount', 'sortDiscount'],
 ]);
 const PAGE_SIZE_OPTIONS = PAGE_SIZES.map((n) => ({ value: n, label: String(n) }));
+
 const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4';
+const GRID_FIVE = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4';
 const OFFER_GRID = 'grid grid-cols-1 gap-6 min-[720px]:grid-cols-2 xl:grid-cols-3';
 const SK_FILTERS = [0, 1, 2];
 const SK_ROWS = [0, 1, 2];
 const SK_DEALS = [0, 1, 2, 3];
+const SK_BUY_AGAIN = [0, 1, 2, 3, 4];
 
 const shouldRetry = (count, err) => count < 2 && ![400, 401, 403, 404].includes(err?.response?.status);
 
@@ -1039,7 +1042,8 @@ const ToolbarSkeleton = memo(() => (
 ));
 
 const FilterSkeleton = memo(() => (
-  <div aria-hidden="true" className="space-y-6 self-start">
+  <div aria-hidden="true" className="space-y-6 self-start rounded-3xl border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] p-5">
+    <Sk className="h-7 w-28" />
     {SK_FILTERS.map((g) => (
       <div key={g} className="space-y-2">
         <Sk className="h-5 w-24" />
@@ -1057,6 +1061,7 @@ const LowerSkeleton = memo(() => (
     </div>
     <div className={OFFER_GRID}>{[0, 1, 2].map((i) => <OfferSkeleton key={i} />)}</div>
     <div className={GRID}>{SK_DEALS.map((i) => <ProductCardSkeleton key={i} />)}</div>
+    <div className={GRID_FIVE}>{SK_BUY_AGAIN.map((i) => <ProductCardSkeleton key={i} />)}</div>
   </div>
 ));
 
@@ -1088,6 +1093,7 @@ const ART_TAG = <Illo name="tag" className="h-6 w-6 flex-none" />;
 const ART_STAR = <Illo name="star" className="h-6 w-6 flex-none" />;
 const ART_SHIELD = <Illo name="shield" className="h-6 w-6 flex-none" />;
 const ART_FILTER = <Illo name="filter" className="h-7 w-7 flex-shrink-0" />;
+const ART_FILTER_LG = <Illo name="filter" className="h-8 w-8 flex-none" />;
 const ICON_SORT = <FiList aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--mu)]" />;
 const ICON_SLIDERS = <FiSliders aria-hidden="true" className="h-4 w-4" />;
 const ICON_PERCENT = <FiPercent aria-hidden="true" className="h-4 w-4" />;
@@ -1122,6 +1128,106 @@ const FilterPanel = memo((p) => {
         <FilterOption active={inStockOnly} label={t('inStockOnly')} onClick={toggleInStock} />
         <FilterOption active={savedOnly} label={t('savedOnly')} onClick={toggleSaved} />
       </FilterGroup>
+    </div>
+  );
+});
+
+const FilterSheet = memo(({
+  onClose, title, icon, closeLabel, clearLabel, applyLabel, hasFilters, onClear, children,
+}) => {
+  const titleId = useId();
+  const panelRef = useRef(null);
+  const veilRef = useRef(null);
+  const closing = useRef(false);
+  const timeline = useRef(null);
+  const drag = useRef({ y: 0, t: 0, active: false });
+
+  const requestClose = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    const panel = panelRef.current;
+    const veil = veilRef.current;
+    if (!panel || !veil || prefersReduced()) { onClose(); return; }
+    timeline.current = gsap.timeline({ onComplete: onClose })
+      .to(panel, { y: panel.offsetHeight, duration: 0.24, ease: 'power2.in' }, 0)
+      .to(veil, { opacity: 0, duration: 0.24, ease: 'power1.in' }, 0);
+  }, [onClose]);
+
+  useModalLock(true, requestClose);
+  useLenisPause(true);
+
+  useEffect(() => () => { timeline.current?.kill(); }, []);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const veil = veilRef.current;
+    if (!panel || !veil || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(veil, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'power1.out' });
+      gsap.fromTo(panel, { y: panel.offsetHeight }, { y: 0, duration: 0.38, ease: DS.ease });
+      gsap.from(panel.querySelectorAll('[data-sheet-body] section'), {
+        opacity: 0, y: 12, duration: 0.28, ease: DS.ease, stagger: 0.05, delay: 0.14, clearProps: 'opacity,transform',
+      });
+    });
+    return () => ctx.revert();
+  }, []);
+
+  const onDown = useCallback((e) => {
+    if (closing.current) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    drag.current = { y: e.clientY, t: performance.now(), active: true };
+    gsap.killTweensOf(panelRef.current);
+  }, []);
+
+  const onMove = useCallback((e) => {
+    const d = drag.current;
+    if (!d.active) return;
+    gsap.set(panelRef.current, { y: Math.max(0, e.clientY - d.y) });
+  }, []);
+
+  const onUp = useCallback((e) => {
+    const d = drag.current;
+    if (!d.active) return;
+    d.active = false;
+    const panel = panelRef.current;
+    const dy = Math.max(0, e.clientY - d.y);
+    const velocity = dy / Math.max(1, performance.now() - d.t);
+    if (dy > panel.offsetHeight * 0.3 || velocity > 0.6) requestClose();
+    else gsap.to(panel, { y: 0, duration: 0.25, ease: DS.ease });
+  }, [requestClose]);
+
+  return (
+    <div className="fixed inset-0 z-[1100] flex items-end" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div ref={veilRef} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={requestClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        className="relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-b-0 border-solid border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)]"
+      >
+        <div
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+          className="flex flex-none cursor-grab touch-none justify-center pb-1 pt-3"
+        >
+          <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-[color:var(--bd)]" />
+        </div>
+        <div className="flex flex-none items-center justify-between gap-3 border-b border-solid border-[color:var(--ln)] px-5 pb-3 pt-2">
+          <h2 id={titleId} className="flex min-w-0 items-center gap-2 text-xl font-extrabold">
+            {icon}<span className="truncate">{title}</span>
+          </h2>
+          <button
+            type="button" onClick={requestClose} aria-label={closeLabel}
+            className={`inline-flex h-10 w-10 flex-none cursor-pointer items-center justify-center rounded-full border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] ${FOCUS}`}
+          >
+            <FiX aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </div>
+        <div data-lenis-prevent data-sheet-body className="cg-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex flex-none gap-3 border-t border-solid border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {hasFilters && (
+            <button type="button" onClick={onClear} className={`${BTN_SECONDARY} flex-1`}>{clearLabel}</button>
+          )}
+          <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} flex-[2]`}>{applyLabel}</button>
+        </div>
+      </div>
     </div>
   );
 });
@@ -1548,11 +1654,14 @@ const CategoryProductsContent = memo(({ darkMode, toggleDarkMode }) => {
       >
         <div data-hero className={`grid gap-x-8 gap-y-4 pt-4 sm:pt-6 ${showSidebar ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
           {showSidebar && (isLoading ? (
-            <aside className="self-start lg:sticky lg:ps-2" style={{ top: navOffset + 16 }} aria-label={t('filters')}>
-              <FilterSkeleton />
-            </aside>
+            <FilterSkeleton />
           ) : (
-            <FilterSidebar label={t('filters')} top={navOffset + 16}>
+            <FilterSidebar
+              label={t('filters')}
+              title={t('filters')}
+              icon={ART_FILTER_LG}
+              bodyClassName="p-5"
+            >
               <FilterPanel {...panelProps} />
             </FilterSidebar>
           ))}
@@ -1663,7 +1772,7 @@ const CategoryProductsContent = memo(({ darkMode, toggleDarkMode }) => {
             {showBuyAgain && (
               <section aria-label={t('buyAgainTitle')}>
                 <SectionHead art="star" title={t('buyAgainTitle')} subtitle={t('buyAgainSub')} />
-                <ul className={GRID}>
+                <ul className={GRID_FIVE}>
                   {purchased.map((p, i) => cell(p, i, true, false))}
                 </ul>
               </section>
@@ -1684,7 +1793,7 @@ const CategoryProductsContent = memo(({ darkMode, toggleDarkMode }) => {
 
       {drawerOpen && !isDesktop && (
         <Overlay darkMode={darkMode} language={language}>
-          <FilterDrawer
+          <FilterSheet
             onClose={closeDrawer}
             title={t('filters')}
             icon={ART_FILTER}
@@ -1693,10 +1802,9 @@ const CategoryProductsContent = memo(({ darkMode, toggleDarkMode }) => {
             applyLabel={t('showItems', { count: num(filtered.length) })}
             hasFilters={hasFilters}
             onClear={clearFilters}
-            isRTL={isRTL}
           >
             <FilterPanel {...panelProps} />
-          </FilterDrawer>
+          </FilterSheet>
         </Overlay>
       )}
 
@@ -1706,6 +1814,7 @@ const CategoryProductsContent = memo(({ darkMode, toggleDarkMode }) => {
 });
 
 export { queryClient };
+
 export default function CategoryProducts(props) {
   return (
     <QueryClientProvider client={queryClient}>

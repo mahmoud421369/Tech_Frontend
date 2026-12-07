@@ -149,7 +149,7 @@ const FT_CSS = `
 .nvf[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
 .nvf[lang=ar] *{letter-spacing:0!important}
 .nvf[lang=ar] :is(p,span,a,button,h2,h3){line-height:1.7}
-.nvf-modal{isolation:isolate;box-shadow:calc(var(--dx)*4px) 6px 0 0 var(--shd),0 20px 44px -14px rgba(5,46,30,.45)}
+.nvf-modal{isolation:isolate}
 .nvf-scroll{scrollbar-width:thin;scrollbar-color:var(--acc) var(--soft);overscroll-behavior:contain}
 @keyframes ftFade{from{opacity:0}to{opacity:1}}
 @keyframes ftRise{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
@@ -183,9 +183,6 @@ injectFooterAssets();
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
 const MOTION_SAFE = 'motion-reduce:transition-none motion-reduce:active:scale-100 motion-reduce:active:translate-y-0';
-const SH2 = '[box-shadow:calc(var(--dx)*2px)_2px_0_0_var(--shd)]';
-const SH3 = '[box-shadow:calc(var(--dx)*3px)_3px_0_0_var(--shd)]';
-const SH4 = '[box-shadow:calc(var(--dx)*4px)_4px_0_0_var(--shd)]';
 const HOVER_OK = '[@media(hover:hover)]';
 
 const T = {
@@ -196,10 +193,10 @@ const T = {
   title: 'text-base leading-6 font-bold tracking-[-0.01em] rtl:tracking-normal',
 };
 
-const SOCIAL_BTN = `inline-flex h-11 min-w-11 flex-none select-none items-center justify-center gap-2 rounded-xl border-2 border-solid border-[color:var(--nb)] bg-[color:var(--nb)] px-3 text-[color:var(--nbt)] outline-none transition-[transform,box-shadow,background-color,border-color,color] duration-200 ease-out ${SH3} active:translate-y-0.5 active:[box-shadow:none] ${MOTION_SAFE} ${HOVER_OK}:hover:-translate-y-0.5 ${HOVER_OK}:hover:border-[#39ff88] ${HOVER_OK}:hover:bg-[#39ff88] ${HOVER_OK}:hover:text-[#052e1e] ${FOCUS}`;
+const SOCIAL_BTN = `inline-flex h-11 min-w-11 flex-none select-none items-center justify-center gap-2 rounded-none border border-solid border-[color:var(--bd)] bg-[color:var(--card)] px-3 text-[color:var(--txt)] outline-none transition-[background-color,border-color,color] duration-200 ease-out ${MOTION_SAFE} ${HOVER_OK}:hover:border-[#39ff88] ${HOVER_OK}:hover:bg-[#39ff88] ${HOVER_OK}:hover:text-[#052e1e] active:bg-[#22e676] active:text-[#052e1e] ${FOCUS}`;
 const ROW_LINK = `group flex min-h-10 w-full select-none items-center gap-2.5 rounded-xl border-2 border-solid border-transparent px-2 text-[color:var(--txt)] outline-none transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[color:var(--hover)] hover:bg-[color:var(--hover)] active:scale-[.98] active:border-[color:var(--nb)] active:bg-[color:var(--nb)] ${T.body} ${MOTION_SAFE} ${FOCUS}`;
-const BTN_PRIMARY = `inline-flex min-h-10 w-full select-none items-center justify-center gap-2 rounded-xl border-2 border-solid border-[#39ff88] bg-[#39ff88] px-4 text-sm font-bold leading-5 text-[#052e1e] outline-none transition-[transform,box-shadow,background-color,border-color] duration-200 ease-out ${SH3} active:translate-y-0.5 active:border-[#22e676] active:bg-[#22e676] active:[box-shadow:none] ${MOTION_SAFE} ${HOVER_OK}:hover:-translate-y-0.5 ${HOVER_OK}:hover:border-[#7dffb0] ${HOVER_OK}:hover:bg-[#7dffb0] sm:w-auto sm:min-w-[9rem] ${FOCUS}`;
-const ICON_BTN = `inline-flex h-10 w-10 flex-none cursor-pointer select-none items-center justify-center rounded-xl border-2 border-solid border-transparent text-[color:var(--txt)] outline-none transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[color:var(--hover)] hover:bg-[color:var(--hover)] active:scale-90 active:border-[color:var(--nb)] active:bg-[color:var(--nb)] ${MOTION_SAFE} ${FOCUS}`;
+const BTN_PRIMARY = `inline-flex min-h-10 w-full select-none items-center justify-center gap-2 rounded-none border border-solid border-[#39ff88] bg-[#39ff88] px-4 text-sm font-bold leading-5 text-[#052e1e] outline-none transition-[background-color,border-color] duration-200 ease-out active:border-[#22e676] active:bg-[#22e676] ${MOTION_SAFE} ${HOVER_OK}:hover:border-[#7dffb0] ${HOVER_OK}:hover:bg-[#7dffb0] sm:w-auto sm:min-w-[9rem] ${FOCUS}`;
+const ICON_BTN = `inline-flex h-10 w-10 flex-none cursor-pointer select-none items-center justify-center rounded-none border border-solid border-transparent text-[color:var(--txt)] outline-none transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[color:var(--bd)] hover:bg-[color:var(--hover)] active:scale-90 active:bg-[color:var(--nb)] ${MOTION_SAFE} ${FOCUS}`;
 
 const SOCIALS = Object.freeze([
   { id: 'whatsapp', href: WHATSAPP_HREF, Icon: FaWhatsapp },
@@ -359,9 +356,9 @@ const LegalModal = memo(({ title, sections, email, closeLabel, language, tone, o
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="nvf-modal ft-rise flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border-[3px] border-solid border-[color:var(--menu)] bg-[color:var(--menu)] text-[color:var(--txt)]"
+        className="nvf-modal ft-rise flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-none border border-solid border-[color:var(--bd)] bg-[color:var(--menu)] text-[color:var(--txt)]"
       >
-        <div className="flex items-center justify-between gap-3 border-b-2 border-solid border-[color:var(--line)] bg-[color:var(--soft)] px-4 py-3">
+        <div className="flex items-center justify-between gap-3 border-b border-solid border-[color:var(--bd)] bg-[color:var(--soft)] px-4 py-3">
           <h2 id={titleId} className={`min-w-0 truncate ${T.title}`}>{title}</h2>
           <button ref={closeRef} type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={ICON_BTN}>
             <FiX aria-hidden="true" size={18} />
@@ -377,7 +374,7 @@ const LegalModal = memo(({ title, sections, email, closeLabel, language, tone, o
           ))}
         </div>
 
-        <div className="border-t-2 border-solid border-[color:var(--line)] bg-[color:var(--soft)] px-4 py-3">
+        <div className="border-t border-solid border-[color:var(--bd)] bg-[color:var(--soft)] px-4 py-3">
           <button type="button" onClick={onClose} className={BTN_PRIMARY}>{closeLabel}</button>
         </div>
       </div>

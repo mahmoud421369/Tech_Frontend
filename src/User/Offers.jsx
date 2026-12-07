@@ -1,13 +1,12 @@
 import React, {
-  useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, memo, useTransition, useSyncExternalStore,
+  useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId, memo, useTransition,
 } from 'react';
 import { Link, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQuery, QueryClientProvider } from '@tanstack/react-query';
 import {
-  FiX, FiSliders, FiArrowUp, FiCheck, FiRefreshCw, FiChevronLeft, FiChevronRight, FiChevronDown, FiSearch, FiList,
+  FiSliders, FiArrowUp, FiRefreshCw, FiList, FiX,
 } from 'react-icons/fi';
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import api from '../common/api/api';
 import queryClient from '../common/utils/queryClient';
@@ -15,16 +14,16 @@ import useAuthStore from '../common/store/Auth';
 import { clean, loadSwal, useBackToTop, useModalLock } from '../components/user/ListingKit';
 import { EXTRAS_CSS, Toaster, toast } from '../components/user/UiExtras';
 import { ProductCard, ProductCardSkeleton, pickCover, validId, EMPTY_LIST } from '../components/user/ProductCard';
+import { CARD, BTN_PRIMARY, TEXT_LINK } from '../components/user/ShopCard';
 import {
-  FOCUS, PRESS, HOVER_OK, CARD, CHIP, BTN_PRIMARY, BTN_ICON, FIELD, TEXT_LINK,
-} from '../components/user/ShopCard';
+  FilterSidebar, FilterGroup, FilterOptionList, SortList, FilterSwitch, FilterToolbar,
+  SearchField, Dropdown, Chip, ChipRail, CountBadge, Pager, useIsDesktop, useLenisPause, prefersReduced, fold,
+} from '../components/user/FilterKit';
 import { authHeaders, expireSession, isUnauthorized, useAuthGuard } from '../common/utils/auth';
 import enTranslations from '../locales/en/translation.json';
 import arTranslations from '../locales/ar/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 import { useAppLanguage, languageDirection } from '../common/utils/useAppLanguage';
-
-if (typeof window !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 
 const OFFER_TRANSLATIONS = {
   en: enTranslations.offersPage,
@@ -50,6 +49,12 @@ const LOCAL_TEXT = {
     sortRelevance: 'Relevance', sortBest: 'Biggest discount', sortEnding: 'Ending soon', sortName: 'Name A–Z', offerType: 'Offer type', shopsGroup: 'Shops',
     availability: 'Availability', activeOnly: 'Active only', backToTop: 'Back to top', scrollPrev: 'Show previous filters', scrollNext: 'Show more filters',
     validUntil: 'Valid until', validFrom: 'Starts', noEndDate: 'No end date', validPeriod: 'Valid period',
+    searchShops: 'Search shops', showMore: 'Show more', showLess: 'Show less', noResultsShort: 'No results',
+    scrollBack: 'Scroll back', scrollForward: 'Scroll forward',
+    illoTitle: 'Make every offer count', illoText: 'Pick a coupon, check its dates, then use it at the shop before it ends.',
+    tipPick: 'Pick a coupon', tipPickText: 'Filter by type or shop to find the right discount.',
+    tipValid: 'Check the dates', tipValidText: 'Each ticket shows when the offer starts and ends.',
+    tipSave: 'Save at the shop', tipSaveText: 'Visit the shop and enjoy the discount on your order or repair.',
   },
   ar: {
     filterAll: 'كل العروض', filterPercent: 'نسبة مئوية', filterFixed: 'مبلغ ثابت', filterSoon: 'تنتهي قريبًا',
@@ -62,6 +67,12 @@ const LOCAL_TEXT = {
     sortRelevance: 'الأكثر صلة', sortBest: 'أكبر خصم', sortEnding: 'تنتهي قريبًا', sortName: 'الاسم أ–ي', offerType: 'نوع العرض', shopsGroup: 'المتاجر',
     availability: 'التوفر', activeOnly: 'النشطة فقط', backToTop: 'العودة للأعلى', scrollPrev: 'عرض الفلاتر السابقة', scrollNext: 'عرض المزيد من الفلاتر',
     validUntil: 'ساري حتى', validFrom: 'يبدأ في', noEndDate: 'بدون تاريخ انتهاء', validPeriod: 'فترة الصلاحية',
+    searchShops: 'ابحث في المتاجر', showMore: 'عرض المزيد', showLess: 'عرض أقل', noResultsShort: 'لا توجد نتائج',
+    scrollBack: 'السابق', scrollForward: 'التالي',
+    illoTitle: 'استفد من كل عرض', illoText: 'اختر كوبونًا وتحقق من تواريخه ثم استخدمه في المتجر قبل انتهائه.',
+    tipPick: 'اختر كوبونًا', tipPickText: 'صفِّ حسب النوع أو المتجر لتجد الخصم المناسب.',
+    tipValid: 'راجع التواريخ', tipValidText: 'تعرض كل تذكرة موعد بدء العرض وانتهائه.',
+    tipSave: 'وفّر في المتجر', tipSaveText: 'زر المتجر واستمتع بالخصم على طلبك أو إصلاحك.',
   },
   fr: {
     filterAll: 'Toutes les offres', filterPercent: 'Pourcentage', filterFixed: 'Montant fixe', filterSoon: 'Bientôt terminées',
@@ -74,6 +85,12 @@ const LOCAL_TEXT = {
     sortRelevance: 'Pertinence', sortBest: 'Plus forte remise', sortEnding: 'Bientôt terminées', sortName: 'Nom A–Z', offerType: 'Type d’offre', shopsGroup: 'Boutiques',
     availability: 'Disponibilité', activeOnly: 'Actives uniquement', backToTop: 'Retour en haut', scrollPrev: 'Afficher les filtres précédents', scrollNext: 'Afficher plus de filtres',
     validUntil: 'Valable jusqu’au', validFrom: 'Début le', noEndDate: 'Sans date de fin', validPeriod: 'Période de validité',
+    searchShops: 'Rechercher une boutique', showMore: 'Afficher plus', showLess: 'Afficher moins', noResultsShort: 'Aucun résultat',
+    scrollBack: 'Précédent', scrollForward: 'Suivant',
+    illoTitle: 'Profitez de chaque offre', illoText: 'Choisissez un coupon, vérifiez ses dates, puis utilisez-le en boutique avant la fin.',
+    tipPick: 'Choisissez un coupon', tipPickText: 'Filtrez par type ou boutique pour trouver la bonne remise.',
+    tipValid: 'Vérifiez les dates', tipValidText: 'Chaque ticket indique le début et la fin de l’offre.',
+    tipSave: 'Économisez en boutique', tipSaveText: 'Rendez-vous en boutique et profitez de la remise sur votre commande ou réparation.',
   },
 };
 
@@ -132,37 +149,23 @@ html.lenis,html.lenis body{height:auto}
 .of :is(h1,h2,h3){text-wrap:balance}
 .of :is(p,dd){text-wrap:pretty}
 .of button,.of input{font-family:inherit}
-.of-solid{background-color:var(--sf)!important;opacity:1}
 @keyframes ofShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .of-sk{position:relative;overflow:hidden;border-radius:8px;background:var(--sk)}
 .of-sk.absolute{position:absolute}
 .of-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--hi),transparent);animation:ofShimmer 1.3s ease-in-out infinite}
 .of[dir=rtl] .of-sk::after{animation-direction:reverse}
-@keyframes ofFade{from{opacity:0}to{opacity:1}}
-@keyframes ofFadeOut{from{opacity:1}to{opacity:0}}
-@keyframes ofDrawer{from{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}to{transform:none}}
-@keyframes ofDrawerOut{from{transform:none}to{transform:translate3d(calc(var(--dx,1)*-100%),0,0)}}
-@keyframes ofPop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes ofFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @keyframes ofTwinkle{0%,100%{opacity:1}50%{opacity:.3}}
 @keyframes ofOrbit{to{stroke-dashoffset:-44}}
-.of-fade{animation:ofFade .18s ease-out both}
-.of-fade-out{animation:ofFadeOut .18s ease-in both}
-.of-drawer{animation:ofDrawer .26s cubic-bezier(.2,.8,.2,1) both}
-.of-drawer-out{animation:ofDrawerOut .18s ease-in both}
-.of-pop{animation:ofPop .14s cubic-bezier(.2,.8,.2,1) both;transform-origin:top}
 .of-float{animation:ofFloat 3.2s ease-in-out infinite}
 .of-twinkle{animation:ofTwinkle 2s ease-in-out infinite}
 .of-orbit{animation:ofOrbit 6s linear infinite}
 .of-grid{padding:10px;margin:-10px}
-.of-defer{content-visibility:auto;contain-intrinsic-size:auto 520px}
-.of-scroll{scrollbar-width:thin;scrollbar-color:var(--bd) transparent;overscroll-behavior:contain}
 .of-scroll-x{scrollbar-width:none;-ms-overflow-style:none}
 .of-scroll-x::-webkit-scrollbar{display:none}
-.of-layer{will-change:opacity;contain:layout paint style}
 .of-ticket{transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s}
 @media (hover:hover){.of-ticket:hover{transform:translate3d(0,-3px,0);box-shadow:0 10px 24px -12px rgba(5,46,30,.35)}}
-@media (prefers-reduced-motion:reduce){.of-float,.of-twinkle,.of-orbit,.of-sk::after,.of-fade,.of-fade-out,.of-drawer,.of-drawer-out,.of-pop{animation:none!important}.of-ticket{transition:none!important}.of-ticket:hover{transform:none!important}}
+@media (prefers-reduced-motion:reduce){.of-float,.of-twinkle,.of-orbit,.of-sk::after{animation:none!important}.of-ticket{transition:none!important}.of-ticket:hover{transform:none!important}}
 `;
 
 if (typeof document !== 'undefined') {
@@ -200,24 +203,24 @@ const SAVED_KEY = 'nb_saved_products';
 const SAVED_MAX = 500;
 const PAGE_SIZE = 12;
 const SOON_DAYS = 3;
-const DEALS_LIMIT = 10;
+const DEALS_LIMIT = 48;
+const DEALS_PER_PAGE = 8;
 const OFFERS_CAP = 500;
 const PRODUCTS_CAP = 500;
 const QUERY_MAX = 80;
 const SEARCH_DEBOUNCE = 300;
 const SHOPS_LIST_MAX = 100;
 const SHOP_CHIPS = 4;
-const LEAVE_MS = 180;
-const DESKTOP_Q = '(min-width: 1024px)';
-const REDUCED_Q = '(prefers-reduced-motion: reduce)';
 const LOCALES = { en: 'en-GB', ar: 'ar-EG', fr: 'fr-FR' };
 const ID_RE = /^[\w-]{1,64}$/;
 const DS = { dur: 0.28, ease: 'power3.out' };
-const TICKETS_GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3';
-const DEALS_GRID = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 lg:gap-4';
+const TICKETS_GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3';
 const QUERY_OPTS = { retry: false, refetchOnWindowFocus: false };
 const SORTS = ['relevance', 'best', 'ending', 'name'];
-const CTRL_RE = /[\p{Cc}\p{Cf}<>`\\]/gu;
+const SKELETON_ITEMS = [0, 1, 2, 3, 4, 5];
+const DEAL_SKELETONS = [0, 1, 2, 3, 4, 5, 6, 7];
+const DEALS_GRID = 'grid grid-cols-2 gap-3 md:grid-cols-4 lg:gap-4';
+const CLEAR_PROPS = 'opacity,visibility,transform';
 
 const PALETTES = {
   red: '#d10a0a', orange: '#ff6a13', yellow: '#ffc20e', pink: '#ff5fa2', blue: '#05598a', teal: '#0a93b5', cyan: '#2ee0ff',
@@ -232,7 +235,6 @@ const paletteOf = (o) => {
 
 const COND_NORMAL = (s) => String(s ?? '').trim().toUpperCase().slice(0, 20);
 
-const prefersReduced = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_Q).matches;
 const getLenis = () => (typeof window === 'undefined' ? null : window[LENIS_KEY] || null);
 
 const scrollToEl = (el, offset = -24) => {
@@ -260,7 +262,6 @@ const useLenis = () => {
       return undefined;
     }
     window[LENIS_KEY] = lenis;
-    lenis.on('scroll', ScrollTrigger.update);
     const tick = (time) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
@@ -270,13 +271,6 @@ const useLenis = () => {
       lenis.destroy();
       if (window[LENIS_KEY] === lenis) delete window[LENIS_KEY];
     };
-  }, []);
-};
-
-const useLenisPause = () => {
-  useEffect(() => {
-    getLenis()?.stop();
-    return () => { getLenis()?.start(); };
   }, []);
 };
 
@@ -301,52 +295,6 @@ const useScrollProgress = (barRef) => {
       if (raf) cancelAnimationFrame(raf);
     };
   }, [barRef]);
-};
-
-const subscribeDesktop = (cb) => {
-  const m = window.matchMedia(DESKTOP_Q);
-  m.addEventListener('change', cb);
-  return () => m.removeEventListener('change', cb);
-};
-const getDesktop = () => window.matchMedia(DESKTOP_Q).matches;
-const getFalse = () => false;
-const useIsDesktop = () => useSyncExternalStore(subscribeDesktop, getDesktop, getFalse);
-
-const useDebounced = (value, delay) => {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    if (!value) { setDebounced(value); return undefined; }
-    const h = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(h);
-  }, [value, delay]);
-  return debounced;
-};
-
-const useIdleFlag = (active) => {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    if (!active || on) return undefined;
-    if (typeof window.requestIdleCallback === 'function') {
-      const h = window.requestIdleCallback(() => setOn(true), { timeout: 1200 });
-      return () => window.cancelIdleCallback(h);
-    }
-    const h = setTimeout(() => setOn(true), 300);
-    return () => clearTimeout(h);
-  }, [active, on]);
-  return on;
-};
-
-const useLeave = (onClose) => {
-  const [leaving, setLeaving] = useState(false);
-  const timer = useRef(0);
-  const request = useCallback(() => {
-    if (timer.current) return;
-    if (prefersReduced()) { onClose(); return; }
-    setLeaving(true);
-    timer.current = window.setTimeout(onClose, LEAVE_MS);
-  }, [onClose]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return [leaving, request];
 };
 
 const useScrollTopOnEnter = () => {
@@ -392,31 +340,6 @@ const useNavOffset = (rootRef) => {
     };
   }, [rootRef]);
   return offset;
-};
-
-const useScrollEdges = (ref, dep) => {
-  const [edges, setEdges] = useState({ prev: false, next: false });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return undefined;
-    const measure = () => {
-      const max = el.scrollWidth - el.clientWidth;
-      const pos = Math.abs(el.scrollLeft);
-      const next = { prev: pos > 4, next: pos < max - 4 };
-      setEdges((p) => (p.prev === next.prev && p.next === next.next ? p : next));
-    };
-    measure();
-    el.addEventListener('scroll', measure, { passive: true });
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ro?.observe(el);
-    window.addEventListener('resize', measure, { passive: true });
-    return () => {
-      el.removeEventListener('scroll', measure);
-      ro?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [ref, dep]);
-  return edges;
 };
 
 const numCache = {};
@@ -470,9 +393,6 @@ const safeId = (v) => {
 };
 
 const safeStr = (v, max) => (typeof v === 'string' || typeof v === 'number' ? clean(String(v), max) : '');
-const stripControl = (v) => String(v ?? '').replace(CTRL_RE, '').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
-const sanitizeQuery = (v) => stripControl(String(v ?? '').normalize('NFKC')).replace(/\s+/g, ' ').replace(/^\s+/, '').slice(0, QUERY_MAX);
-const fold = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '').toLowerCase();
 const round2 = (n) => Math.round(n * 100) / 100;
 const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
 const numOf = (v, min, max) => {
@@ -696,6 +616,47 @@ const Illo = memo(({ name, className = 'h-6 w-6' }) => (
 
 const Sk = memo(({ className = '' }) => <div aria-hidden="true" className={`of-sk ${className}`} />);
 
+const TicketArt = memo(({ color, pct }) => (
+  <svg
+    viewBox="0 0 96 96" aria-hidden="true" focusable="false" fill="none"
+    className="h-16 w-16 flex-none overflow-visible xl:h-20 xl:w-20" stroke="var(--tx)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"
+  >
+    <ellipse cx="48" cy="90" rx="32" ry="3.500" fill="var(--tx)" stroke="none" opacity=".12" />
+    <g className="of-float">
+      <path d="M32 16h56" strokeDasharray="3 5" strokeWidth="2.400" />
+      <g strokeWidth="2.600">
+        <circle cx="8" cy="9" r="4" fill="var(--card)" />
+        <circle cx="8" cy="23" r="4" fill="var(--card)" />
+        <path d="M11 11l17 10M11 21l17-10" />
+      </g>
+      <rect x="8" y="32" width="80" height="48" rx="12" fill="var(--card)" />
+      <path
+        d={pct ? 'M8 44a12 12 0 0 1 12-12h28v48H20A12 12 0 0 1 8 68Z' : 'M8 44a12 12 0 0 1 12-12h28v48H20A12 12 0 0 1 8 68Z'}
+        fill={pct ? '#39ff88' : '#fcd34d'}
+      />
+      <circle cx="48" cy="32" r="6" fill="var(--sf)" />
+      <circle cx="48" cy="80" r="6" fill="var(--sf)" />
+      <path d="M48 40v32" strokeDasharray="3 5" strokeWidth="2.400" />
+      {pct ? (
+        <>
+          <path d="M20 70l18-28" strokeWidth="4" />
+          <circle cx="21" cy="47" r="5" fill="var(--tx)" stroke="none" />
+          <circle cx="37" cy="65" r="5" fill="var(--tx)" stroke="none" />
+        </>
+      ) : (
+        <>
+          <circle cx="28" cy="56" r="14" fill="#fde68a" />
+          <path d="M28 48v16M33 52c-1-3-10-3-10 1s10 2 10 6-9 4-10 1" strokeWidth="2.400" />
+        </>
+      )}
+      <path d="M58 44v24M63 44v24M68 44v24M75 44v24M80 44v24" strokeWidth="2.600" />
+      <circle cx="82" cy="30" r="11" fill={color} />
+      <path d="M82 23l2 4.600 5 .5-3.800 3.400 1.100 4.900-4.300-2.600-4.300 2.600 1.100-4.900-3.800-3.400 5-.5Z" fill="#ffffff" strokeWidth="1.600" />
+    </g>
+    <path className="of-twinkle" d="M72 4l1.800 4.200 4.200 1.800-4.200 1.800L72 16l-1.800-4.200L66 10l4.200-1.800Z" fill="#39ff88" strokeWidth="2" />
+  </svg>
+));
+
 const Sparkle = ({ x, y, s = 1, delay = 0, fill: f = '#39ff88' }) => (
   <g transform={`translate(${x} ${y}) scale(${s})`}>
     <path
@@ -750,19 +711,17 @@ const Ticket = memo(({ offer, language, t }) => {
   const period = start && end ? `${start} – ${end}` : end ? `${t('validUntil')} ${end}` : start ? `${t('validFrom')} ${start}` : t('noEndDate');
   return (
     <article data-card aria-label={offer.name} className={`of-ticket ${CARD} relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl ${active ? '' : 'opacity-70'}`}>
-      <div className="flex items-center gap-4 p-4">
-        <span style={{ backgroundColor: color }} className="flex h-16 w-16 flex-none items-center justify-center rounded-xl border border-solid border-[color:var(--ln)]">
-          <Illo name={isPct ? 'percent' : 'coin'} className="h-11 w-11" />
-        </span>
+      <div className="flex items-center gap-3 p-3 xl:gap-4 xl:p-4">
+        <TicketArt color={color} pct={isPct} />
         <div className="min-w-0 flex-1">
           {has ? (
-            <p dir="ltr" className="flex items-baseline gap-1 text-3xl font-black leading-none tabular-nums rtl:justify-end">
+            <p dir="ltr" className="flex items-baseline gap-1 text-2xl font-black leading-none tabular-nums rtl:justify-end xl:text-3xl">
               {isFixed && <span className="text-base font-extrabold">EGP</span>}
               <span>{plainNum(offer.discountValue, language)}</span>
               {isPct && <span>%</span>}
             </p>
           ) : (
-            <p className="text-2xl font-black leading-none">{t('coupon')}</p>
+            <p className="text-xl font-black leading-none xl:text-2xl">{t('coupon')}</p>
           )}
           <p className="mt-1.5 text-xs font-bold uppercase tracking-wide text-[color:var(--mu)] rtl:tracking-normal">{has ? t('off') : t('ticketsTitle')}</p>
         </div>
@@ -777,7 +736,7 @@ const Ticket = memo(({ offer, language, t }) => {
         <div className="mx-5 border-t-2 border-dashed border-[color:var(--ln)]" />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-3 xl:p-4">
         <h3 className="line-clamp-1 text-base font-bold leading-snug">{offer.name}</h3>
         <p className="line-clamp-2 min-h-[2.5rem] text-sm leading-5 text-[color:var(--mu)]">{offer.description || t('descriptionFallback')}</p>
         <div className="mt-auto flex items-center gap-2.5 rounded-lg border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] p-2">
@@ -810,7 +769,7 @@ const Ticket = memo(({ offer, language, t }) => {
 
 const TicketSkeleton = memo(() => (
   <div aria-hidden="true" className={`${CARD} flex flex-col gap-3 rounded-xl p-4`}>
-    <div className="flex items-center gap-4"><Sk className="h-16 w-16 !rounded-xl" /><div className="flex-1 space-y-2"><Sk className="h-7 w-24" /><Sk className="h-3 w-16" /></div></div>
+    <div className="flex items-center gap-3"><Sk className="h-16 w-16 !rounded-2xl xl:h-20 xl:w-20" /><div className="flex-1 space-y-2"><Sk className="h-7 w-24" /><Sk className="h-3 w-16" /></div></div>
     <Sk className="h-4 w-2/3" />
     <Sk className="h-3 w-full" />
     <Sk className="h-12 w-full" />
@@ -830,257 +789,278 @@ const StateBox = memo(({ label, hint, onRetry, fetching, retryLabel, variant = '
   </div>
 ));
 
-const SectionHead = memo(({ art, title, hint }) => (
-  <header className="mb-5 flex items-center gap-3">
-    <Illo name={art} className="h-11 w-11 flex-none sm:h-12 sm:w-12" />
-    <div className="min-w-0">
-      <h2 className="text-lg font-bold leading-7 tracking-[-0.01em] rtl:tracking-normal sm:text-xl">{title}</h2>
-      {hint && <p className="mt-0.5 line-clamp-1 text-sm font-medium text-[color:var(--mu)]">{hint}</p>}
-    </div>
-  </header>
-));
-
-const pageWindow = (cur, total) => {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const set = new Set([1, total, cur - 1, cur, cur + 1]);
-  if (cur <= 3) [2, 3, 4].forEach((x) => set.add(x));
-  if (cur >= total - 2) [total - 1, total - 2, total - 3].forEach((x) => set.add(x));
-  const nums = [...set].filter((x) => x >= 1 && x <= total).sort((a, b) => a - b);
-  const out = [];
-  nums.forEach((x, i) => { if (i && x - nums[i - 1] > 1) out.push(`gap-${x}`); out.push(x); });
-  return out;
-};
-
-const Pager = memo(({ page, totalPages, onChange, pending, t }) => {
-  if (totalPages <= 1) return null;
-  return (
-    <nav aria-label={t('pagination')} aria-busy={pending} className="flex flex-wrap items-center justify-center gap-2 pt-10">
-      <button type="button" className={`${BTN_ICON} h-10 w-10`} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={t('prevPage')}>
-        <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-      </button>
-      {pageWindow(page, totalPages).map((x) => (typeof x === 'number' ? (
-        <button
-          key={x} type="button" onClick={() => onChange(x)}
-          aria-label={`${t('page')} ${x}`} aria-current={x === page ? 'page' : undefined}
-          className={`${x === page ? `${BTN_ICON} !border-[#39ff88] !bg-[#39ff88] !text-[#052e1e]` : BTN_ICON} h-10 min-w-[2.5rem] px-2 text-sm font-bold tabular-nums`}
-        >
-          <span dir="ltr">{x}</span>
-        </button>
-      ) : <span key={x} aria-hidden="true" className="px-1 font-bold text-[color:var(--mu)]">…</span>))}
-      <button type="button" className={`${BTN_ICON} h-10 w-10`} disabled={page >= totalPages} onClick={() => onChange(page + 1)} aria-label={t('nextPage')}>
-        <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-      </button>
-    </nav>
-  );
-});
-
-const FilterGroup = memo(({ title, art, children, showClear, onClear, clearLabel, defaultOpen = true }) => {
-  const [open, setOpen] = useState(defaultOpen);
-  const bodyId = useId();
-  return (
-    <section className="border-b border-solid border-[color:var(--ln)] py-4 first:pt-0 last:border-b-0 last:pb-0">
-      <div className="flex items-center gap-2">
-        <button
-          type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}
-          className={`flex min-h-9 min-w-0 flex-1 cursor-pointer items-center rounded-md text-start text-base font-bold ${FOCUS}`}
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            {art && <Illo name={art} className="h-6 w-6 flex-none" />}
-            <span className="truncate">{title}</span>
-          </span>
-        </button>
-        {showClear && (
-          <button
-            type="button" onClick={onClear}
-            className={`flex-none cursor-pointer rounded border border-solid border-[color:var(--good)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--good)] ${PRESS} ${FOCUS}`}
-          >
-            {clearLabel}
-          </button>
-        )}
-        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => setOpen((v) => !v)} className="flex h-9 w-7 flex-none cursor-pointer items-center justify-center">
-          <FiChevronDown className={`h-4 w-4 transition-transform duration-300 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
-      <div
-        id={bodyId}
-        {...(open ? {} : { inert: '' })}
-        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div className="flex flex-col gap-0.5 p-1 pt-2">{children}</div>
-        </div>
-      </div>
-    </section>
-  );
-});
-
-const FilterOption = memo(({ active, label, count, onClick, radio = false }) => {
-  const disabled = count === 0 && !active;
-  return (
-    <button
-      type="button" role={radio ? 'radio' : 'checkbox'} aria-checked={active} disabled={disabled} onClick={onClick}
-      className={`flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-md px-2 text-start text-sm transition-colors duration-150 motion-reduce:transition-none ${FOCUS} ${HOVER_OK}:hover:bg-[color:var(--sf2)] disabled:cursor-not-allowed disabled:opacity-40 ${active ? 'font-semibold' : 'font-medium'}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center border border-solid transition-colors duration-150 motion-reduce:transition-none ${radio ? 'rounded-full' : 'rounded'} ${active ? 'border-[#39ff88] bg-[#39ff88] text-[#052e1e]' : 'border-[color:var(--bd)] bg-[color:var(--sf)]'}`}
-      >
-        {active && <FiCheck className="h-3 w-3" strokeWidth={4} />}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count !== undefined && <span dir="ltr" className="text-xs tabular-nums text-[color:var(--mu)]">{count}</span>}
-    </button>
-  );
-});
-
-const FilterPanel = memo(({
-  t, type, counts, onType, shopList, selectedShops, toggleShop, clearShops, activeOnly, toggleActive,
+const DealsGrid = memo(({
+  items, total, pending, isRTL, t, ct, saved, onSave, onAddToCart, page, totalPages, onPage, busy,
 }) => (
-  <div className="w-full min-w-0 max-w-full">
-    <FilterGroup art="tag" title={t('offerType')} showClear={type !== 'all'} onClear={() => onType('all')} clearLabel={t('clearGroup')}>
-      <div role="radiogroup" aria-label={t('offerType')} className="flex flex-col gap-0.5">
-        {FILTERS.map(([key, labelKey]) => (
-          <FilterOption key={key} radio label={t(labelKey)} count={counts[key]} active={type === key} onClick={() => onType(key)} />
-        ))}
-      </div>
-    </FilterGroup>
-    {shopList.length > 0 && (
-      <FilterGroup art="store" title={t('shopsGroup')} showClear={selectedShops.length > 0} onClear={clearShops} clearLabel={t('clearGroup')}>
-        <div data-lenis-prevent className="of-scroll flex max-h-52 min-w-0 flex-col gap-0.5 overflow-y-auto">
-          {shopList.map((s) => <FilterOption key={s.id} label={s.name} count={s.count} active={selectedShops.includes(s.id)} onClick={() => toggleShop(s.id)} />)}
+  <div>
+    <div className="mb-3 flex items-end justify-between gap-3 sm:mb-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <Illo name="percent" className="h-11 w-11 flex-none sm:h-12 sm:w-12" />
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-bold leading-7 tracking-[-0.01em] rtl:tracking-normal sm:text-xl">
+            {t('topDeals')}
+            {total > 0 && <span dir="ltr" className="ms-2 text-xs font-semibold tabular-nums text-[color:var(--mu)]">({total})</span>}
+          </h2>
+          <p className="mt-0.5 line-clamp-1 text-xs font-medium text-[color:var(--mu)]">{t('topDealsHint')}</p>
         </div>
-      </FilterGroup>
+      </div>
+    </div>
+    <div aria-busy={pending || busy} className={`${DEALS_GRID} transition-opacity duration-200 motion-reduce:transition-none ${busy ? 'opacity-60' : ''}`}>
+      {pending && items.length === 0
+        ? DEAL_SKELETONS.map((i) => <div key={i} aria-hidden="true" className="min-w-0"><ProductCardSkeleton /></div>)
+        : items.map((p, i) => (
+          <div key={p.id} data-reveal className="h-full min-w-0">
+            <ProductCard
+              product={p} t={ct} isRTL={isRTL} isSaved={saved.has(p.id)} onSave={onSave} onAddToCart={onAddToCart} priority={i < 4}
+            />
+          </div>
+        ))}
+    </div>
+    {totalPages > 1 && (
+      <div className="flex justify-center pt-6">
+        <Pager
+          page={page}
+          totalPages={totalPages}
+          onChange={onPage}
+          pending={busy}
+          navLabel={`${t('topDeals')} – ${t('pagination')}`}
+          prevLabel={t('prevPage')}
+          nextLabel={t('nextPage')}
+        />
+      </div>
     )}
-    <FilterGroup art="shield" title={t('availability')} showClear={activeOnly} onClear={toggleActive} clearLabel={t('clearGroup')}>
-      <FilterOption label={t('activeOnly')} active={activeOnly} onClick={toggleActive} />
-    </FilterGroup>
   </div>
 ));
 
-const FilterDrawer = memo(({ onClose, t, total, onClear, hasFilters, children }) => {
-  const [leaving, requestClose] = useLeave(onClose);
-  const titleId = useId();
-  useModalLock(true, requestClose);
-  useLenisPause();
+const FilterPanel = memo(({
+  t, type, typeOptions, onType, onClearType, shopOptions, selectedShops, toggleShop, clearShops, activeOnly, setActiveOnly, onClearActive,
+}) => {
+  const clearLabel = t('clearGroup');
   return (
-    <div className="fixed inset-0 z-[1100]" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className={`${leaving ? 'of-fade-out' : 'of-fade'} of-layer absolute inset-0 bg-[color:var(--scrim)]`} onClick={requestClose} aria-hidden="true" />
-      <div className={`of-solid ${leaving ? 'of-drawer-out' : 'of-drawer'} absolute inset-y-0 start-0 flex w-[min(20rem,88vw)] flex-col overflow-hidden border-e border-solid border-[color:var(--ln)] text-[color:var(--tx)]`}>
-        <div className="flex flex-none items-center justify-between gap-3 border-b border-solid border-[color:var(--ln)] px-4 py-3">
-          <h2 id={titleId} className="flex min-w-0 items-center gap-2 text-base font-bold">
-            <Illo name="filter" className="h-7 w-7 flex-shrink-0" /><span className="truncate">{t('filters')}</span>
+    <div className="w-full min-w-0 max-w-full">
+      <FilterGroup
+        art={<Illo name="tag" className="h-6 w-6 flex-none" />} title={t('offerType')}
+        showClear={type !== 'all'} onClear={onClearType} clearLabel={clearLabel}
+      >
+        <SortList label={t('offerType')} value={type} onChange={onType} options={typeOptions} />
+      </FilterGroup>
+      {shopOptions.length > 0 && (
+        <FilterGroup
+          art={<Illo name="store" className="h-6 w-6 flex-none" />} title={t('shopsGroup')} count={selectedShops.length}
+          showClear={selectedShops.length > 0} onClear={clearShops} clearLabel={clearLabel}
+        >
+          <FilterOptionList
+            searchable
+            searchPlaceholder={t('searchShops')}
+            searchLabel={t('shopsGroup')}
+            options={shopOptions}
+            selected={selectedShops}
+            onToggle={toggleShop}
+            showMoreLabel={t('showMore')}
+            showLessLabel={t('showLess')}
+            emptyLabel={t('noResultsShort')}
+          />
+        </FilterGroup>
+      )}
+      <FilterGroup
+        art={<Illo name="shield" className="h-6 w-6 flex-none" />} title={t('availability')} count={activeOnly ? 1 : 0}
+        showClear={activeOnly} onClear={onClearActive} clearLabel={clearLabel}
+      >
+        <FilterSwitch label={t('activeOnly')} checked={activeOnly} onChange={setActiveOnly} />
+      </FilterGroup>
+    </div>
+  );
+});
+
+const OFFER_TIPS = [
+  { art: 'tag', title: 'tipPick', text: 'tipPickText' },
+  { art: 'calendar', title: 'tipValid', text: 'tipValidText' },
+  { art: 'coin', title: 'tipSave', text: 'tipSaveText' },
+];
+
+const OffersScene = memo(() => (
+  <svg viewBox="0 0 480 300" className="h-auto max-h-72 w-full" aria-hidden="true" focusable="false" fill="none">
+    <circle cx="240" cy="150" r="126" fill="var(--soft)" />
+    <circle className="of-orbit" cx="240" cy="150" r="104" stroke="var(--acc)" strokeOpacity=".5" strokeWidth="2" strokeDasharray="4 7" />
+    <ellipse cx="240" cy="276" rx="150" ry="9" fill="var(--tx)" opacity=".12" />
+    <Sparkle x={70} y={70} />
+    <Sparkle x={420} y={60} s={0.8} delay={0.7} fill="var(--card)" />
+    <Sparkle x={440} y={190} s={0.9} delay={1.3} />
+    <g stroke="var(--tx)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+      <g className="of-float">
+        <rect x="110" y="86" width="260" height="124" rx="18" fill="var(--card)" />
+        <path d="M110 104a18 18 0 0 1 18-18h122v124H128a18 18 0 0 1-18-18Z" fill="#39ff88" />
+        <circle cx="250" cy="86" r="12" fill="var(--soft)" />
+        <circle cx="250" cy="210" r="12" fill="var(--soft)" />
+        <path d="M250 104v88" strokeDasharray="5 7" strokeWidth="3" />
+        <path d="M156 178l50-56" strokeWidth="6" />
+        <circle cx="162" cy="130" r="8" fill="var(--tx)" />
+        <circle cx="200" cy="170" r="8" fill="var(--tx)" />
+        <rect x="274" y="112" width="72" height="12" rx="6" fill="var(--soft)" strokeWidth="3" />
+        <rect x="274" y="134" width="48" height="10" rx="5" fill="var(--soft)" strokeWidth="3" />
+        <path d="M276 166v26M286 166v26M294 166v26M306 166v26M314 166v26M326 166v26M340 166v26" strokeWidth="3" />
+      </g>
+      <g className="of-float" style={{ animationDelay: '.6s' }}>
+        <path d="M338 214h70l6 58h-82Z" fill="#fcd34d" />
+        <path d="M356 214v-12a16 16 0 0 1 32 0v12" />
+        <circle cx="373" cy="244" r="8" fill="#39ff88" />
+      </g>
+      <g className="of-float" style={{ animationDelay: '1.2s' }}>
+        <rect x="62" y="226" width="64" height="46" rx="6" fill="#fb7185" />
+        <rect x="56" y="210" width="76" height="18" rx="6" fill="#39ff88" />
+        <path d="M94 210v62" />
+        <path d="M94 210c-14-18-30-6-18 0M94 210c14-18 30-6 18 0" />
+      </g>
+      <g className="of-float" style={{ animationDelay: '.3s' }}>
+        <circle cx="404" cy="108" r="20" fill="#fcd34d" />
+        <path d="M404 98v20M409 102c-1-3-10-3-10 1s10 3 10 7-9 4-11 1" strokeWidth="3" />
+      </g>
+      <circle cx="86" cy="140" r="12" fill="#fcd34d" />
+    </g>
+  </svg>
+));
+
+const OffersArt = memo(({ t }) => (
+  <section aria-label={t('illoTitle')} className={`mt-16 overflow-hidden rounded-3xl ${CARD}`}>
+    <div className="grid items-center gap-6 p-6 sm:p-10 lg:grid-cols-2">
+      <div className="min-w-0 space-y-3">
+        <h2 className="text-2xl font-bold leading-tight tracking-[-0.01em] rtl:tracking-normal sm:text-3xl">{t('illoTitle')}</h2>
+        <p className="max-w-md text-sm font-medium leading-relaxed text-[color:var(--mu)] sm:text-base">{t('illoText')}</p>
+      </div>
+      <OffersScene />
+    </div>
+    <ul className="grid gap-3 border-t border-solid border-[color:var(--ln)] p-4 sm:grid-cols-3 sm:p-6">
+      {OFFER_TIPS.map(({ art, title, text }) => (
+        <li key={title} className="flex items-center gap-3 rounded-lg border border-solid border-[color:var(--ln)] bg-[color:var(--sf2)] p-3">
+          <Illo name={art} className="h-11 w-11 flex-none" />
+          <div className="min-w-0">
+            <p className="text-sm font-bold">{t(title)}</p>
+            <p className="mt-0.5 text-xs font-medium text-[color:var(--mu)]">{t(text)}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+));
+
+const FilterSheet = memo(({
+  onClose, title, icon, closeLabel, clearLabel, applyLabel, hasFilters, onClear, children,
+}) => {
+  const titleId = useId();
+  const panelRef = useRef(null);
+  const veilRef = useRef(null);
+  const closing = useRef(false);
+  const timeline = useRef(null);
+  const drag = useRef({ y: 0, t: 0, active: false });
+
+  const requestClose = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    const panel = panelRef.current;
+    const veil = veilRef.current;
+    if (!panel || !veil || prefersReduced()) { onClose(); return; }
+    timeline.current = gsap.timeline({ onComplete: onClose })
+      .to(panel, { y: panel.offsetHeight, duration: 0.24, ease: 'power2.in' }, 0)
+      .to(veil, { opacity: 0, duration: 0.24, ease: 'power1.in' }, 0);
+  }, [onClose]);
+
+  useModalLock(true, requestClose);
+  useLenisPause(true);
+
+  useEffect(() => () => { timeline.current?.kill(); }, []);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const veil = veilRef.current;
+    if (!panel || !veil || prefersReduced()) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(veil, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'power1.out' });
+      gsap.fromTo(panel, { y: panel.offsetHeight }, { y: 0, duration: 0.38, ease: DS.ease });
+      gsap.from(panel.querySelectorAll('[data-sheet-body] section'), {
+        opacity: 0, y: 12, duration: 0.28, ease: DS.ease, stagger: 0.05, delay: 0.14, clearProps: 'opacity,transform',
+      });
+    });
+    return () => ctx.revert();
+  }, []);
+
+  const onDown = useCallback((e) => {
+    if (closing.current) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    drag.current = { y: e.clientY, t: performance.now(), active: true };
+    gsap.killTweensOf(panelRef.current);
+  }, []);
+
+  const onMove = useCallback((e) => {
+    const d = drag.current;
+    if (!d.active) return;
+    gsap.set(panelRef.current, { y: Math.max(0, e.clientY - d.y) });
+  }, []);
+
+  const onUp = useCallback((e) => {
+    const d = drag.current;
+    if (!d.active) return;
+    d.active = false;
+    const panel = panelRef.current;
+    const dy = Math.max(0, e.clientY - d.y);
+    const velocity = dy / Math.max(1, performance.now() - d.t);
+    if (dy > panel.offsetHeight * 0.3 || velocity > 0.6) requestClose();
+    else gsap.to(panel, { y: 0, duration: 0.25, ease: DS.ease });
+  }, [requestClose]);
+
+  return (
+    <div className="fixed inset-0 z-[1100] flex items-end" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div ref={veilRef} className="absolute inset-0 bg-[color:var(--scrim)]" onClick={requestClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        className="relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-b-0 border-solid border-[color:var(--ln)] bg-[color:var(--sf)] text-[color:var(--tx)]"
+      >
+        <div
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+          className="flex flex-none cursor-grab touch-none justify-center pb-1 pt-3"
+        >
+          <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-[color:var(--bd)]" />
+        </div>
+        <div className="flex flex-none items-center justify-between gap-3 border-b border-solid border-[color:var(--ln)] px-5 pb-3 pt-2">
+          <h2 id={titleId} className="flex min-w-0 items-center gap-2 text-xl font-extrabold">
+            {icon}<span className="truncate">{title}</span>
           </h2>
-          <button type="button" onClick={requestClose} aria-label={t('closeFilters')} className={`${BTN_ICON} h-9 w-9`}>
+          <button
+            type="button" onClick={requestClose} aria-label={closeLabel}
+            className="inline-flex h-10 w-10 flex-none cursor-pointer items-center justify-center rounded-full border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]"
+          >
             <FiX aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>
-        <div data-lenis-prevent className="of-scroll flex-1 overflow-y-auto p-4">{children}</div>
-        <div className="flex gap-3 border-t border-solid border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {hasFilters && <button type="button" onClick={onClear} className={`${BTN_ICON} min-h-10 flex-1 !px-3 !py-2 text-xs font-bold`}>{t('clearAll')}</button>}
-          <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} min-h-10 flex-[2] !px-3 !py-2 text-xs`}>{t('showOffers', { count: total })}</button>
+        <div data-lenis-prevent data-sheet-body className="fk-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex flex-none gap-3 border-t border-solid border-[color:var(--ln)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {hasFilters && (
+            <button
+              type="button" onClick={onClear}
+              className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] px-4 text-sm font-bold focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]"
+            >
+              {clearLabel}
+            </button>
+          )}
+          <button type="button" onClick={requestClose} className={`${BTN_PRIMARY} flex-[2]`}>{applyLabel}</button>
         </div>
       </div>
     </div>
   );
 });
 
-const Dropdown = memo(({ value, onChange, options, label, icon = null, className = '' }) => {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const rootRef = useRef(null);
-  const btnRef = useRef(null);
-  const listRef = useRef(null);
-  const uid = useId().replace(/:/g, '');
-  const listId = `${uid}-list`;
-  const selectedIdx = Math.max(0, options.findIndex((o) => o.value === value));
-  const current = options[selectedIdx];
+const FilterSkeleton = memo(() => (
+  <div aria-hidden="true" className="space-y-6 self-start rounded-3xl border border-solid border-[color:var(--ln)] bg-[color:var(--sf)] p-5">
+    <Sk className="h-7 w-28" />
+    {[0, 1, 2].map((g) => (
+      <div key={g} className="space-y-2"><Sk className="h-5 w-24" />{[0, 1, 2].map((r) => <Sk key={r} className="h-9 w-full" />)}</div>
+    ))}
+  </div>
+));
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => { if (!rootRef.current?.contains(e.target)) setOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [open]);
-
-  useEffect(() => { if (open) setActive(selectedIdx); }, [open, selectedIdx]);
-  useEffect(() => { if (open) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [open, active]);
-
-  const choose = useCallback((i) => {
-    const o = options[i];
-    if (o) onChange(o.value);
-    setOpen(false);
-    btnRef.current?.focus();
-  }, [options, onChange]);
-
-  const onKeyDown = (e) => {
-    const last = options.length - 1;
-    switch (e.key) {
-      case 'ArrowDown': e.preventDefault(); if (!open) setOpen(true); else setActive((i) => Math.min(i + 1, last)); break;
-      case 'ArrowUp': e.preventDefault(); if (!open) setOpen(true); else setActive((i) => Math.max(i - 1, 0)); break;
-      case 'Home': if (open) { e.preventDefault(); setActive(0); } break;
-      case 'End': if (open) { e.preventDefault(); setActive(last); } break;
-      case 'Enter':
-      case ' ': e.preventDefault(); if (open) choose(active); else setOpen(true); break;
-      case 'Escape': if (open) { e.preventDefault(); e.stopPropagation(); setOpen(false); } break;
-      case 'Tab': setOpen(false); break;
-      default:
-    }
-  };
-
-  return (
-    <div ref={rootRef} className={`relative ${open ? 'z-30' : ''} ${className}`}>
-      <button
-        ref={btnRef} type="button" role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
-        aria-activedescendant={open ? `${uid}-o${active}` : undefined}
-        onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}
-        className={`flex min-h-11 w-full min-w-[8rem] cursor-pointer items-center justify-between gap-2 px-4 text-start text-sm font-semibold ${FIELD} ${PRESS} ${FOCUS} ${HOVER_OK}:hover:border-[color:var(--nbh)]`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          {icon}
-          <span className="hidden text-[color:var(--mu)] sm:inline">{label}:</span>
-          <span className="truncate font-bold">{current?.label}</span>
-        </span>
-        <FiChevronDown aria-hidden="true" className={`h-4 w-4 flex-shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <ul
-          ref={listRef} id={listId} role="listbox" aria-label={label} tabIndex={-1} data-lenis-prevent=""
-          className={`of-pop of-scroll of-solid absolute end-0 top-full z-30 mt-2 max-h-64 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-1 shadow-lg ${CARD}`}
-        >
-          {options.map((o, i) => {
-            const selected = o.value === value;
-            return (
-              <li
-                key={o.value} id={`${uid}-o${i}`} role="option" aria-selected={selected}
-                onPointerEnter={() => setActive(i)} onClick={() => choose(i)}
-                className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 text-sm ${
-                  selected ? 'bg-[#39ff88] font-bold text-[#052e1e]' : i === active ? 'bg-[color:var(--sf2)] font-bold' : 'font-medium'
-                }`}
-              >
-                <span className="truncate">{o.label}</span>
-                {selected && <FiCheck aria-hidden="true" className="h-4 w-4 flex-shrink-0" strokeWidth={3} />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-});
-
-const Chip = memo(({ active = false, onClick, icon = null, children, ariaHaspopup }) => (
-  <button
-    type="button" onClick={onClick} aria-pressed={ariaHaspopup ? undefined : active} aria-haspopup={ariaHaspopup}
-    className={`inline-flex h-10 flex-none cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-solid px-3 text-sm ${PRESS} ${FOCUS} ${
-      active
-        ? 'border-[color:var(--good)] bg-[color:var(--sf)] font-semibold text-[color:var(--good)]'
-        : `border-[color:var(--ln)] bg-[color:var(--sf)] font-medium ${HOVER_OK}:hover:border-[color:var(--nbh)]`
-    }`}
-  >
-    {icon}
-    <span className="max-w-[10rem] truncate">{children}</span>
-    {active && <FiX aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.5} />}
-  </button>
+const ToolbarSkeleton = memo(() => (
+  <div aria-hidden="true" className="mb-6 space-y-4">
+    <div className="flex flex-wrap items-center gap-3"><Sk className="h-8 w-48" /><Sk className="h-14 min-w-0 flex-1 !rounded-full" /><Sk className="h-14 w-56 !rounded-full" /></div>
+  </div>
 ));
 
 const OffersContent = memo(({ darkMode }) => {
@@ -1098,13 +1078,13 @@ const OffersContent = memo(({ darkMode }) => {
   useLenis();
 
   const [saved, toggleSaved] = useSavedProducts();
-  const [input, setInput] = useState('');
-  const debounced = useDebounced(input, SEARCH_DEBOUNCE);
+  const [query, setQuery] = useState('');
   const [type, setType] = useState('all');
   const [selectedShops, setSelectedShops] = useState([]);
   const [activeOnly, setActiveOnly] = useState(false);
   const [sortBy, setSortBy] = useState('relevance');
   const [page, setPage] = useState(1);
+  const [dealsPage, setDealsPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const rootRef = useRef(null);
@@ -1112,7 +1092,6 @@ const OffersContent = memo(({ darkMode }) => {
   const gridRef = useRef(null);
   const dealsRef = useRef(null);
   const barRef = useRef(null);
-  const chipsRef = useRef(null);
   const navOffset = useNavOffset(rootRef);
 
   useScrollProgress(barRef);
@@ -1124,7 +1103,7 @@ const OffersContent = memo(({ darkMode }) => {
     const root = rootRef.current;
     if (!root || prefersReduced()) return undefined;
     const ctx = gsap.context(() => {
-      gsap.from('[data-hero]', { opacity: 0, y: 12, duration: DS.dur, ease: DS.ease, stagger: 0.06, clearProps: 'opacity,transform' });
+      gsap.from('[data-hero]', { opacity: 0, y: 12, duration: DS.dur, ease: DS.ease, clearProps: 'opacity,transform' });
     }, root);
     return () => ctx.revert();
   }, []);
@@ -1148,7 +1127,6 @@ const OffersContent = memo(({ darkMode }) => {
   });
 
   const loading = !token || offersPending;
-  const idle = useIdleFlag(!loading);
 
   const { data: deals = EMPTY_LIST, isPending: dealsPending } = useQuery({
     ...QUERY_OPTS,
@@ -1163,10 +1141,9 @@ const OffersContent = memo(({ darkMode }) => {
         const d = normalizeProduct(p);
         if (d && d.name && d.saving > 0 && Math.round(d.discount) >= 1) out.push(d);
       }
-      out.sort((a, b) => b._ts - a._ts);
+      out.sort((a, b) => b.discount - a.discount || b._ts - a._ts);
       return out.slice(0, DEALS_LIMIT);
     },
-    enabled: idle,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -1202,8 +1179,7 @@ const OffersContent = memo(({ darkMode }) => {
     [offers],
   );
 
-  const query = useMemo(() => fold(debounced).replace(/\s+/g, ' ').trim(), [debounced]);
-  const isStale = input !== debounced;
+  const term = useMemo(() => fold(query).replace(/\s+/g, ' ').trim(), [query]);
 
   const shopList = useMemo(() => {
     const map = new Map();
@@ -1216,20 +1192,26 @@ const OffersContent = memo(({ darkMode }) => {
     return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, SHOPS_LIST_MAX);
   }, [prepared]);
 
+  const shopOptions = useMemo(() => shopList.map((s) => ({ value: s.id, label: s.name, count: s.count })), [shopList]);
   const chipShops = useMemo(() => shopList.slice(0, SHOP_CHIPS), [shopList]);
 
   const searched = useMemo(() => {
-    let list = query ? prepared.filter((o) => o.hay.includes(query)) : prepared;
+    let list = term ? prepared.filter((o) => o.hay.includes(term)) : prepared;
     if (selectedShops.length) list = list.filter((o) => selectedShops.includes(o.shopId));
     if (activeOnly) list = list.filter((o) => o.status === 'ACTIVE');
     return list;
-  }, [prepared, query, selectedShops, activeOnly]);
+  }, [prepared, term, selectedShops, activeOnly]);
 
   const counts = useMemo(() => {
     const out = Object.create(null);
     for (const [key, , fn] of FILTERS) out[key] = searched.reduce((n, o) => n + (fn(o) ? 1 : 0), 0);
     return out;
   }, [searched]);
+
+  const typeOptions = useMemo(
+    () => FILTERS.map(([key, labelKey]) => ({ value: key, label: t(labelKey), count: counts[key] })),
+    [counts, t],
+  );
 
   const filtered = useMemo(() => {
     const list = searched.filter(FILTER_FN[type] || FILTER_FN.all);
@@ -1238,14 +1220,7 @@ const OffersContent = memo(({ darkMode }) => {
     return list;
   }, [searched, type, sortBy]);
 
-  const soonCount = useMemo(() => prepared.reduce((n, o) => n + (isSoon(o) ? 1 : 0), 0), [prepared]);
-
-  const shownDeals = useMemo(
-    () => (query ? deals.filter((p) => fold(p.name).includes(query) || fold(p.shopName).includes(query)) : deals),
-    [deals, query],
-  );
-
-  useEffect(() => { setPage(1); }, [query, type, selectedShops, activeOnly, sortBy]);
+  useEffect(() => { setPage(1); }, [term, type, selectedShops, activeOnly, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -1261,56 +1236,49 @@ const OffersContent = memo(({ darkMode }) => {
     return () => ctx.revert();
   }, [pageKey]);
 
-  const dealsKey = shownDeals.map((p) => p.id).join(',');
+  const dealsPages = Math.max(1, Math.ceil(deals.length / DEALS_PER_PAGE));
+  const safeDealsPage = Math.min(dealsPage, dealsPages);
+  const pagedDeals = useMemo(
+    () => deals.slice((safeDealsPage - 1) * DEALS_PER_PAGE, safeDealsPage * DEALS_PER_PAGE),
+    [deals, safeDealsPage],
+  );
+  const dealsKey = pagedDeals.map((p) => p.id).join(',');
   useEffect(() => {
     const el = dealsRef.current;
-    if (!el || prefersReduced()) return undefined;
+    if (!el || !dealsKey || prefersReduced()) return undefined;
     const ctx = gsap.context(() => {
-      const targets = gsap.utils.toArray('[data-reveal]');
-      if (!targets.length) return;
-      gsap.set(targets, { opacity: 0, y: 14 });
-      ScrollTrigger.batch(targets, {
-        start: 'top 94%',
-        once: true,
-        onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.06, overwrite: true, clearProps: 'opacity,transform' }),
+      gsap.fromTo('[data-reveal]', { autoAlpha: 0, y: 14 }, {
+        autoAlpha: 1, y: 0, duration: DS.dur, ease: DS.ease, stagger: 0.05, clearProps: CLEAR_PROPS,
       });
     }, el);
-    const id = requestAnimationFrame(() => ScrollTrigger.refresh());
-    return () => { cancelAnimationFrame(id); ctx.revert(); };
+    return () => ctx.revert();
   }, [dealsKey]);
 
-  const activeCount = (input ? 1 : 0) + (type !== 'all' ? 1 : 0) + selectedShops.length + (activeOnly ? 1 : 0);
+  const activeCount = (query ? 1 : 0) + (type !== 'all' ? 1 : 0) + selectedShops.length + (activeOnly ? 1 : 0);
   const hasFilters = activeCount > 0;
   const showError = isError && !isUnauthorized(error);
   const hasOffers = offers.length > 0;
   const showTools = !loading && !showError && hasOffers;
   const showSidebar = isDesktop && (loading || showTools);
   const showFilterButton = !isDesktop && showTools;
-  const showDeals = shownDeals.length > 0 || (idle && dealsPending);
-
+  const showDeals = dealsPending || deals.length > 0;
   const chipKey = `${chipShops.length}:${showFilterButton}:${selectedShops.length}`;
-  const edges = useScrollEdges(chipsRef, chipKey);
-
-  const nudgeChips = useCallback((sign) => {
-    const el = chipsRef.current;
-    if (!el) return;
-    const flip = isRTL ? -1 : 1;
-    el.scrollBy({ left: sign * flip * Math.max(200, el.clientWidth * 0.6), behavior: prefersReduced() ? 'auto' : 'smooth' });
-  }, [isRTL]);
-  const nudgeNext = useCallback(() => nudgeChips(1), [nudgeChips]);
-  const nudgePrev = useCallback(() => nudgeChips(-1), [nudgeChips]);
 
   const changePage = useCallback((p) => {
     startTransition(() => setPage(clamp(Math.floor(Number(p)) || 1, 1, totalPages)));
     scrollToEl(listRef.current);
   }, [totalPages]);
-  const onInput = useCallback((e) => setInput(sanitizeQuery(e.target.value)), []);
-  const clearSearch = useCallback(() => setInput(''), []);
+  const changeDealsPage = useCallback((p) => {
+    startTransition(() => setDealsPage(clamp(Math.floor(Number(p)) || 1, 1, dealsPages)));
+    scrollToEl(dealsRef.current);
+  }, [dealsPages]);
   const changeType = useCallback((v) => setType(Object.prototype.hasOwnProperty.call(FILTER_FN, v) ? v : 'all'), []);
+  const clearType = useCallback(() => setType('all'), []);
   const toggleShop = useCallback((id) => setSelectedShops((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])), []);
   const clearShops = useCallback(() => setSelectedShops([]), []);
   const toggleActive = useCallback(() => setActiveOnly((v) => !v), []);
-  const clearAll = useCallback(() => { setInput(''); setType('all'); setSelectedShops([]); setActiveOnly(false); setSortBy('relevance'); setPage(1); }, []);
+  const clearActive = useCallback(() => setActiveOnly(false), []);
+  const clearAll = useCallback(() => { setQuery(''); setType('all'); setSelectedShops([]); setActiveOnly(false); setSortBy('relevance'); setPage(1); }, []);
   const onSort = useCallback((v) => setSortBy(SORTS.includes(v) ? v : 'relevance'), []);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -1323,8 +1291,27 @@ const OffersContent = memo(({ darkMode }) => {
   ], [t]);
 
   const panelProps = {
-    t, type, counts, onType: changeType, shopList, selectedShops, toggleShop, clearShops, activeOnly, toggleActive,
+    t, type, typeOptions, onType: changeType, onClearType: clearType, shopOptions, selectedShops, toggleShop, clearShops,
+    activeOnly, setActiveOnly, onClearActive: clearActive,
   };
+
+  const railChips = showFilterButton ? (
+    <div className="min-w-0 flex-1 basis-full">
+      <ChipRail isRTL={isRTL} prevLabel={t('scrollPrev')} nextLabel={t('scrollNext')} depKey={chipKey}>
+        <Chip onClick={openDrawer} ariaHaspopup="dialog" icon={<FiSliders aria-hidden="true" className="h-4 w-4" />}>
+          {t('filters')}
+          {activeCount > 0 && <CountBadge count={activeCount} />}
+        </Chip>
+        {FILTERS.slice(1).map(([key, labelKey]) => (
+          <Chip key={key} active={type === key} onClick={() => changeType(type === key ? 'all' : key)}>{t(labelKey)}</Chip>
+        ))}
+        <Chip active={activeOnly} onClick={toggleActive}>{t('activeOnly')}</Chip>
+        {chipShops.map((s) => (
+          <Chip key={s.id} active={selectedShops.includes(s.id)} onClick={() => toggleShop(s.id)}>{s.name}</Chip>
+        ))}
+      </ChipRail>
+    </div>
+  ) : null;
 
   return (
     <div ref={rootRef} dir={dir} lang={language} className={`of ${darkMode ? 'of-dark' : ''} min-h-screen [overflow-x:clip]`}>
@@ -1338,127 +1325,78 @@ const OffersContent = memo(({ darkMode }) => {
         className="mx-auto max-w-[1680px] px-4 pb-28 sm:px-6 md:pb-16 lg:px-10"
         aria-busy={loading || isPending}
       >
-        <header data-hero className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-2 pt-4 sm:pt-6">
-          <div className="flex min-w-0 max-w-2xl items-center gap-3">
-            <Illo name="tag" className="h-14 w-14 flex-none sm:h-16 sm:w-16" />
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{t('activeOffers')}</h1>
-              <p className="mt-1 text-sm font-medium leading-relaxed text-[color:var(--mu)]">{t('pageSub')}</p>
-            </div>
-          </div>
-          {showTools && (
-            <div className="flex flex-wrap gap-3 text-xs font-bold">
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${CHIP}`}>
-                <span dir="ltr" className="tabular-nums">{offers.length}</span>{t('available')}
-              </span>
-              {soonCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-solid border-[#fbbf24] bg-[#fbbf24] px-3 py-1.5 text-[#3b2300]">
-                  <span dir="ltr" className="tabular-nums">{soonCount}</span>{t('filterSoon')}
-                </span>
-              )}
-            </div>
-          )}
-        </header>
+        <h1 className="sr-only">{t('activeOffers')}</h1>
 
-        <div data-hero className={`grid gap-x-8 gap-y-4 pt-4 ${showSidebar ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
+        <div data-hero className={`grid gap-x-8 gap-y-4 pt-4 sm:pt-6 ${showSidebar ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
           {showSidebar && (
-            <aside className="self-start lg:sticky lg:ps-2" style={{ top: navOffset + 16 }} aria-label={t('filters')}>
-              {loading ? (
-                <div aria-hidden="true" className="space-y-6">
-                  {[0, 1, 2].map((g) => (
-                    <div key={g} className="space-y-2"><Sk className="h-5 w-24" />{[0, 1, 2].map((r) => <Sk key={r} className="h-9 w-full" />)}</div>
-                  ))}
-                </div>
-              ) : (
-                <div data-lenis-prevent className="of-scroll max-h-[calc(100vh-8rem)] overflow-y-auto rounded-xl bg-[color:var(--sf)] p-4">
-                  <FilterPanel {...panelProps} />
+            <div className="self-start lg:sticky" style={{ top: navOffset + 16 }}>
+              {loading ? <FilterSkeleton /> : (
+                <div
+                  data-lenis-prevent
+                  className="fk-scroll overflow-y-auto rounded-3xl"
+                  style={{ maxHeight: `calc(100vh - ${navOffset + 32}px)` }}
+                >
+                  <FilterSidebar
+                    label={t('filters')}
+                    title={t('filters')}
+                    icon={<Illo name="filter" className="h-8 w-8 flex-none" />}
+                    bodyClassName="p-5"
+                  >
+                    <FilterPanel {...panelProps} />
+                  </FilterSidebar>
                 </div>
               )}
-            </aside>
+            </div>
           )}
 
-          <section ref={listRef} className="min-w-0 scroll-mt-6" aria-label={t('ticketsTitle')}>
-            {loading && (
-              <div aria-hidden="true" className="mb-5 space-y-4 border-b border-solid border-[color:var(--ln)] pb-5">
-                <div className="flex flex-wrap items-center justify-between gap-3"><Sk className="h-7 w-72 max-w-full" /><Sk className="h-11 w-56" /></div>
-                <div className="flex gap-2"><Sk className="h-10 w-56" /><Sk className="h-10 w-28" /><Sk className="h-10 w-28" /></div>
-              </div>
-            )}
+          <div className="min-w-0">
+          {showDeals && (
+            <section ref={dealsRef} className="mb-8" aria-label={t('topDeals')}>
+              <DealsGrid
+                items={pagedDeals} total={deals.length} pending={dealsPending} isRTL={isRTL} t={t} ct={ct}
+                saved={saved} onSave={toggleSaved} onAddToCart={handleAddToCart}
+                page={safeDealsPage} totalPages={dealsPages} onPage={changeDealsPage} busy={isPending}
+              />
+            </section>
+          )}
+          <section ref={listRef} className="scroll-mt-6" aria-label={t('ticketsTitle')}>
+            {loading && <ToolbarSkeleton />}
 
             {showTools && (
-              <div className="mb-5 space-y-4 border-b border-solid border-[color:var(--ln)] pb-5">
-                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                  <p role="status" className="flex min-w-0 items-center gap-3 text-base font-medium leading-7 sm:text-xl">
-                    <Illo name="tag" className="h-10 w-10 flex-none" />
-                    <span className="min-w-0">
-                      <span dir="ltr" className="font-bold tabular-nums">{plainNum(filtered.length, language)}</span>
-                      {' '}{t('results')}
-                    </span>
-                  </p>
-                  {hasFilters && (
-                    <button type="button" onClick={clearAll} className={`${TEXT_LINK} flex-none cursor-pointer whitespace-nowrap px-2 text-sm font-bold text-[color:var(--good)] underline decoration-2 underline-offset-4`}>{t('clearAll')}</button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
-                  <div role="search" className={`relative flex h-11 min-w-0 flex-1 basis-full items-center gap-2 px-4 focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-[color:var(--ring)] sm:basis-0 ${FIELD}`}>
-                    <FiSearch aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--acc)]" />
-                    <input
-                      type="search" value={input} onChange={onInput} placeholder={t('search')} aria-label={t('search')}
-                      maxLength={QUERY_MAX} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" inputMode="search"
-                      className="min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-[color:var(--mu)] sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-                    />
-                    {input && (
-                      <button type="button" onClick={clearSearch} aria-label={t('clearSearch')} className={`flex h-6 w-6 flex-none cursor-pointer items-center justify-center rounded-full ${FOCUS}`}>
-                        <FiX aria-hidden="true" className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                  <Dropdown
-                    value={sortBy} onChange={onSort} options={sortOptions} label={t('sortBy')}
-                    icon={<FiList aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--mu)]" />}
-                    className="min-w-0 flex-1 sm:w-64 sm:flex-none"
-                  />
-                </div>
-
-                {!isDesktop && (
-                  <div className="flex items-center gap-2">
-                    {edges.prev && (
-                      <button type="button" onClick={nudgePrev} aria-label={t('scrollPrev')} className={`${BTN_ICON} h-9 w-9 flex-none !rounded-full`}>
-                        <FiChevronLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-                      </button>
-                    )}
-                    <div ref={chipsRef} className="of-scroll-x flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
-                      {showFilterButton && (
-                        <Chip onClick={openDrawer} ariaHaspopup="dialog" icon={<FiSliders aria-hidden="true" className="h-4 w-4" />}>
-                          {t('filters')}
-                          {activeCount > 0 && (
-                            <span dir="ltr" className={`inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[11px] font-bold tabular-nums ${CHIP}`}>{activeCount}</span>
-                          )}
-                        </Chip>
-                      )}
-                      {FILTERS.slice(1).map(([key, labelKey]) => (
-                        <Chip key={key} active={type === key} onClick={() => changeType(type === key ? 'all' : key)}>{t(labelKey)}</Chip>
-                      ))}
-                      <Chip active={activeOnly} onClick={toggleActive}>{t('activeOnly')}</Chip>
-                      {chipShops.map((s) => (
-                        <Chip key={s.id} active={selectedShops.includes(s.id)} onClick={() => toggleShop(s.id)}>{s.name}</Chip>
-                      ))}
-                    </div>
-                    {edges.next && (
-                      <button type="button" onClick={nudgeNext} aria-label={t('scrollNext')} className={`${BTN_ICON} h-9 w-9 flex-none !rounded-full`}>
-                        <FiChevronRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              <FilterToolbar
+                count={plainNum(filtered.length, language)}
+                countLabel={t('results')}
+                hasFilters={hasFilters}
+                onClearAll={clearAll}
+                clearAllLabel={t('clearAll')}
+                lead={<Illo name="tag" className="h-10 w-10 flex-none" />}
+                below={railChips}
+              >
+                <SearchField
+                  value={query}
+                  onChange={setQuery}
+                  placeholder={t('search')}
+                  ariaLabel={t('search')}
+                  clearLabel={t('clearSearch')}
+                  max={QUERY_MAX}
+                  delay={SEARCH_DEBOUNCE}
+                />
+                <Dropdown
+                  tall
+                  value={sortBy}
+                  onChange={onSort}
+                  options={sortOptions}
+                  label={t('sortBy')}
+                  icon={<FiList aria-hidden="true" className="h-4 w-4 flex-shrink-0 text-[color:var(--mu)]" />}
+                  className="min-w-0 flex-1 sm:w-64 sm:flex-none"
+                />
+              </FilterToolbar>
             )}
 
-            <div id="of-panel" aria-busy={isStale} className={`transition-opacity duration-200 motion-reduce:transition-none ${isPending || isStale ? 'opacity-60' : ''}`}>
+            <div id="of-panel" className={`transition-opacity duration-200 motion-reduce:transition-none ${isPending ? 'opacity-60' : ''}`}>
               {loading ? (
                 <div className={TICKETS_GRID} role="status" aria-busy="true" aria-label={t('loading')}>
-                  {[0, 1, 2, 3, 4, 5].map((i) => <TicketSkeleton key={i} />)}
+                  {SKELETON_ITEMS.map((i) => <TicketSkeleton key={i} />)}
                 </div>
               ) : showError ? (
                 <StateBox variant="error" label={t('loadFail')} onRetry={refetch} fetching={isFetching} retryLabel={t('tryAgain')} />
@@ -1471,31 +1409,25 @@ const OffersContent = memo(({ darkMode }) => {
                   <div ref={gridRef} className={`${TICKETS_GRID} of-grid`}>
                     {paged.map((o) => <Ticket key={o.id} offer={o} language={language} t={t} />)}
                   </div>
-                  <Pager page={safePage} totalPages={totalPages} onChange={changePage} pending={isPending} t={t} />
+                  <div className="flex justify-center pt-8">
+                    <Pager
+                      page={safePage}
+                      totalPages={totalPages}
+                      onChange={changePage}
+                      pending={isPending}
+                      navLabel={t('pagination')}
+                      prevLabel={t('prevPage')}
+                      nextLabel={t('nextPage')}
+                    />
+                  </div>
                 </>
               )}
             </div>
           </section>
+          </div>
         </div>
 
-        {showDeals && (
-          <section ref={dealsRef} className="of-defer mt-16" aria-label={t('topDeals')}>
-            <SectionHead art="percent" title={t('topDeals')} hint={t('topDealsHint')} />
-            {deals.length === 0 ? (
-              <div aria-hidden="true" className={DEALS_GRID}>{[0, 1, 2, 3, 4].map((i) => <ProductCardSkeleton key={i} />)}</div>
-            ) : (
-              <ul className={DEALS_GRID}>
-                {shownDeals.map((p, i) => (
-                  <li key={p.id} data-reveal className="h-full min-w-0 list-none">
-                    <ProductCard
-                      product={p} t={ct} isRTL={isRTL} isSaved={saved.has(p.id)} onSave={toggleSaved} onAddToCart={handleAddToCart} priority={i < 5}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+        <OffersArt t={t} />
       </main>
 
       <div className={`fixed bottom-5 end-5 z-40 transition-[opacity,transform,visibility] duration-300 motion-reduce:transition-none ${showTop ? 'visible translate-y-0 opacity-100' : 'invisible translate-y-4 opacity-0'}`}>
@@ -1505,9 +1437,18 @@ const OffersContent = memo(({ darkMode }) => {
       </div>
 
       {drawerOpen && !isDesktop && (
-        <FilterDrawer onClose={closeDrawer} t={t} total={filtered.length} onClear={clearAll} hasFilters={hasFilters}>
+        <FilterSheet
+          onClose={closeDrawer}
+          title={t('filters')}
+          icon={<Illo name="filter" className="h-8 w-8 flex-shrink-0" />}
+          closeLabel={t('closeFilters')}
+          clearLabel={t('clearAll')}
+          applyLabel={t('showOffers', { count: plainNum(filtered.length, language) })}
+          hasFilters={hasFilters}
+          onClear={clearAll}
+        >
           <FilterPanel {...panelProps} />
-        </FilterDrawer>
+        </FilterSheet>
       )}
     </div>
   );

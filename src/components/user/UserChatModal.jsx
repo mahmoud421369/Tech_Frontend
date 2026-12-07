@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   FiX, FiSend, FiArrowLeft, FiAlertCircle, FiRefreshCw, FiArchive,
   FiPaperclip, FiCamera, FiMic, FiMapPin, FiUser, FiStar, FiCornerUpLeft,
-  FiTrash2, FiMoreVertical, FiDownload, FiFile, FiImage, FiPhone, FiSearch, FiFolder, FiClock, FiPlay, FiPause,
+  FiTrash2, FiChevronDown, FiDownload, FiFile, FiImage, FiPhone, FiSearch, FiFolder, FiClock, FiPlay, FiPause,
 } from 'react-icons/fi';
 import { IoCheckmarkDone } from 'react-icons/io5';
 import { RiVerifiedBadgeLine } from 'react-icons/ri';
@@ -39,6 +39,7 @@ const K = {
   btn: 'nc-btn',
   btnA: 'nc-btn nc-btn-a',
   btnRed: 'nc-btn nc-btn-r',
+  ghost: 'nc-btn nc-ghost',
   field: 'nc-field',
   card: 'nc-row',
   line: 'nc-line',
@@ -65,6 +66,7 @@ const NEW_EN = {
   more: 'Message options', star: 'Add to favourites', unstar: 'Remove from favourites', favOnly: 'Favourites',
   media: 'Media, links and docs', close: 'Close', search: 'Search…', empty: 'Nothing shared yet.',
   loadMore: 'Load more', mediaFail: 'Could not load this file.', showOlder: 'Show older messages',
+  today: 'Today', yesterday: 'Yesterday',
   tabs: { MEDIA: 'Media', DOCS: 'Docs', AUDIO: 'Audio', LINKS: 'Links', LOCATION: 'Places', CONTACT: 'Contacts' },
   types: {
     IMAGE: 'Photo', VIDEO: 'Video', AUDIO: 'Audio', VOICE: 'Voice message',
@@ -87,6 +89,7 @@ const NEW_AR = {
   more: 'خيارات الرسالة', star: 'إضافة إلى المفضلة', unstar: 'إزالة من المفضلة', favOnly: 'المفضلة',
   media: 'الوسائط والروابط والمستندات', close: 'إغلاق', search: 'بحث…', empty: 'لا يوجد شيء مشارك بعد.',
   loadMore: 'عرض المزيد', mediaFail: 'تعذر تحميل هذا الملف.', showOlder: 'عرض الرسائل الأقدم',
+  today: 'اليوم', yesterday: 'أمس',
   tabs: { MEDIA: 'وسائط', DOCS: 'مستندات', AUDIO: 'صوت', LINKS: 'روابط', LOCATION: 'أماكن', CONTACT: 'جهات' },
   types: {
     IMAGE: 'صورة', VIDEO: 'فيديو', AUDIO: 'صوت', VOICE: 'رسالة صوتية',
@@ -101,7 +104,6 @@ const NEW_AR = {
 
 const CTRL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
 const cleanText = (v, max = MAX_MSG_LEN) => (typeof v === 'string' ? v.replace(CTRL_RE, '').slice(0, max) : '');
-const initial = (name, fallback = 'S') => (typeof name === 'string' ? name.trim()[0]?.toUpperCase() : null) || fallback;
 const trimSet = (set, max) => {
   while (set.size > max) set.delete(set.values().next().value);
 };
@@ -165,6 +167,29 @@ const formatTime = (iso, lang) => {
   timeCache.set(cacheKey, out);
   return out;
 };
+
+let dayKeyFmt = null;
+const dayKey = (iso) => {
+  if (!iso) return '';
+  try {
+    dayKeyFmt ||= new Intl.DateTimeFormat('en-CA', { timeZone: DISPLAY_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+    return dayKeyFmt.format(parseDate(iso));
+  } catch {
+    return '';
+  }
+};
+const dayLabel = (iso, lang, N) => {
+  const key = dayKey(iso);
+  if (!key) return '';
+  if (key === dayKey(new Date().toISOString())) return N.today;
+  if (key === dayKey(new Date(Date.now() - 86400000).toISOString())) return N.yesterday;
+  try {
+    return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: DISPLAY_TZ }).format(parseDate(iso));
+  } catch {
+    return key;
+  }
+};
+
 const makeClientMsgId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 const scrollBehavior = () =>
@@ -580,7 +605,7 @@ const Linkified = memo(({ text }) =>
       if (i % 2 === 0) return p;
       const href = safeHttp(p);
       return href ? (
-        <a key={i} href={href} target="_blank" rel="noopener noreferrer nofollow ugc" referrerPolicy="no-referrer" className="underline underline-offset-2 break-all">
+        <a key={i} href={href} target="_blank" rel="noopener noreferrer nofollow ugc" referrerPolicy="no-referrer" className="nc-link underline underline-offset-2 break-all">
           {p}
         </a>
       ) : (
@@ -687,7 +712,7 @@ const VoicePlayer = memo(({ url, seed, duration, N }) => {
   const shown = playing || time > 0 ? time : dur;
 
   return (
-    <div className="flex w-72 max-w-full items-center gap-3 sm:w-96" dir="ltr">
+    <div className="flex w-64 max-w-full items-center gap-2.5 sm:w-80" dir="ltr">
       <audio
         ref={audioRef}
         src={url}
@@ -718,26 +743,26 @@ const VoicePlayer = memo(({ url, seed, duration, N }) => {
             <span
               key={i}
               style={{ height: `${Math.round(h * 100)}%` }}
-              className={clsx('min-w-[2px] flex-1', (i + 0.5) / WAVE_BARS <= ratio ? 'bg-[color:var(--nc-accent)]' : 'bg-current opacity-30')}
+              className={clsx('min-w-[2px] flex-1 rounded-full', (i + 0.5) / WAVE_BARS <= ratio ? 'bg-[color:var(--nc-accent)]' : 'bg-current opacity-30')}
             />
           ))}
         </div>
-        <span className="mt-0.5 block text-[10px] font-bold tabular-nums opacity-80">{fmtDur(shown)}</span>
+        <span className="nc-muted mt-0.5 block text-[11px] font-medium tabular-nums">{fmtDur(shown)}</span>
       </div>
       {playing ? (
-        <button type="button" onClick={cycleSpeed} className={`${K.btn} h-7 min-w-[42px] shrink-0 px-2 text-[10px]`}>
+        <button type="button" onClick={cycleSpeed} className={`${K.btn} h-7 min-w-[42px] shrink-0 px-2 text-[11px]`}>
           {SPEEDS[speedIdx]}x
         </button>
       ) : (
-        <FiMic size={16} className="shrink-0 opacity-60" aria-hidden="true" />
+        <FiMic size={16} className="nc-muted shrink-0" aria-hidden="true" />
       )}
     </div>
   );
 });
 
-const Skeleton = () => <div className="h-48 w-72 max-w-full animate-pulse bg-black/10 dark:bg-white/10 motion-reduce:animate-none" />;
+const Skeleton = () => <div className="h-48 w-64 max-w-full animate-pulse rounded-xl bg-black/10 dark:bg-white/10 motion-reduce:animate-none sm:w-72" />;
 
-const MEDIA_FRAME = 'border border-[color:var(--nc-line)]';
+const MEDIA_FRAME = 'rounded-xl';
 
 const Attachment = memo(({ msg, N }) => {
   const a = msg.attachment;
@@ -762,7 +787,7 @@ const Attachment = memo(({ msg, N }) => {
   let body;
   if (pending) {
     body = (
-      <div className="flex items-center gap-2 text-xs font-bold">
+      <div className="flex items-center gap-2 text-xs font-semibold">
         {msg.type === 'VOICE' ? <FiMic size={16} aria-hidden="true" /> : <FiFile size={16} aria-hidden="true" />}
         <span className="truncate" dir="auto">{a.name}</span>
         <span className="tabular-nums" dir="ltr">{msg._progress ?? 0}%</span>
@@ -770,11 +795,11 @@ const Attachment = memo(({ msg, N }) => {
     );
   } else if (msg.type === 'DOCUMENT') {
     body = (
-      <div className="flex min-w-[14rem] items-center gap-3 sm:min-w-[18rem]">
+      <div className="flex min-w-[13rem] items-center gap-3 rounded-xl bg-black/5 p-2.5 dark:bg-white/10 sm:min-w-[16rem]">
         <FiFile size={20} className="shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold" dir="auto">{a.name}</p>
-          <p className="text-[11px] opacity-80" dir="ltr">{fmtBytes(a.size)}</p>
+          <p className="truncate text-sm font-semibold" dir="auto">{a.name}</p>
+          <p className="nc-muted text-[11px]" dir="ltr">{fmtBytes(a.size)}</p>
         </div>
         <button type="button" onClick={save} disabled={busy} aria-label={N.download} className={`${K.btn} h-8 w-8 shrink-0`}>
           <FiDownload size={14} aria-hidden="true" />
@@ -782,10 +807,10 @@ const Attachment = memo(({ msg, N }) => {
       </div>
     );
   } else if (error) {
-    body = <p className="text-xs font-bold">{N.mediaFail}</p>;
+    body = <p className="text-xs font-semibold">{N.mediaFail}</p>;
   } else if (!url) {
     body = msg.type === 'VOICE'
-      ? <div className="h-10 w-72 max-w-full animate-pulse bg-black/10 dark:bg-white/10 motion-reduce:animate-none sm:w-96" />
+      ? <div className="h-10 w-64 max-w-full animate-pulse rounded-full bg-black/10 dark:bg-white/10 motion-reduce:animate-none sm:w-80" />
       : <Skeleton />;
   } else if (msg.type === 'IMAGE') {
     body = (
@@ -800,25 +825,25 @@ const Attachment = memo(({ msg, N }) => {
   } else {
     body = (
       <div className="flex flex-col gap-1">
-        <audio src={url} controls preload="metadata" className="w-72 max-w-full" />
-        {a.duration > 0 && <span className="text-[10px] font-bold opacity-80" dir="ltr">{fmtDur(a.duration)}</span>}
+        <audio src={url} controls preload="metadata" className="w-64 max-w-full sm:w-72" />
+        {a.duration > 0 && <span className="nc-muted text-[11px] font-medium" dir="ltr">{fmtDur(a.duration)}</span>}
       </div>
     );
   }
 
-  return <div ref={boxRef} className={clsx('max-w-full', msg.type === 'VOICE' ? 'mb-1' : 'mb-2')}>{body}</div>;
+  return <div ref={boxRef} className={clsx('max-w-full', msg.content ? 'mb-1.5' : 'mb-0.5')}>{body}</div>;
 });
 
 const LocationCard = memo(({ loc, N }) => {
   const href = mapsHref(loc);
   const coords = href ? `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}` : '';
   return (
-    <div className="mb-1 flex items-start gap-2 text-sm font-bold">
+    <div className="mb-1 flex items-start gap-2 rounded-xl bg-black/5 p-2.5 text-sm font-medium dark:bg-white/10">
       <FiMapPin className="mt-0.5 shrink-0" size={16} aria-hidden="true" />
       <div className="min-w-0">
         <p className="break-words" dir="auto">{loc.label || loc.address || coords}</p>
         {href && (
-          <a href={href} target="_blank" rel="noopener noreferrer" className="text-xs underline underline-offset-2">
+          <a href={href} target="_blank" rel="noopener noreferrer" className="nc-link text-xs underline underline-offset-2">
             {N.openMap}
           </a>
         )}
@@ -830,11 +855,11 @@ const LocationCard = memo(({ loc, N }) => {
 const ContactCard = memo(({ contact, N }) => {
   const tel = contact.phone.replace(/[^\d+]/g, '');
   return (
-    <div className="mb-1 flex min-w-[14rem] items-center gap-3 text-sm font-bold sm:min-w-[18rem]">
-      <FiUser className="shrink-0" size={18} aria-hidden="true" />
+    <div className="mb-1 flex min-w-[13rem] items-center gap-3 rounded-xl bg-black/5 p-2.5 text-sm font-medium dark:bg-white/10 sm:min-w-[16rem]">
+      <span className="nc-avatar h-10 w-10 shrink-0"><FiUser size={18} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">
-        <p className="truncate" dir="auto">{contact.name}</p>
-        <p className="text-xs opacity-80" dir="ltr">{contact.phone}</p>
+        <p className="truncate font-semibold" dir="auto">{contact.name}</p>
+        <p className="nc-muted text-xs" dir="ltr">{contact.phone}</p>
       </div>
       {tel && (
         <a href={`tel:${tel}`} aria-label={N.call} className={`${K.btn} h-8 w-8 shrink-0`}>
@@ -846,20 +871,20 @@ const ContactCard = memo(({ contact, N }) => {
 });
 
 const MessageContent = memo(({ msg, N, showLinks = false }) => {
-  if (msg.deleted) return <p className="text-sm font-semibold italic opacity-70">{N.deleted}</p>;
+  if (msg.deleted) return <p className="nc-muted text-sm italic">{N.deleted}</p>;
   return (
     <>
       {FILE_TYPES.has(msg.type) && msg.attachment && <Attachment msg={msg} N={N} />}
       {msg.type === 'LOCATION' && msg.location && <LocationCard loc={msg.location} N={N} />}
       {msg.type === 'CONTACT' && msg.contact && <ContactCard contact={msg.contact} N={N} />}
       {msg.content && (
-        <div dir="auto" className="whitespace-pre-wrap break-words text-sm font-semibold leading-relaxed sm:text-[15px]">
+        <div dir="auto" className="whitespace-pre-wrap break-words text-sm leading-relaxed sm:text-[15px]">
           <Linkified text={msg.content} />
         </div>
       )}
       {showLinks &&
         msg.links.map((l) => (
-          <a key={l} href={l} target="_blank" rel="noopener noreferrer nofollow ugc" referrerPolicy="no-referrer" className="mt-1 block truncate text-xs font-bold underline underline-offset-2">
+          <a key={l} href={l} target="_blank" rel="noopener noreferrer nofollow ugc" referrerPolicy="no-referrer" className="nc-link mt-1 block truncate text-xs underline underline-offset-2">
             {l}
           </a>
         ))}
@@ -871,46 +896,55 @@ const ReplyQuote = memo(({ reply, N, onJump }) => (
   <button
     type="button"
     onClick={() => reply.id && onJump?.(reply.id)}
-    className="mb-2 block w-full border-s-4 border-current bg-black/5 px-2 py-1 text-start text-xs"
+    className="mb-1.5 block w-full rounded-lg border-s-4 border-[color:var(--nc-accent)] bg-black/5 px-2.5 py-1.5 text-start text-xs dark:bg-white/10"
   >
-    <span className="block text-[10px] font-extrabold uppercase">{reply.sentBy === 'SHOP' ? N.sideShop : N.sideUser}</span>
-    <span className="block truncate opacity-90" dir="auto">
+    <span className="block text-[11px] font-bold text-[color:var(--nc-accent)]">{reply.sentBy === 'SHOP' ? N.sideShop : N.sideUser}</span>
+    <span className="nc-muted block truncate" dir="auto">
       {reply.snippet === null ? N.deleted : reply.snippet || N.types[reply.type] || ''}
     </span>
   </button>
 ));
 
-const MenuItem = ({ icon: Icon, label, onClick }) => (
+const MenuItem = ({ icon: Icon, label, onClick, danger = false }) => (
   <button
     type="button"
     role="menuitem"
     onClick={onClick}
-    className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-start text-xs font-extrabold uppercase hover:bg-[color:var(--nc-gray)]"
+    className={clsx(
+      'flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-sm font-medium hover:bg-[color:var(--nc-gray)]',
+      danger && 'text-red-600 dark:text-red-400'
+    )}
   >
-    <Icon size={14} aria-hidden="true" /> {label}
+    <Icon size={15} aria-hidden="true" /> {label}
   </button>
 );
 
-const MessageMenu = memo(({ msg, N, onReply }) => {
+const MessageMenu = memo(({ msg, N, canReply, canDelete, always, onReply, onDelete }) => {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
-    <div className="relative shrink-0 self-center">
+    <div
+      className={clsx(
+        'relative shrink-0 transition-opacity motion-reduce:transition-none',
+        open || always ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover:opacity-100'
+      )}
+    >
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={N.more}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`${K.btn} h-8 w-8 opacity-60 hover:opacity-100 focus:opacity-100`}
+        className={`${K.ghost} h-7 w-7`}
       >
-        <FiMoreVertical size={14} aria-hidden="true" />
+        <FiChevronDown size={16} aria-hidden="true" />
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={close} aria-hidden="true" />
-          <div role="menu" className="nc-panel absolute end-0 top-full z-20 mt-2 flex min-w-[160px] flex-col p-1">
-            <MenuItem icon={FiCornerUpLeft} label={N.reply} onClick={() => { close(); onReply(msg); }} />
+          <div role="menu" className="nc-panel absolute end-0 top-full z-20 mt-1 flex min-w-[180px] flex-col rounded-2xl p-1.5">
+            {canReply && <MenuItem icon={FiCornerUpLeft} label={N.reply} onClick={() => { close(); onReply(msg); }} />}
+            {canDelete && <MenuItem icon={FiTrash2} label={N.delMe} danger onClick={() => { close(); onDelete(msg); }} />}
           </div>
         </>
       )}
@@ -940,9 +974,9 @@ const AttachMenu = memo(({ N, onFile, onLocation, onContact, disabled }) => {
         aria-label={N.attach}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`${K.btn} h-12 w-12`}
+        className={`${K.ghost} h-11 w-11`}
       >
-        <FiPaperclip size={18} aria-hidden="true" />
+        <FiPaperclip size={20} aria-hidden="true" />
       </button>
       <input ref={docRef} type="file" hidden onChange={pick} />
       <input ref={galRef} type="file" accept="image/*,video/*" hidden onChange={pick} />
@@ -950,7 +984,7 @@ const AttachMenu = memo(({ N, onFile, onLocation, onContact, disabled }) => {
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div role="menu" className="nc-panel absolute bottom-full start-0 z-20 mb-3 min-w-[210px] p-1.5">
+          <div role="menu" className="nc-panel absolute bottom-full start-0 z-20 mb-2 min-w-[210px] rounded-2xl p-1.5">
             <MenuItem icon={FiFile} label={N.file} onClick={() => docRef.current?.click()} />
             <MenuItem icon={FiImage} label={N.gallery} onClick={() => galRef.current?.click()} />
             <MenuItem icon={FiCamera} label={N.camera} onClick={() => camRef.current?.click()} />
@@ -968,7 +1002,7 @@ const ContactForm = memo(({ N, onSubmit, onCancel }) => {
   const [phone, setPhone] = useState('');
   const ok = name.trim().length > 0 && /^\+?[\d\s\-()]{5,20}$/.test(phone.trim());
   return (
-    <div className="nc-panel mb-3 flex flex-wrap items-end gap-2 p-3">
+    <div className="nc-panel mb-3 flex flex-wrap items-end gap-2 rounded-2xl p-3">
       <input
         value={name}
         maxLength={80}
@@ -976,7 +1010,7 @@ const ContactForm = memo(({ N, onSubmit, onCancel }) => {
         onChange={(e) => setName(cleanText(e.target.value, 80))}
         placeholder={N.name}
         aria-label={N.name}
-        className={`${K.field} min-w-0 flex-1 basis-32 px-3 py-2 text-sm font-semibold outline-none`}
+        className={`${K.field} min-w-0 flex-1 basis-32 px-4 py-2 text-sm outline-none`}
       />
       <input
         value={phone}
@@ -986,12 +1020,12 @@ const ContactForm = memo(({ N, onSubmit, onCancel }) => {
         onChange={(e) => setPhone(cleanPhone(e.target.value))}
         placeholder={N.phone}
         aria-label={N.phone}
-        className={`${K.field} min-w-0 flex-1 basis-32 px-3 py-2 text-sm font-semibold outline-none`}
+        className={`${K.field} min-w-0 flex-1 basis-32 px-4 py-2 text-sm outline-none`}
       />
-      <button type="button" disabled={!ok} onClick={() => onSubmit({ name: name.trim(), phone: phone.trim() })} className={`${K.btnA} h-10 px-3 text-xs uppercase`}>
+      <button type="button" disabled={!ok} onClick={() => onSubmit({ name: name.trim(), phone: phone.trim() })} className={`${K.btnA} h-10 px-4 text-sm`}>
         {N.send}
       </button>
-      <button type="button" onClick={onCancel} className={`${K.btn} h-10 px-3 text-xs uppercase`}>{N.cancel}</button>
+      <button type="button" onClick={onCancel} className={`${K.btn} h-10 px-4 text-sm`}>{N.cancel}</button>
     </div>
   );
 });
@@ -999,32 +1033,31 @@ const ContactForm = memo(({ N, onSubmit, onCancel }) => {
 const ComposeBanner = memo(({ N, reply, onCancel }) => {
   if (!reply) return null;
   return (
-    <div className={`${K.gray} ${K.line} mb-3 flex items-center gap-3 border border-dashed px-3 py-2`}>
-      <FiCornerUpLeft size={14} className="shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1 text-xs">
-        <p className="font-extrabold uppercase">
-          {`${N.replyingTo} ${reply.senderType === 'SHOP' ? N.sideShop : N.sideUser}`}
+    <div className="nc-field mb-2 flex items-center gap-3 !rounded-2xl px-3 py-2">
+      <div className="min-w-0 flex-1 rounded-lg border-s-4 border-[color:var(--nc-accent)] bg-black/5 px-2.5 py-1.5 text-xs dark:bg-white/10">
+        <p className="font-bold text-[color:var(--nc-accent)]">
+          {reply.senderType === 'SHOP' ? N.sideShop : N.sideUser}
         </p>
-        <p dir="auto" className="truncate opacity-80">{snippetOf(reply) || N.types[reply.type] || ''}</p>
+        <p dir="auto" className="nc-muted truncate">{snippetOf(reply) || N.types[reply.type] || ''}</p>
       </div>
-      <button type="button" onClick={onCancel} aria-label={N.cancel} className={`${K.btn} h-8 w-8 shrink-0`}>
-        <FiX size={14} aria-hidden="true" />
+      <button type="button" onClick={onCancel} aria-label={N.cancel} className={`${K.ghost} h-8 w-8 shrink-0`}>
+        <FiX size={16} aria-hidden="true" />
       </button>
     </div>
   );
 });
 
 const RecorderBar = memo(({ N, secs, onCancel, onSend }) => (
-  <div className="flex items-center gap-3" role="status">
-    <button type="button" onClick={onCancel} aria-label={N.discard} className={`${K.btn} h-12 w-12 shrink-0`}>
-      <FiTrash2 size={18} aria-hidden="true" />
+  <div className="flex items-center gap-2" role="status">
+    <button type="button" onClick={onCancel} aria-label={N.discard} className={`${K.ghost} h-11 w-11 shrink-0`}>
+      <FiTrash2 size={20} aria-hidden="true" />
     </button>
-    <div className={`${K.field} flex h-12 min-w-0 flex-1 items-center gap-3 px-4`}>
+    <div className={`${K.field} flex h-11 min-w-0 flex-1 items-center gap-3 px-4`}>
       <span className="h-3 w-3 shrink-0 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" aria-hidden="true" />
-      <span className="text-sm font-extrabold tabular-nums" dir="ltr">{fmtDur(secs)}</span>
-      <span className="truncate text-xs font-bold opacity-70">{N.record}</span>
+      <span className="text-sm font-semibold tabular-nums" dir="ltr">{fmtDur(secs)}</span>
+      <span className="nc-muted truncate text-xs">{N.record}</span>
     </div>
-    <button type="button" onClick={onSend} aria-label={N.stopSend} className={`${K.btnA} h-12 w-12 shrink-0`}>
+    <button type="button" onClick={onSend} aria-label={N.stopSend} className={`${K.btnA} h-11 w-11 shrink-0`}>
       <FiSend size={18} className="rtl:-scale-x-100" aria-hidden="true" />
     </button>
   </div>
@@ -1091,7 +1124,7 @@ const Composer = memo(
         {recording ? (
           <RecorderBar N={N} secs={secs} onCancel={onCancelRec} onSend={onSendRec} />
         ) : (
-          <div className="flex items-end gap-3">
+          <div className="flex items-end gap-2">
             <AttachMenu N={N} onFile={pickFile} onLocation={onLocation} onContact={onContact} disabled={attachDisabled} />
             <div className="nc-field min-w-0 flex-1">
               <textarea
@@ -1104,27 +1137,27 @@ const Composer = memo(
                 aria-label={ariaLabel}
                 maxLength={MAX_MSG_LEN}
                 autoComplete="off"
-                className="nc-scroll block max-h-40 w-full resize-none bg-transparent px-4 py-3 text-sm font-semibold outline-none placeholder:font-medium placeholder:opacity-60"
+                className="nc-scroll block max-h-40 w-full resize-none bg-transparent px-4 py-[11px] text-sm outline-none placeholder:opacity-60"
                 rows={1}
               />
             </div>
             {canSend ? (
-              <button type="button" onClick={send} aria-label={sendLabel} className="nc-btn nc-btn-a h-12 w-12 shrink-0">
-                <FiSend size={17} className="rtl:-scale-x-100" aria-hidden="true" />
+              <button type="button" onClick={send} aria-label={sendLabel} className="nc-btn nc-btn-a h-11 w-11 shrink-0">
+                <FiSend size={18} className="rtl:-scale-x-100" aria-hidden="true" />
               </button>
             ) : (
-              <button type="button" onClick={onStartRec} disabled={authFatal} aria-label={N.mic} className="nc-btn nc-btn-a h-12 w-12 shrink-0">
-                <FiMic size={17} aria-hidden="true" />
+              <button type="button" onClick={onStartRec} disabled={authFatal} aria-label={N.mic} className="nc-btn nc-btn-a h-11 w-11 shrink-0">
+                <FiMic size={18} aria-hidden="true" />
               </button>
             )}
           </div>
         )}
 
         {!isConnected && !authFatal && (
-          <p className="mt-2 text-[11px] font-bold text-amber-600 dark:text-amber-400">{liveNote}</p>
+          <p className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">{liveNote}</p>
         )}
         {nearLimit && (
-          <p className="nc-muted mt-1.5 text-end text-[11px] font-bold tabular-nums" dir="ltr">{input.length} / {MAX_MSG_LEN}</p>
+          <p className="nc-muted mt-1.5 text-end text-[11px] font-medium tabular-nums" dir="ltr">{input.length} / {MAX_MSG_LEN}</p>
         )}
       </>
     );
@@ -1184,17 +1217,17 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
   }, [load]);
 
   return (
-    <div role="dialog" aria-label={N.media} className={`${K.surface} absolute inset-0 z-30 flex flex-col`}>
-      <div className={`nc-neon ${K.line} flex items-center justify-between gap-3 border-b px-4 py-4 sm:px-6`}>
-        <h3 className="text-base font-extrabold uppercase">{N.media}</h3>
-        <button type="button" onClick={onClose} aria-label={N.close} className={`${K.btn} h-10 w-10`}>
-          <FiX size={18} aria-hidden="true" />
+    <div role="dialog" aria-label={N.media} className="nc-side absolute inset-0 z-30 flex flex-col">
+      <div className="nc-head nc-line flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+        <h3 className="text-base font-bold">{N.media}</h3>
+        <button type="button" onClick={onClose} aria-label={N.close} className={`${K.ghost} h-10 w-10`}>
+          <FiX size={20} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="px-4 pt-4 sm:px-6">
-        <div className={`${K.field} flex items-center gap-2 px-3`}>
-          <FiSearch size={16} aria-hidden="true" />
+      <div className="px-4 pt-4 sm:px-5">
+        <div className={`${K.field} flex items-center gap-2 px-4`}>
+          <FiSearch size={16} className="nc-muted" aria-hidden="true" />
           <input
             value={q}
             onChange={(e) => setQ(cleanText(e.target.value, 100))}
@@ -1202,10 +1235,10 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
             aria-label={N.search}
             dir="auto"
             autoComplete="off"
-            className="h-11 min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none"
+            className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:opacity-60"
           />
         </div>
-        <div role="tablist" className={`${K.scroll} mt-4 flex gap-3 overflow-x-auto p-1 pb-3 pe-3`}>
+        <div role="tablist" className={`${K.scroll} mt-3 flex gap-2 overflow-x-auto p-1 pb-3 pe-3`}>
           {TAB_KEYS.map((k) => (
             <button
               key={k}
@@ -1213,7 +1246,7 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
               role="tab"
               aria-selected={tab === k}
               onClick={() => setTab(k)}
-              className={`${tab === k ? K.btnA : K.btn} h-9 shrink-0 px-3 text-[11px] uppercase`}
+              className={`${tab === k ? K.btnA : K.btn} h-9 shrink-0 px-3.5 text-xs`}
             >
               {N.tabs[k]}
               <span className="tabular-nums" dir="ltr">{counts[COUNT_KEY[k]] ?? 0}</span>
@@ -1222,12 +1255,12 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
         </div>
       </div>
 
-      <div className={`${K.scroll} flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 pe-5 sm:px-6 sm:pe-7`}>
-        {items.length === 0 && !loading && <p className="py-10 text-center text-xs font-bold opacity-70">{N.empty}</p>}
+      <div className={`${K.scroll} nc-chat flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 pe-5 sm:px-5 sm:pe-6`}>
+        {items.length === 0 && !loading && <p className="nc-muted py-10 text-center text-sm">{N.empty}</p>}
         {items.map((m) => (
-          <div key={m.id} className="nc-bubble nc-own p-3">
+          <div key={m.id} className="nc-bubble nc-in px-3 py-2">
             <MessageContent msg={m} N={N} showLinks />
-            <p className="mt-2 text-[10px] font-bold opacity-70">{fmt(m.createdAt)}</p>
+            <p className="nc-muted mt-1 text-end text-[11px]">{fmt(m.createdAt)}</p>
           </div>
         ))}
         {loading && (
@@ -1237,7 +1270,7 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
         )}
         {!loading && !last && (
           <div className="flex justify-center pb-1">
-            <button type="button" onClick={() => load(page + 1)} className={`${K.btn} h-10 px-4 text-[11px] uppercase`}>{N.loadMore}</button>
+            <button type="button" onClick={() => load(page + 1)} className={`${K.btn} h-10 px-4 text-xs`}>{N.loadMore}</button>
           </div>
         )}
       </div>
@@ -1245,49 +1278,57 @@ const MediaPanel = memo(({ userId, shopId, onClose, N, fmt, mapItem }) => {
   );
 });
 
-const HL_LIGHT = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cpath d='M3 5Q50 1 100 4T197 4' fill='none' stroke='%2339ff88' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E\")";
-const HL_DARK = HL_LIGHT;
-
 const NC_CSS = `
-.nc{--nc-dx:1;--nc-bg:#ffffff;--nc-card:#ffffff;--nc-ink:#052e1e;--nc-muted:rgba(5,46,30,.68);--nc-line:#e5e7eb;--nc-gray:#f3f4f6;--nc-accent:#059669;--nc-btn:#39ff88;--nc-on:#022c22;--nc-hl:${HL_LIGHT};color:var(--nc-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.nc{--nc-dx:1;--nc-bg:#ffffff;--nc-head:#f7f8fa;--nc-chat:#eef0f2;--nc-card:#ffffff;--nc-ink:#111b21;--nc-muted:#667781;--nc-line:#e5e7eb;--nc-gray:#f0f2f5;--nc-accent:#059669;--nc-btn:#39ff88;--nc-on:#052e1e;--nc-in:#ffffff;--nc-out:#d9fdd3;--nc-link:#027eb5;color:var(--nc-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .nc[dir=rtl]{--nc-dx:-1}
-.dark .nc,.nc.nc-dark{--nc-bg:#111113;--nc-card:#1c1c1e;--nc-ink:#ffffff;--nc-muted:rgba(255,255,255,.66);--nc-line:rgba(255,255,255,.12);--nc-gray:#2a2a2e;--nc-accent:#39ff88;--nc-btn:#39ff88;--nc-on:#022c22;--nc-hl:${HL_DARK}}
+.dark .nc,.nc.nc-dark{--nc-bg:#111315;--nc-head:#1a1d20;--nc-chat:#0d0f10;--nc-card:#1a1d20;--nc-ink:#e9edef;--nc-muted:rgba(233,237,239,.62);--nc-line:rgba(255,255,255,.1);--nc-gray:#23272b;--nc-accent:#39ff88;--nc-btn:#39ff88;--nc-on:#052e1e;--nc-in:#1f2327;--nc-out:#0b4d34;--nc-link:#53bdeb}
 .nc-poppins{font-family:'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
-.nc-neon{--nc-line:#e5e7eb;--nc-accent:#059669;--nc-muted:rgba(2,44,34,.78);--nc-card:#ffffff;--nc-ink:#022c22;--nc-gray:#ecfdf5;--nc-btn:#ffffff;--nc-on:#022c22;--nc-hl:none;background-color:#39ff88;color:#022c22}
-.nc-panel{background:var(--nc-bg);border:1px solid var(--nc-line)}
+.nc-panel{background:var(--nc-bg);border:1px solid var(--nc-line);color:var(--nc-ink)}
+.nc-side{background:var(--nc-bg)}
+.nc-head{background:var(--nc-head)}
+.nc-chat{background:var(--nc-chat)}
 .nc-surface{background:var(--nc-card)}
 .nc-gray{background:var(--nc-gray)}
 .nc-line{border-color:var(--nc-line)}
 .nc-muted{color:var(--nc-muted)}
-.nc-bar{display:inline-block;width:48px;height:12px;background:var(--nc-accent)}
-.nc-ul{padding-bottom:.2em;background-image:var(--nc-hl);background-position:left bottom;background-repeat:no-repeat;background-size:100% .3em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.nc-chip{display:inline-flex;align-items:center;justify-content:center;background:var(--nc-btn);color:var(--nc-on);border:1px solid var(--nc-line);font-weight:800;line-height:1.4}
-.nc-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;background:var(--nc-card);color:var(--nc-ink);border:1px solid var(--nc-line);font-weight:800;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,filter .15s ease,transform .1s ease}
+.nc-link{color:var(--nc-link)}
+.nc-avatar{display:inline-flex;align-items:center;justify-content:center;border-radius:9999px;background:var(--nc-gray);border:1px solid var(--nc-line);color:var(--nc-ink)}
+.nc-chip{display:inline-flex;align-items:center;justify-content:center;border-radius:9999px;background:var(--nc-btn);color:var(--nc-on);font-weight:700;line-height:1.4}
+.nc-daychip{display:inline-block;border-radius:.5rem;background:var(--nc-card);border:1px solid var(--nc-line);color:var(--nc-muted);padding:.25rem .7rem;font-size:12px;font-weight:600}
+.nc-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border-radius:9999px;background:var(--nc-card);color:var(--nc-ink);border:1px solid var(--nc-line);font-weight:600;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,transform .1s ease}
 @media (hover:hover){.nc-btn:hover:not(:disabled){background-color:var(--nc-gray)}}
-.nc-btn:active:not(:disabled){transform:translateY(1px)}
+.nc-btn:active:not(:disabled){transform:scale(.97)}
 .nc-btn:disabled{opacity:.4;cursor:not-allowed}
 .nc-btn:focus-visible,.nc-field:focus-within,.nc-row:focus-visible{outline:2px solid var(--nc-accent);outline-offset:2px}
+.nc-ghost{background:transparent;border-color:transparent;color:var(--nc-muted)}
+@media (hover:hover){.nc-ghost:hover:not(:disabled){background-color:var(--nc-gray);color:var(--nc-ink)}}
 .nc-btn-a{background:var(--nc-btn);color:var(--nc-on);border-color:var(--nc-btn)}
-@media (hover:hover){.nc-btn-a:hover:not(:disabled){background-color:var(--nc-btn);filter:brightness(.94)}}
+@media (hover:hover){.nc-btn-a:hover:not(:disabled){background-color:var(--nc-btn);filter:brightness(.95)}}
 .nc-btn-r{background:#dc2626;color:#fff;border-color:#dc2626}
 @media (hover:hover){.nc-btn-r:hover:not(:disabled){background-color:#b91c1c}}
-.nc-field{background:var(--nc-card);color:var(--nc-ink);border:1px solid var(--nc-line);transition:border-color .15s ease}
+.nc-field{border-radius:1.5rem;background:var(--nc-card);color:var(--nc-ink);border:1px solid var(--nc-line);transition:border-color .15s ease}
 .nc-field:focus-within{border-color:var(--nc-accent)}
-.nc-row{background-color:var(--nc-card);border:1px solid var(--nc-line);transition:background-color .15s ease,border-color .15s ease}
+.nc-row{background-color:transparent;border:1px solid transparent;border-radius:.875rem;transition:background-color .15s ease}
 @media (hover:hover){.nc-row:hover{background-color:var(--nc-gray)}}
-.nc-row-on,.nc-row-on:hover{background-color:var(--nc-btn);border-color:var(--nc-btn);color:var(--nc-on)}
-.nc-bubble{border:1px solid var(--nc-line)}
-.nc-own{background-color:var(--nc-card);color:var(--nc-ink)}
-.nc-shop{--nc-accent:#022c22;background-color:var(--nc-btn);border-color:var(--nc-btn);color:var(--nc-on)}
-.nc-fail{background-color:#fee2e2;color:#991b1b;border-color:#fca5a5}
-.dark .nc-fail,.nc-dark .nc-fail{background-color:#450a0a;color:#fecaca;border-color:#7f1d1d}
-.nc-dots{background-color:var(--nc-bg)}
+.nc-row-on,.nc-row-on:hover{background-color:var(--nc-gray)}
+.nc-bubble{position:relative;border-radius:1rem;padding:.4rem .7rem .3rem;min-width:5.5rem}
+.nc-in{background-color:var(--nc-in);color:var(--nc-ink)}
+.nc-out{background-color:var(--nc-out);color:var(--nc-ink)}
+.nc-fail{background-color:#fee2e2;color:#991b1b}
+.dark .nc-fail,.nc-dark .nc-fail{background-color:#450a0a;color:#fecaca}
+.nc-tail-in{border-start-start-radius:0}
+.nc-tail-out{border-start-end-radius:0}
+.nc-tail-in::before,.nc-tail-out::before{content:"";position:absolute;top:0;width:8px;height:13px;background:inherit}
+.nc-tail-in::before{inset-inline-start:-7px;clip-path:polygon(100% 0,0 0,100% 100%)}
+.nc-tail-out::before{inset-inline-end:-7px;clip-path:polygon(0 0,100% 0,0 100%)}
+.nc[dir=rtl] .nc-tail-in::before{clip-path:polygon(0 0,100% 0,0 100%)}
+.nc[dir=rtl] .nc-tail-out::before{clip-path:polygon(100% 0,0 0,100% 100%)}
 .nc-scroll{scrollbar-width:thin;scrollbar-color:var(--nc-line) transparent}
 @supports selector(::-webkit-scrollbar){
 .nc-scroll{scrollbar-width:auto;scrollbar-color:auto}
 .nc-scroll::-webkit-scrollbar{width:8px;height:8px}
 .nc-scroll::-webkit-scrollbar-track{background:transparent}
-.nc-scroll::-webkit-scrollbar-thumb{background:var(--nc-line)}
+.nc-scroll::-webkit-scrollbar-thumb{background:var(--nc-line);border-radius:9999px}
 }
 @media (prefers-reduced-motion:reduce){.nc-btn,.nc-row,.nc-field{transition:none}.nc-btn:active{transform:none}}
 `;
@@ -1382,11 +1423,11 @@ const ILLUSTRATIONS = {
 const EmptyHero = memo(({ variant, title, sub }) => {
   const Illustration = ILLUSTRATIONS[variant] || NoChatsIllustration;
   return (
-    <div className="flex h-full flex-col items-center justify-center space-y-5 p-8 text-center sm:p-12">
-      <div className="nc-gray nc-line border border-dashed p-4"><Illustration /></div>
-      <div className="space-y-3">
-        <h3 className="text-xl font-extrabold uppercase tracking-tight rtl:tracking-normal sm:text-2xl"><span className="nc-ul">{title}</span></h3>
-        <p className="nc-muted mx-auto max-w-[260px] text-xs font-bold leading-relaxed">{sub}</p>
+    <div className="flex h-full flex-col items-center justify-center space-y-4 p-8 text-center sm:p-12">
+      <div className="nc-avatar h-36 w-36 sm:h-40 sm:w-40"><Illustration /></div>
+      <div className="space-y-2">
+        <h3 className="text-xl font-bold sm:text-2xl">{title}</h3>
+        <p className="nc-muted mx-auto max-w-[280px] text-sm leading-relaxed">{sub}</p>
       </div>
     </div>
   );
@@ -1406,6 +1447,12 @@ const Spinner = memo(({ label }) => (
   </div>
 ));
 
+const DaySeparator = memo(({ label }) => (
+  <div className="my-3 flex justify-center">
+    <span className="nc-daychip">{label}</span>
+  </div>
+));
+
 const SessionItem = memo(({ session, isActive, onSelect, name, lang, readyLabel, N }) => {
   const handleKey = (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
@@ -1413,6 +1460,7 @@ const SessionItem = memo(({ session, isActive, onSelect, name, lang, readyLabel,
       onSelect(session);
     }
   };
+  const unread = session.unreadCount > 0;
   return (
     <div
       onClick={() => onSelect(session)}
@@ -1420,31 +1468,29 @@ const SessionItem = memo(({ session, isActive, onSelect, name, lang, readyLabel,
       tabIndex={0}
       aria-current={isActive ? 'true' : undefined}
       onKeyDown={handleKey}
-      className={clsx('nc-row mb-3 cursor-pointer select-none p-3 text-start [content-visibility:auto] [contain-intrinsic-size:auto_80px]', isActive && 'nc-row-on')}
+      className={clsx('nc-row mb-0.5 cursor-pointer select-none px-3 py-2.5 text-start [content-visibility:auto] [contain-intrinsic-size:auto_72px]', isActive && 'nc-row-on')}
     >
       <div className="flex items-center gap-3">
-        <div className={clsx('nc-chip h-11 w-11 shrink-0 text-sm', isActive && '!bg-[color:var(--nc-card)] !text-[color:var(--nc-ink)]')}>
+        <div className="nc-avatar h-12 w-12 shrink-0">
           <StoreIcon className="h-8 w-8" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="truncate text-xs font-extrabold uppercase" dir="auto">
-              {session.favourite && <FiStar size={11} className="me-1 -mt-0.5 inline" fill="currentColor" aria-hidden="true" />}
+            <h4 className="truncate text-[15px] font-semibold" dir="auto">
+              {session.favourite && <FiStar size={12} className="me-1 -mt-0.5 inline text-amber-500" fill="currentColor" aria-hidden="true" />}
               {name}
             </h4>
-            {session.unreadCount > 0 && (
-              <span className={clsx('nc-chip h-5 min-w-[20px] shrink-0 px-1.5 text-[10px]', isActive && '!bg-[color:var(--nc-card)] !text-[color:var(--nc-ink)]')}>
-                {session.unreadCount}
+            {session.lastMessage?.createdAt && (
+              <span className={clsx('shrink-0 text-[11px]', unread ? 'font-semibold text-[color:var(--nc-accent)]' : 'nc-muted')}>
+                {formatTime(session.lastMessage.createdAt, lang)}
               </span>
             )}
           </div>
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <p className={clsx('min-w-0 flex-1 truncate text-[11px] font-semibold', isActive ? 'opacity-90' : 'nc-muted')} dir="auto">
+          <div className="mt-0.5 flex items-center justify-between gap-2">
+            <p className="nc-muted min-w-0 flex-1 truncate text-[13px]" dir="auto">
               {previewText(session.lastMessage, N, readyLabel)}
             </p>
-            {session.lastMessage?.createdAt && (
-              <span className={clsx('shrink-0 text-[10px] font-bold', isActive ? 'opacity-90' : 'nc-muted')}>{formatTime(session.lastMessage.createdAt, lang)}</span>
-            )}
+            {unread && <span className="nc-chip h-5 min-w-[20px] shrink-0 px-1.5 text-[11px]">{session.unreadCount}</span>}
           </div>
         </div>
       </div>
@@ -1452,7 +1498,7 @@ const SessionItem = memo(({ session, isActive, onSelect, name, lang, readyLabel,
   );
 });
 
-const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, onJump, N, fmt, retryLabel, fbInitial }) => {
+const MessageBubble = memo(({ msg, isOwn, tail, mobile, onRetry, onReply, onDelete, onJump, N, fmt, retryLabel }) => {
   const failed = !!msg._failed;
   const pending = !!msg._optimistic && !failed;
   const canReply = !msg.deleted && !msg._optimistic && !failed;
@@ -1461,7 +1507,6 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
   const swipe = useSwipeReply(swipeOn, () => onReply(msg));
   const statusLabel = pending ? N.statusSending : msg.read ? N.statusRead : N.statusSent;
   const showStatus = isOwn && !failed && !msg.deleted;
-  const bare = msg.type === 'VOICE' && !msg.deleted && !failed;
 
   return (
     <m.div
@@ -1469,7 +1514,7 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
       initial={msg._fresh ? BUBBLE_FRESH : false}
       animate={BUBBLE_ANIMATE}
       transition={BUBBLE_TRANSITION}
-      className="relative mb-4 w-full"
+      className={clsx('relative w-full', tail ? 'mt-3' : 'mt-0.5')}
     >
       {swipeOn && (
         <span
@@ -1486,31 +1531,21 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
         ref={swipe.rowRef}
         {...swipe.handlers}
         style={swipeOn ? { touchAction: 'pan-y' } : undefined}
-        className={clsx('flex w-full items-end gap-2 will-change-transform sm:gap-3', isOwn ? 'flex-row-reverse' : 'flex-row')}
+        className={clsx('group flex w-full items-center gap-1 will-change-transform', isOwn ? 'flex-row-reverse' : 'flex-row')}
       >
-        <div className="hidden shrink-0 sm:block">
-          <div aria-hidden="true" className={clsx('nc-chip h-9 w-9 text-[11px]', isOwn && '!bg-[color:var(--nc-ink)] !text-[color:var(--nc-card)]')}>
-            {initial(msg.senderName, fbInitial)}
-          </div>
-        </div>
-
-        <div className={clsx('flex min-w-0 max-w-[97%] flex-col sm:max-w-[94%]', isOwn ? 'items-end' : 'items-start')}>
-          <div className={clsx('relative max-w-full text-start', bare ? 'px-1 py-1' : clsx('nc-bubble min-w-[9rem] px-5 py-3.5 sm:min-w-[12rem]', failed ? 'nc-fail' : isOwn ? 'nc-own' : 'nc-shop'), pending && 'opacity-70')}>
+        <div className={clsx('flex min-w-0 max-w-[88%] flex-col sm:max-w-[70%]', isOwn ? 'items-end' : 'items-start')}>
+          <div
+            className={clsx(
+              'nc-bubble max-w-full text-start',
+              failed ? 'nc-fail' : isOwn ? 'nc-out' : 'nc-in',
+              tail && (isOwn ? 'nc-tail-out' : 'nc-tail-in'),
+              pending && 'opacity-70'
+            )}
+          >
             {msg.replyTo && !msg.deleted && <ReplyQuote reply={msg.replyTo} N={N} onJump={onJump} />}
             <MessageContent msg={msg} N={N} />
-            <div className={clsx('mt-2 flex items-center gap-2 text-[10px] font-bold', isOwn ? 'justify-end' : 'justify-start', !failed && (isOwn || bare ? 'nc-muted' : 'opacity-90'))}>
-              {canDelete && (
-                <button
-                  type="button"
-                  onClick={() => onDelete(msg)}
-                  aria-label={N.delMe}
-                  title={N.delMe}
-                  className="inline-flex h-6 w-6 items-center justify-center opacity-70 hover:opacity-100 focus-visible:opacity-100"
-                >
-                  <FiTrash2 size={13} aria-hidden="true" />
-                </button>
-              )}
-              {failed && <FiAlertCircle size={11} aria-hidden="true" />}
+            <div className={clsx('mt-0.5 flex items-center justify-end gap-1 text-[11px]', !failed && 'nc-muted')}>
+              {failed && <FiAlertCircle size={12} aria-hidden="true" />}
               <span dir="ltr">{fmt(msg.createdAt)}</span>
               {showStatus && (
                 <span role="img" aria-label={statusLabel} title={statusLabel} className="inline-flex">
@@ -1519,7 +1554,7 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
                   ) : (
                     <IoCheckmarkDone
                       size={17}
-                      className={msg.read ? 'text-emerald-500 dark:text-[#39ff88]' : 'text-gray-400 dark:text-gray-400'}
+                      className={msg.read ? 'text-sky-500' : 'text-gray-400 dark:text-gray-500'}
                       aria-hidden="true"
                     />
                   )}
@@ -1528,13 +1563,15 @@ const MessageBubble = memo(({ msg, isOwn, mobile, onRetry, onReply, onDelete, on
             </div>
           </div>
           {failed && (
-            <button type="button" onClick={() => onRetry?.(msg)} className="mt-2 flex items-center gap-1 text-[11px] font-extrabold uppercase text-red-600 underline underline-offset-4 dark:text-red-400">
+            <button type="button" onClick={() => onRetry?.(msg)} className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-red-600 underline underline-offset-4 dark:text-red-400">
               <FiRefreshCw size={11} aria-hidden="true" /> {retryLabel}
             </button>
           )}
         </div>
 
-        {!mobile && canReply && <MessageMenu msg={msg} N={N} onReply={onReply} />}
+        {(canReply || canDelete) && (
+          <MessageMenu msg={msg} N={N} canReply={canReply && !mobile} canDelete={canDelete} always={mobile} onReply={onReply} onDelete={onDelete} />
+        )}
       </div>
     </m.div>
   );
@@ -2388,7 +2425,6 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
   const activeName = activeSession ? shopLabel(activeSession) : '';
   const readyLabel = t('chat.readyToHelp');
   const retryLabel = t('chat.retry');
-  const fbInitial = initial(t('chat.shopFallback'));
   const dotCls = isConnected ? 'bg-[color:var(--nc-accent)]' : isConnecting ? 'bg-amber-400' : 'bg-red-500';
   const hasSessionRow = activeSession?.id != null;
   const isFav = !!sessions.find((s) => s.shopId === String(activeSession?.shopId))?.favourite;
@@ -2398,43 +2434,42 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
         <div
-          className={clsx('nc fixed inset-0 z-[1000] flex items-center justify-center p-0 text-start sm:p-2', darkMode && 'nc-dark', isAr ? font.className : 'nc-poppins')}
+          className={clsx('nc fixed inset-0 z-[1000] flex items-center justify-center p-0 text-start sm:p-4', darkMode && 'nc-dark', isAr ? font.className : 'nc-poppins')}
           style={isAr ? font.style : undefined}
           dir={dir} role="dialog" aria-modal="true" aria-label={t('chat.dialogLabel')}
         >
-          <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-black/70" onClick={onClose} aria-hidden="true" />
+          <m.div {...BACKDROP_MOTION} className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
 
           <m.div
             {...PANEL_MOTION} style={PANEL_WILL_CHANGE}
-            className="nc-panel relative flex h-full w-full max-w-[96rem] transform-gpu overflow-hidden sm:h-[97vh]"
+            className="nc-panel relative flex h-full w-full max-w-[96rem] transform-gpu overflow-hidden sm:h-[95vh] sm:rounded-2xl"
           >
             <aside className={clsx(
-              'nc-dots nc-line flex min-h-0 w-full shrink-0 flex-col border-e sm:w-96',
+              'nc-side nc-line flex min-h-0 w-full shrink-0 flex-col border-e sm:w-96',
               !isSidebarOpen && 'hidden sm:flex'
             )}>
-              <div className="nc-neon nc-line space-y-3 border-b p-5 sm:p-6">
-                <div className="flex items-center justify-between">
-                  <p className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wide rtl:tracking-normal"><span className="nc-bar" aria-hidden="true" />{t('chat.supportHub')}</p>
-                  <button type="button" onClick={onClose} aria-label={t('chat.closeMessages')} className="nc-btn h-9 w-9 sm:hidden"><FiX size={16} aria-hidden="true" /></button>
+              <div className="nc-head nc-line border-b px-4 py-3 sm:px-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h2 className="truncate text-xl font-bold">{t('chat.title')}</h2>
+                    {totalUnread > 0 && <span className="nc-chip h-6 min-w-[24px] px-1.5 text-xs">{totalUnread}</span>}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={toggleFavOnly}
+                      aria-pressed={favOnly}
+                      className={clsx('nc-btn h-9 shrink-0 px-3 text-xs', favOnly && 'nc-btn-a')}
+                    >
+                      <FiStar size={13} fill={favOnly ? 'currentColor' : 'none'} aria-hidden="true" /> {N.favOnly}
+                    </button>
+                    <button type="button" onClick={onClose} aria-label={t('chat.closeMessages')} className={`${K.ghost} h-9 w-9 sm:hidden`}><FiX size={18} aria-hidden="true" /></button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <h2 className="text-3xl font-extrabold uppercase leading-[1.18] tracking-[-0.04em] rtl:leading-[1.4] rtl:tracking-normal">{t('chat.title')}</h2>
-                  {totalUnread > 0 && <span className="nc-chip h-6 min-w-[24px] px-1.5 text-[11px]">{totalUnread}</span>}
-                </div>
-                <div className="flex items-center justify-between gap-3 pe-1">
-                  <p className="nc-muted text-xs font-bold">{t('chat.subtitle')}</p>
-                  <button
-                    type="button"
-                    onClick={toggleFavOnly}
-                    aria-pressed={favOnly}
-                    className={clsx('nc-btn h-9 shrink-0 px-3 text-[11px] uppercase', favOnly && 'nc-btn-a')}
-                  >
-                    <FiStar size={12} fill={favOnly ? 'currentColor' : 'none'} aria-hidden="true" /> {N.favOnly}
-                  </button>
-                </div>
+                <p className="nc-muted mt-0.5 text-xs">{t('chat.subtitle')}</p>
               </div>
 
-              <div className="nc-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pe-5 pt-5 sm:p-5 sm:pe-6 sm:pt-6">
+              <div className="nc-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pe-3">
                 {isLoadingSessions && sessions.length === 0 ? (
                   <Spinner label={t('chat.loadingChats')} />
                 ) : visibleSessions.length === 0 ? (
@@ -2455,19 +2490,19 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                 )}
               </div>
 
-              <div className="nc-dots nc-line border-t p-4 sm:p-5">
-                <div className="nc-field flex items-center justify-between gap-3 p-3">
+              <div className="nc-head nc-line border-t p-3 sm:p-4">
+                <div className="nc-field flex items-center justify-between gap-3 !rounded-2xl p-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className={clsx('h-3 w-3 shrink-0 rounded-full', dotCls, (isConnected || isConnecting) && 'animate-pulse motion-reduce:animate-none')} />
                     <div className="min-w-0">
-                      <span className="text-[11px] font-extrabold uppercase" role="status">{t(`chat.status.${status}`, { defaultValue: status })}</span>
-                      {!isConnected && reason && <p title={reason} className="mt-0.5 max-w-[200px] truncate text-[10px] font-bold text-red-600 dark:text-red-400" dir="auto">{reason}</p>}
+                      <span className="text-xs font-semibold" role="status">{t(`chat.status.${status}`, { defaultValue: status })}</span>
+                      {!isConnected && reason && <p title={reason} className="mt-0.5 max-w-[200px] truncate text-[11px] text-red-600 dark:text-red-400" dir="auto">{reason}</p>}
                     </div>
                   </div>
                   {isConnected ? (
                     <RiVerifiedBadgeLine className="shrink-0 text-emerald-500 dark:text-[#39ff88]" size={20} aria-hidden="true" />
                   ) : !isConnecting ? (
-                    <button type="button" onClick={handleStatusAction} className="nc-btn nc-btn-a h-8 shrink-0 px-2.5 text-[11px] uppercase">
+                    <button type="button" onClick={handleStatusAction} className="nc-btn nc-btn-a h-8 shrink-0 px-3 text-xs">
                       <FiRefreshCw size={12} aria-hidden="true" /> {isAuthFatal ? t('chat.reload') : t('chat.reconnect')}
                     </button>
                   ) : null}
@@ -2479,7 +2514,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
               <AnimatePresence>
                 {error && (
                   <m.div role="alert" initial={ERROR_INITIAL} animate={ERROR_ANIMATE} exit={ERROR_INITIAL}
-                    className="absolute inset-x-0 top-0 z-50 bg-red-600 p-3 text-center text-xs font-extrabold uppercase text-white">
+                    className="absolute inset-x-0 top-0 z-50 bg-red-600 p-3 text-center text-sm font-semibold text-white">
                     {errText}
                   </m.div>
                 )}
@@ -2487,19 +2522,19 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
 
               {activeSession ? (
                 <>
-                  <div className="nc-neon nc-line sticky top-0 z-40 flex items-center justify-between gap-2 border-b px-3 py-4 sm:gap-3 sm:px-6">
-                    <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-                      <button type="button" onClick={openSidebar} aria-label={t('chat.backToChats')} className="nc-btn h-10 w-10 shrink-0 sm:hidden"><FiArrowLeft size={18} className="rtl:rotate-180" aria-hidden="true" /></button>
-                      <div className="nc-chip h-10 w-10 shrink-0 text-sm sm:h-12 sm:w-12 sm:text-base"><StoreIcon className="h-8 w-8 sm:h-9 sm:w-9" /></div>
+                  <div className="nc-head nc-line sticky top-0 z-40 flex items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4">
+                    <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                      <button type="button" onClick={openSidebar} aria-label={t('chat.backToChats')} className={`${K.ghost} h-10 w-10 shrink-0 sm:hidden`}><FiArrowLeft size={20} className="rtl:rotate-180" aria-hidden="true" /></button>
+                      <div className="nc-avatar h-10 w-10 shrink-0"><StoreIcon className="h-7 w-7" /></div>
                       <div className="min-w-0">
-                        <h3 className="truncate text-sm font-extrabold uppercase sm:text-base" dir="auto">{activeName}</h3>
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <span className={clsx('h-2.5 w-2.5 rounded-full', isConnected ? 'bg-[color:var(--nc-accent)]' : 'bg-gray-400')} />
-                          <span className="nc-muted text-[10px] font-extrabold uppercase">{isConnected ? t('chat.connected') : t('chat.offline')}</span>
+                        <h3 className="truncate text-[15px] font-semibold" dir="auto">{activeName}</h3>
+                        <div className="mt-0.5 flex items-center gap-1.5">
+                          <span className={clsx('h-2 w-2 rounded-full', isConnected ? 'bg-[color:var(--nc-accent)]' : 'bg-gray-400')} />
+                          <span className="nc-muted text-xs">{isConnected ? t('chat.connected') : t('chat.offline')}</span>
                         </div>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2 pe-1">
+                    <div className="flex shrink-0 items-center gap-1">
                       {hasSessionRow && (
                         <>
                           <button
@@ -2508,32 +2543,32 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                             aria-pressed={isFav}
                             aria-label={isFav ? N.unstar : N.star}
                             title={isFav ? N.unstar : N.star}
-                            className={clsx('nc-btn h-10 w-10', isFav && 'nc-btn-a')}
+                            className={clsx(K.ghost, 'h-10 w-10', isFav && '!text-amber-500')}
                           >
-                            <FiStar size={16} fill={isFav ? 'currentColor' : 'none'} aria-hidden="true" />
+                            <FiStar size={18} fill={isFav ? 'currentColor' : 'none'} aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             onClick={openMedia}
                             aria-label={N.media}
                             title={N.media}
-                            className="nc-btn h-10 w-10"
+                            className={`${K.ghost} h-10 w-10`}
                           >
-                            <FiFolder size={16} aria-hidden="true" />
+                            <FiFolder size={18} aria-hidden="true" />
                           </button>
                           <button
                             type="button"
                             onClick={handleCloseClick}
                             title={t('chat.closeChatTitle')}
                             aria-label={confirmClose ? t('chat.confirmClose') : t('chat.closeChat')}
-                            className={clsx('nc-btn h-10 px-3 text-[11px] uppercase', confirmClose && 'nc-btn-r')}
+                            className={clsx(confirmClose ? K.btnRed : K.ghost, 'h-10 px-3 text-xs', !confirmClose && 'w-10 px-0 sm:w-auto sm:px-3')}
                           >
-                            <FiArchive size={14} aria-hidden="true" />
+                            <FiArchive size={16} aria-hidden="true" />
                             <span className={clsx(!confirmClose && 'hidden sm:inline')}>{confirmClose ? t('chat.confirmClose') : t('chat.closeChat')}</span>
                           </button>
                         </>
                       )}
-                      <button type="button" onClick={onClose} aria-label={t('chat.closeMessages')} className="nc-btn nc-btn-a h-10 w-10 shrink-0"><FiX size={18} aria-hidden="true" /></button>
+                      <button type="button" onClick={onClose} aria-label={t('chat.closeMessages')} className={`${K.ghost} h-10 w-10 shrink-0`}><FiX size={20} aria-hidden="true" /></button>
                     </div>
                   </div>
 
@@ -2543,7 +2578,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                     role="log"
                     aria-live="polite"
                     aria-label={t('chat.conversation')}
-                    className="nc-dots nc-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-6 pe-3 sm:px-4 sm:py-8 sm:pe-5"
+                    className="nc-chat nc-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-4 pe-4 sm:px-8 sm:py-5 sm:pe-10"
                   >
                     {isLoadingMessages && messages.length === 0 ? (
                       <Spinner label={t('chat.loadingMessages')} />
@@ -2556,32 +2591,40 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                     ) : (
                       <>
                         {hiddenCount > 0 && (
-                          <div className="flex justify-center pb-4">
-                            <button type="button" onClick={showOlder} className="nc-btn h-9 px-3 text-[11px] uppercase">{N.showOlder}</button>
+                          <div className="flex justify-center pb-3">
+                            <button type="button" onClick={showOlder} className="nc-btn h-9 px-4 text-xs">{N.showOlder}</button>
                           </div>
                         )}
-                        {visibleMessages.map((x) => (
-                          <MessageBubble
-                            key={x._key ?? x.id}
-                            msg={x}
-                            isOwn={x.senderType === 'USER'}
-                            mobile={mobile}
-                            onRetry={handleRetry}
-                            onReply={handleReply}
-                            onDelete={handleDelete}
-                            onJump={jumpTo}
-                            N={N}
-                            fmt={fmt}
-                            retryLabel={retryLabel}
-                            fbInitial={fbInitial}
-                          />
-                        ))}
+                        {visibleMessages.map((x, i) => {
+                          const prev = visibleMessages[i - 1];
+                          const key = dayKey(x.createdAt);
+                          const newDay = !prev || dayKey(prev.createdAt) !== key;
+                          const tail = newDay || prev.senderType !== x.senderType;
+                          return (
+                            <React.Fragment key={x._key ?? x.id}>
+                              {newDay && <DaySeparator label={dayLabel(x.createdAt, lang, N)} />}
+                              <MessageBubble
+                                msg={x}
+                                isOwn={x.senderType === 'USER'}
+                                tail={tail}
+                                mobile={mobile}
+                                onRetry={handleRetry}
+                                onReply={handleReply}
+                                onDelete={handleDelete}
+                                onJump={jumpTo}
+                                N={N}
+                                fmt={fmt}
+                                retryLabel={retryLabel}
+                              />
+                            </React.Fragment>
+                          );
+                        })}
                       </>
                     )}
                     <div ref={messagesEndRef} />
                   </div>
 
-                  <div className="nc-dots nc-line shrink-0 border-t p-4 sm:p-5">
+                  <div className="nc-head nc-line shrink-0 border-t px-3 py-3 sm:px-4">
                     <ComposeBanner N={N} reply={replyTo} onCancel={cancelReply} />
                     {contactOpen && <ContactForm N={N} onSubmit={submitContact} onCancel={closeContact} />}
 
@@ -2623,7 +2666,7 @@ const UserChatModal = memo(({ shopId: initialShopId, shopName: initialShopName, 
                   )}
                 </>
               ) : (
-                <div className="nc-dots h-full">
+                <div className="nc-chat h-full">
                   <EmptyHero variant="select-chat" title={t('chat.selectChatTitle')} sub={t('chat.selectChatSub')} />
                 </div>
               )}

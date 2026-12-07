@@ -18,7 +18,7 @@ import arTranslations from '../locales/ar/translation.json';
 import frTranslations from '../locales/fr/translation.json';
 
 const EMPTY_LIST = Object.freeze([]);
-const EMPTY_MAP = Object.freeze({});
+const EMPTY_MAP = Object.freeze(Object.create(null));
 const ORDERS_MAX = 200;
 const ITEMS_MAX = 30;
 const PRODUCTS_MAX = 5000;
@@ -90,8 +90,8 @@ html.lenis,html.lenis body{height:auto}
 .lenis.lenis-smooth{scroll-behavior:auto!important}
 .lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
 .lenis.lenis-stopped{overflow:clip}
-.ct{--nb:#e5e7eb;--nbh:#d5d8de;--nba:#c4c8d0;--nbt:#052e1e;--pg:#f4f5f7;--pgtx:#052e1e;--pgmu:rgba(5,46,30,.74);--card:#ffffff;--menu:#ffffff;--txt:#052e1e;--mut:rgba(5,46,30,.74);--line:#eceef1;--bd:#e5e7eb;--ink:#052e1e;--soft:#f3f4f6;--hover:#eef0f3;--acc:#059669;--ring:#047857;--good:#047857;--warn:#b45309;--bad:#be123c;--sale:#c2410c;--bone-a:rgba(17,24,39,.06);--bone-b:rgba(17,24,39,.12);background:var(--pg);color:var(--pgtx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;font-kerning:normal;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent}
-.ct-dark{--nb:#2a3b32;--nbh:#35493e;--nba:#415a4c;--nbt:#f2fbf6;--pg:#0a120e;--pgtx:#f2fbf6;--pgmu:rgba(242,251,246,.72);--card:#111d17;--menu:#17291f;--txt:#f2fbf6;--mut:rgba(242,251,246,.72);--line:#223229;--bd:#2c3d34;--soft:#1a2b22;--hover:#244034;--acc:#39ff88;--ring:#39ff88;--good:#39ff88;--warn:#fbbf24;--bad:#fb7185;--sale:#fdba74;--bone-a:rgba(242,251,246,.07);--bone-b:rgba(242,251,246,.16);color-scheme:dark}
+.ct{--nb:#e5e7eb;--nbh:#d5d8de;--nba:#c4c8d0;--nbt:#052e1e;--pg:#f4f5f7;--pgtx:#052e1e;--pgmu:rgba(5,46,30,.74);--card:#ffffff;--menu:#e9ebef;--mhov:#ffffff;--txt:#052e1e;--mut:rgba(5,46,30,.74);--line:#eceef1;--bd:#e5e7eb;--ink:#052e1e;--soft:#f3f4f6;--hover:#eef0f3;--acc:#059669;--ring:#047857;--good:#047857;--warn:#b45309;--bad:#be123c;--sale:#c2410c;--bone-a:rgba(17,24,39,.06);--bone-b:rgba(17,24,39,.12);background:var(--pg);color:var(--pgtx);color-scheme:light;font-family:'Poppins','Poppins Fallback',ui-sans-serif,system-ui,-apple-system,'Segoe UI','Cairo',sans-serif;font-kerning:normal;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent}
+.ct-dark{--nb:#2a3b32;--nbh:#35493e;--nba:#415a4c;--nbt:#f2fbf6;--pg:#0a120e;--pgtx:#f2fbf6;--pgmu:rgba(242,251,246,.72);--card:#111d17;--menu:#17291f;--mhov:#244034;--txt:#f2fbf6;--mut:rgba(242,251,246,.72);--line:#223229;--bd:#2c3d34;--soft:#1a2b22;--hover:#244034;--acc:#39ff88;--ring:#39ff88;--good:#39ff88;--warn:#fbbf24;--bad:#fb7185;--sale:#fdba74;--bone-a:rgba(242,251,246,.07);--bone-b:rgba(242,251,246,.16);color-scheme:dark}
 .ct[lang=ar]{font-family:'Cairo','Poppins',ui-sans-serif,system-ui,sans-serif}
 .ct[lang=ar] *{letter-spacing:0!important}
 .ct[lang=ar] :is(h1,h2,h3){line-height:1.45}
@@ -101,7 +101,7 @@ html.lenis,html.lenis body{height:auto}
 .ct button,.ct input{font-family:inherit}
 .ct-cv{content-visibility:auto;contain-intrinsic-size:auto 420px}
 .ct-solid{background-color:var(--card,#fff);color:var(--txt,#052e1e)}
-.ct-menu{background-color:var(--menu,#fff);color:var(--txt,#052e1e);isolation:isolate}
+.ct-menu{background-color:var(--menu,#e9ebef);color:var(--txt,#052e1e);isolation:isolate}
 .ct-sb{scrollbar-width:thin;scrollbar-color:var(--acc) var(--soft)}
 @keyframes ctShimmer{from{background-position:160% 0}to{background-position:-60% 0}}
 @keyframes ctFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
@@ -166,10 +166,10 @@ const T = {
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]';
 const CARD = 'ct-solid rounded-2xl border border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)]';
-const CARD_MENU = 'ct-menu rounded-2xl border border-solid border-[color:var(--bd)]';
+const CARD_MENU = 'ct-menu rounded-2xl border border-solid border-[color:var(--nba)]';
 const HEAD = 'bg-transparent text-[color:var(--txt)]';
 const PANEL = 'rounded-xl border border-solid border-[color:var(--line)] bg-[color:var(--card)]';
-const FIELD = 'rounded-xl border border-solid border-[color:var(--bd)] bg-[color:var(--card)] text-[color:var(--txt)]';
+const SELECT_FIELD = 'rounded-xl border border-solid border-[color:var(--nba)] bg-[color:var(--menu)] text-[color:var(--txt)]';
 const ASIDE_GRID = 'lg:grid-cols-[minmax(0,1fr)_22rem]';
 const TEXT_LINK = `rounded underline-offset-4 transition-colors duration-150 hover:underline motion-reduce:transition-none ${FOCUS}`;
 const ACTION_LINK = `inline-flex min-h-11 items-center gap-2 rounded font-bold underline decoration-2 underline-offset-4 transition-colors duration-150 hover:text-[color:var(--acc)] motion-reduce:transition-none ${FOCUS}`;
@@ -230,12 +230,12 @@ const pickItemImage = (item) => {
 const fetchProductImages = (token) => async ({ signal }) => {
   const res = await api.get('/api/products', { headers: { Authorization: `Bearer ${token}` }, signal });
   const list = res.data?.content || res.data || EMPTY_LIST;
-  const map = {};
+  const map = Object.create(null);
   if (!Array.isArray(list)) return map;
   let n = 0;
   for (const p of list) {
     if (n >= PRODUCTS_MAX) break;
-    if (!p || p.id == null || !ID_RE.test(String(p.id))) continue;
+    if (!p || p.id == null || !ID_RE.test(String(p.id)) || BLOCKED_KEYS.has(String(p.id))) continue;
     const src = toSafeSrc(p.imageUrl);
     if (src) { map[String(p.id)] = src; n += 1; }
   }
@@ -482,6 +482,7 @@ const buildItems = (o, imageMap) => {
     const qty = Math.min(9999, Math.max(1, Math.floor(Number(it.quantity)) || 1));
     const unit = Number(it.priceAtCheckout ?? it.price ?? it.unitPrice ?? p.price);
     const hasUnit = Number.isFinite(unit) && unit >= 0;
+    const mapped = pid && !BLOCKED_KEYS.has(pid) ? imageMap[pid] : null;
     out.push({
       key: `${safeKey(it.id) ?? pid ?? 'i'}-${i}`,
       name,
@@ -489,7 +490,7 @@ const buildItems = (o, imageMap) => {
       qty,
       unit: hasUnit ? fmtMoney(unit) : null,
       line: hasUnit ? fmtMoney(round2(unit * qty)) : null,
-      img: pickItemImage(it) || (pid && imageMap[pid]) || null,
+      img: pickItemImage(it) || (typeof mapped === 'string' ? mapped : null),
       href: pid && ID_RE.test(pid) ? `/device/${encodeURIComponent(pid)}` : null,
     });
   }
@@ -640,7 +641,7 @@ const Sk = memo(({ className = '' }) => (
   />
 ));
 
-const SectionHead = ({ art, children, className = 'mb-4' }) => (
+const SectionHead = ({ art, children, className = 'mb-5 sm:mb-6' }) => (
   <h2 className={`${HEAD} ${className} flex items-center gap-3 px-1 py-1 ${T.title}`}>
     <IconTile name={art} className="h-10 w-10" />
     <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -811,7 +812,7 @@ const SelectBox = memo(({ value, onChange, options, ariaLabel, placeholder = '',
         ref={btnRef} type="button" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={isOpen} aria-controls={isOpen ? listId : undefined}
         aria-activedescendant={isOpen && options.length ? `${uid}-o${active}` : undefined}
         onClick={() => setIsOpen((o) => !o)} onKeyDown={onKeyDown}
-        className={`${FIELD} flex min-h-12 w-full cursor-pointer select-none items-center justify-between gap-2 ps-3 pe-3 text-start ${T.strong} transition-[background-color,border-color] duration-150 ease-out hover:bg-[color:var(--soft)] active:bg-[color:var(--hover)] motion-reduce:transition-none ${isOpen ? '!bg-[color:var(--soft)]' : ''} ${FOCUS}`}
+        className={`${SELECT_FIELD} flex min-h-12 w-full cursor-pointer select-none items-center justify-between gap-2 ps-3 pe-3 text-start ${T.strong} transition-[background-color,border-color] duration-150 ease-out hover:!bg-[color:var(--mhov)] active:!bg-[color:var(--mhov)] motion-reduce:transition-none ${isOpen ? '!bg-[color:var(--mhov)]' : ''} ${FOCUS}`}
       >
         <span className="truncate">{current ? current.label : placeholder}</span>
         <Glyph name="down" className={`h-4 w-4 flex-shrink-0 transition-transform duration-150 motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
@@ -832,7 +833,7 @@ const SelectBox = memo(({ value, onChange, options, ariaLabel, placeholder = '',
                 o.value === value
                   ? 'border-[color:var(--bd)] bg-[#39ff88] font-extrabold text-[color:var(--ink)]'
                   : i === active
-                    ? 'border-[color:var(--line)] bg-[color:var(--hover)]'
+                    ? 'border-[color:var(--line)] bg-[color:var(--mhov)]'
                     : 'border-transparent'
               }`}
             >
@@ -883,7 +884,7 @@ const SummaryCard = memo(({ order, headline, stages, stageIdx, isCancelled, stat
   }, [stageIdx, last, isCancelled]);
 
   return (
-    <section aria-label={t('orderNumber')} className={`flex flex-col gap-5 p-3 sm:p-4 ${CARD}`}>
+    <section aria-label={t('orderNumber')} className={`flex flex-col gap-6 p-3 sm:gap-7 sm:p-4 ${CARD}`}>
       <header className={`${HEAD} flex items-center justify-between gap-3 px-1 py-1`}>
         <div className="flex min-w-0 items-center gap-3">
           <IconTile name={headArt} className="h-12 w-12" />
@@ -891,7 +892,7 @@ const SummaryCard = memo(({ order, headline, stages, stageIdx, isCancelled, stat
             <p className={`${T.micro} text-[color:var(--mut)]`}>
               {t('orderNumber')} <span dir="ltr" className="tabular-nums">#{shortId(order)}</span>
             </p>
-            <p className={`line-clamp-2 ${T.title} ${isCancelled ? 'text-[color:var(--bad)]' : ''}`}>{headline}</p>
+            <p className={`mt-0.5 line-clamp-2 ${T.title} ${isCancelled ? 'text-[color:var(--bad)]' : ''}`}>{headline}</p>
           </div>
         </div>
         <StatusPill status={order.status} text={statusText} />
@@ -1021,7 +1022,7 @@ const OrderTree = memo(({ order, items, total, t }) => {
   const toggle = useCallback(() => setOpen((o) => !o), []);
 
   return (
-    <section aria-label={t('shipmentItems')} className={`p-3 sm:p-4 ${CARD}`}>
+    <section aria-label={t('shipmentItems')} className={`min-w-0 p-3 sm:p-4 ${CARD}`}>
       <button
         type="button" onClick={toggle} aria-expanded={open} aria-controls={listId} aria-label={`${t('toggleItems')}: ${t('shipmentItems')}`}
         className={`flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-1 py-1 text-start transition-colors duration-150 hover:bg-[color:var(--soft)] motion-reduce:transition-none ${FOCUS}`}
@@ -1031,7 +1032,7 @@ const OrderTree = memo(({ order, items, total, t }) => {
           <span className={`block truncate ${T.title}`}>
             {t('shipmentItems')} <span dir="ltr" className="tabular-nums text-[color:var(--mut)]">#{shortId(order)}</span>
           </span>
-          <span className={`block truncate ${T.micro} text-[color:var(--mut)]`}>
+          <span className={`mt-0.5 block truncate ${T.micro} text-[color:var(--mut)]`}>
             <span dir="ltr" className="tabular-nums">{count}</span> {count === 1 ? t('item') : t('items')}
             {total && <> · <span dir="ltr" className="tabular-nums">{total}</span></>}
           </span>
@@ -1041,9 +1042,9 @@ const OrderTree = memo(({ order, items, total, t }) => {
 
       {open && (
         items.length === 0 ? (
-          <p className={`px-3 py-4 ${T.body} text-[color:var(--mut)]`}>{t('noItems')}</p>
+          <p className={`mt-4 px-3 py-4 sm:mt-5 ${T.body} text-[color:var(--mut)]`}>{t('noItems')}</p>
         ) : (
-          <ul ref={listRef} id={listId} className="mt-1">
+          <ul ref={listRef} id={listId} className="mt-4 sm:mt-5">
             {items.map((it, i) => <TreeItem key={it.key} item={it} last={i === items.length - 1} t={t} />)}
           </ul>
         )
@@ -1061,7 +1062,7 @@ const DetailCard = memo(({ title, art, rows }) => (rows.length ? (
           <IconTile name={rowArt} className="h-9 w-9" />
           <div className="min-w-0 flex-1">
             <dt className={`${T.micro} text-[color:var(--mut)]`}>{label}</dt>
-            <dd dir={ltr ? 'ltr' : undefined} className={`${T.strong} break-words ${ltr ? 'tabular-nums rtl:text-end' : ''}`}>{value}</dd>
+            <dd dir={ltr ? 'ltr' : undefined} className={`mt-0.5 ${T.strong} break-words ${ltr ? 'tabular-nums rtl:text-end' : ''}`}>{value}</dd>
           </div>
         </div>
       ))}
@@ -1072,9 +1073,10 @@ const DetailCard = memo(({ title, art, rows }) => (rows.length ? (
 const HelpNote = memo(({ t }) => (
   <div className={`flex items-start gap-3 p-3 sm:p-4 ${CARD}`}>
     <IconTile name="shield" className="h-10 w-10" />
-    <p className={`min-w-0 flex-1 ${T.caption} font-medium leading-5 text-[color:var(--mut)]`}>
-      <span className={`${T.strong} text-[color:var(--txt)]`}>{t('trackingHelp')}</span> {t('trackingHelpText')}
-    </p>
+    <div className="min-w-0 flex-1">
+      <p className={`${T.strong} text-[color:var(--txt)]`}>{t('trackingHelp')}</p>
+      <p className={`mt-2 ${T.caption} font-medium leading-5 text-[color:var(--mut)]`}>{t('trackingHelpText')}</p>
+    </div>
   </div>
 ));
 
@@ -1083,7 +1085,7 @@ export const CantFindCard = memo(({ t, darkMode = false }) => (
     <IconTile name="support" className="h-14 w-14" />
     <div className="min-w-0 flex-1">
       <p className={T.title}>{t('cantFindTitle')}</p>
-      <p className={`mt-1 ${T.body} text-[color:var(--mut)]`}>{t('cantFindText')}</p>
+      <p className={`mt-2 ${T.body} text-[color:var(--mut)]`}>{t('cantFindText')}</p>
     </div>
     <div className="flex w-full flex-wrap gap-x-6 gap-y-1 sm:w-auto">
       <Link to="/support" className={`${ACTION_LINK} text-sm`}>
@@ -1108,7 +1110,17 @@ const StateCard = ({ art, title, text, children, role }) => (
 const TrackSkeleton = memo(({ label }) => (
   <div role="status" aria-busy="true" className="space-y-6">
     <span className="sr-only">{label}</span>
-    <div aria-hidden="true" className={`flex flex-col gap-5 p-3 sm:p-4 ${CARD}`}>
+    <div aria-hidden="true" className="grid items-start gap-4 sm:gap-6 lg:grid-cols-2">
+      <div className={`space-y-5 p-3 sm:p-4 ${CARD}`}>
+        <Sk className="h-10 w-2/3" />
+        <Sk className="h-12 w-full" />
+      </div>
+      <div className={`space-y-5 p-3 sm:p-4 ${CARD}`}>
+        <Sk className="h-10 w-2/3" />
+        {SK_ITEMS.map((i) => <Sk key={i} className="h-16 w-full" />)}
+      </div>
+    </div>
+    <div aria-hidden="true" className={`flex flex-col gap-6 p-3 sm:p-4 ${CARD}`}>
       <div className="flex items-center justify-between gap-3 px-1 py-1">
         <div className="flex items-center gap-3">
           <Sk className="h-12 w-12 !rounded-full" />
@@ -1135,6 +1147,10 @@ const TrackSkeleton = memo(({ label }) => (
               <div className="flex-1 space-y-2"><Sk className="h-4 w-1/2" /><Sk className="h-3 w-1/3" /></div>
             </div>
           ))}
+        </div>
+        <div className={`flex items-center gap-3 p-3 sm:p-4 ${CARD}`}>
+          <Sk className="h-10 w-10 flex-shrink-0 !rounded-full" />
+          <div className="flex-1 space-y-2"><Sk className="h-4 w-1/3" /><Sk className="h-3 w-2/3" /></div>
         </div>
       </div>
       <div className="space-y-6">
@@ -1188,6 +1204,7 @@ const TrackContent = memo(({ darkMode }) => {
     },
     enabled: !!token,
     staleTime: 30 * 1000,
+    gcTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     retry: shouldRetry,
   });
@@ -1201,10 +1218,11 @@ const TrackContent = memo(({ darkMode }) => {
   const needsImages = baseItems.some((i) => !i.img);
 
   const { data: imageMap = EMPTY_MAP } = useQuery({
-    queryKey: ['productImages'],
+    queryKey: ['productImages', safeUserId],
     queryFn: fetchProductImages(token),
     enabled: !!token && needsImages,
     staleTime: 5 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
     retry: false,
   });
@@ -1258,6 +1276,7 @@ const TrackContent = memo(({ darkMode }) => {
   const inner = 'mx-auto max-w-6xl px-4 pb-32 pt-0 sm:px-6 md:pb-16 lg:px-8';
   const headRef = useStagger('head');
   const bodyRef = useStagger(bodyKind);
+  const hasSelect = orders.length > 1;
 
   let body;
   if (!token) {
@@ -1291,10 +1310,10 @@ const TrackContent = memo(({ darkMode }) => {
   } else {
     body = (
       <>
-        <div className="relative z-30 space-y-4">
-          {orders.length > 1 && (
-            <section className={`relative z-10 p-3 sm:p-4 ${CARD}`}>
-              <SectionHead art="package" className="mb-3">{t('selectOrder')}</SectionHead>
+        <div className={`relative z-30 grid items-start gap-4 sm:gap-6 ${hasSelect ? 'lg:grid-cols-2' : ''}`}>
+          {hasSelect && (
+            <section className={`relative z-10 min-w-0 p-3 sm:p-4 ${CARD}`}>
+              <SectionHead art="package">{t('selectOrder')}</SectionHead>
               <div className="px-1 pb-1">
                 <SelectBox ariaLabel={t('selectOrder')} value={order.id} onChange={onSelectOrder} options={orderOptions} />
               </div>
@@ -1311,12 +1330,12 @@ const TrackContent = memo(({ darkMode }) => {
         <div className={`grid items-start gap-6 ${ASIDE_GRID}`}>
           <div className="min-w-0 space-y-6">
             <Timeline steps={steps} timestamps={timestamps} currentIdx={currentIdx} isCancelled={isCancelled} t={t} />
+            <HelpNote t={t} />
           </div>
 
           <aside className="space-y-6 lg:sticky" style={{ top: navOffset + 16 }}>
             <DetailCard title={t('shipmentDetails')} art="box" rows={meta} />
             <DetailCard title={t('orderSummary')} art="card" rows={rows} />
-            <HelpNote t={t} />
           </aside>
         </div>
       </>
