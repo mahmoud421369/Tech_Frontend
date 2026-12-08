@@ -314,8 +314,7 @@ const injectStylesOnce = () => {
 injectStylesOnce();
 
 const PRODUCT_GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:gap-4';
-const SHOP_GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4';
-const SHOPS_SECTION_GRID = 'grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4';
+const SHOP_GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4';
 const CATEGORY_GRID = 'grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6';
 const BADGE_GRID = 'grid grid-cols-4 gap-x-3 gap-y-5 lg:grid-cols-7';
 
@@ -1012,17 +1011,16 @@ const ShopsTrustSection = memo(({ shops, loading, failed, language, actions = NO
 });
 
 const TopRatedSection = memo(({ shops, stats, statsLoading, loading, failed, language, t, actions = NO_ACTIONS }) => {
-  const listRef = useStagger(`${loading}:${shops.length}`);
   if (failed || (!loading && shops.length === 0)) return null;
   return (
     <Band label={tr(language, 'topRatedTitle')}>
       <StoreHead art="star" title={tr(language, 'topRatedTitle')} subtitle={tr(language, 'topRatedSub')} />
       {loading ? <SkeletonGrid count={TOP_LIMIT} Card={ShopCardSkeleton} grid={SHOP_GRID} /> : (
-        <ol ref={listRef} className={SHOP_GRID}>
+        <ol className={SHOP_GRID}>
           {shops.map((s, i) => (
             <li key={s.id} className="h-full min-w-0">
               <ShopCard
-                shop={s} rank={i + 1} orders={statOf(s, stats, 'orders')} repairs={statOf(s, stats, 'repairs')}
+                shop={s} index={i} rank={i + 1} orders={statOf(s, stats, 'orders')} repairs={statOf(s, stats, 'repairs')}
                 statsLoading={statsLoading} t={t} language={language} actions={actions}
               />
             </li>
@@ -1033,36 +1031,33 @@ const TopRatedSection = memo(({ shops, stats, statsLoading, loading, failed, lan
   );
 });
 
-const ShopsSection = memo(({ shops, stats, statsLoading, loading, failed, onRetry, retrying, language, t, actions = NO_ACTIONS }) => {
-  const listRef = useStagger(`${loading}:${failed}:${shops.length}`);
-  return (
-    <Band label={tr(language, 'topShops')}>
-      <StoreHead
-        art="store" title={tr(language, 'topShops')} subtitle={tr(language, 'shopsSubtitle')}
-        to="/shops" ctaLabel={tr(language, 'viewAllShops')}
-      />
-      {loading ? <SkeletonGrid count={LATEST_SHOPS_LIMIT} Card={ShopCardSkeleton} grid={SHOPS_SECTION_GRID} />
-        : failed ? <ErrorState language={language} onRetry={onRetry} retrying={retrying} />
-        : shops.length === 0 ? (
-          <EmptyState
-            variant="store" title={tr(language, 'noShops')} text={tr(language, 'emptyShopsText')}
-            to="/shops" ctaLabel={tr(language, 'exploreShops')}
-          />
-        ) : (
-          <ul ref={listRef} className={SHOPS_SECTION_GRID}>
-            {shops.map((s) => (
-              <li key={s.id} className="h-full min-w-0">
-                <ShopCard
-                  shop={s} orders={statOf(s, stats, 'orders')} repairs={statOf(s, stats, 'repairs')}
-                  statsLoading={statsLoading} t={t} language={language} actions={actions}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-    </Band>
-  );
-});
+const ShopsSection = memo(({ shops, stats, statsLoading, loading, failed, onRetry, retrying, language, t, actions = NO_ACTIONS }) => (
+  <Band label={tr(language, 'topShops')}>
+    <StoreHead
+      art="store" title={tr(language, 'topShops')} subtitle={tr(language, 'shopsSubtitle')}
+      to="/shops" ctaLabel={tr(language, 'viewAllShops')}
+    />
+    {loading ? <SkeletonGrid count={LATEST_SHOPS_LIMIT} Card={ShopCardSkeleton} grid={SHOP_GRID} />
+      : failed ? <ErrorState language={language} onRetry={onRetry} retrying={retrying} />
+      : shops.length === 0 ? (
+        <EmptyState
+          variant="store" title={tr(language, 'noShops')} text={tr(language, 'emptyShopsText')}
+          to="/shops" ctaLabel={tr(language, 'exploreShops')}
+        />
+      ) : (
+        <ul className={SHOP_GRID}>
+          {shops.map((s, i) => (
+            <li key={s.id} className="h-full min-w-0">
+              <ShopCard
+                shop={s} index={i} orders={statOf(s, stats, 'orders')} repairs={statOf(s, stats, 'repairs')}
+                statsLoading={statsLoading} t={t} language={language} actions={actions}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+  </Band>
+));
 
 const ProductSection = memo(({
   title, subtitle, art, products, loading, failed, errorHost, onRetry, retrying, cta, emptyLabel, skeletonCount,
